@@ -647,7 +647,7 @@ Each time, the reasons are the same. No interface that people made removes infor
 <b>Data.</b> A model without built-in knowledge must learn everything from examples. Thus, end-to-end training needs many input–output pairs. If there are only a few pairs, a pipeline that contains the knowledge of experts can be better.
 
 == 3c7896db
-<b>Insight and control.</b> Nobody designed the intermediate representations to have a meaning. Thus, it is difficult to examine, test or certify them one at a time. Explainability (<a href="../week7/">Week 7</a>) is more difficult for one large model than for a chain of small parts that people understand.
+<b>Insight and control.</b> Nobody designed the intermediate representations to have a meaning. Thus, it is difficult to examine, test or certify them one at a time. Explainability (<a href="../week7/#safety-understanding">Week 7</a>) is more difficult for one large model than for a chain of small parts that people understand.
 
 == 5a9caebb
 <b>Reuse.</b> You can use a stage of a pipeline again, for example a speech recognizer or a parser, and you can make it better on its own. We train an end-to-end model for one task. The alternative is to train it for many tasks at the same time. This is the idea of the foundation models below.

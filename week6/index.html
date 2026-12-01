@@ -201,7 +201,7 @@
                   <tr><td>How can experience improve decisions?</td><td>Value functions, Q-learning, exploration, and other RL families</td><td>Learn which actions lead to better long-term outcomes when the answer is not supplied as a label.</td></tr>
                   <tr><td>What changes when others act or the agent has a body?</td><td>Multi-agent interaction, perception, planning, and control</td><td>Address changing partners, partial observations, and physical consequences.</td></tr>
                   </tbody></table>
-                <p>These are connected questions, not a recipe that every agent must implement in full. A rule-based controller may not learn; a planner may use a known model; an LLM agent may use tools without online RL. The core learning goal is to explain these distinctions and work through a small sequential decision problem. The linked research papers and advanced algorithm families provide optional depth. The later ethics material examines the broader questions of goals, responsibility, and human authority.</p>
+                <p>These are connected questions, not a recipe that every agent must implement in full. A rule-based controller may not learn; a planner may use a known model; an LLM agent may use tools without online RL. The core learning goal is to explain these distinctions and work through a small sequential decision problem. The linked research papers and advanced algorithm families provide optional depth. The AI safety and ethics material of Week 7 examines the broader questions of goals, responsibility, and human authority.</p>
 
                 <p>An <b>agent</b> is a system that perceives an environment and acts in it. This definition covers a thermostat, a chess program, a delivery robot, and an LLM that chooses tools. The important shift is from predicting an answer to selecting an action whose consequences change what happens next. An agent therefore operates in a loop: observe, update an internal state, choose an action, and observe the result.</p>
                 <svg class="dg" viewBox="0 0 800 236" role="img" aria-label="The agent-environment loop: the agent sends an action to the environment, and the environment returns a percept and a reward to the agent, which updates its internal state and chooses the next action.">
@@ -427,7 +427,7 @@
                 <h3 class="material-heading" id="rl-human-feedback">How human feedback connects RL to language models</h3>
                 <p>Week 5 introduced pretrained and adapted language models. A model trained to predict text does not automatically optimize helpfulness or follow a user's intent. Human feedback can supply another training signal: people compare outputs, a model learns to predict those preferences, and a policy can be optimized using that learned reward. This is one family of approaches usually called RL from human feedback (RLHF).</p>
                 <p>Training with feedback and acting as an agent at deployment are distinct. A language model can undergo RL training and later answer without tools. A tool-using agent can execute a plan–act–observe loop without updating its weights during that interaction. Likewise, preference optimization includes methods that do not run an online RL algorithm. Separating the training method from the deployed architecture avoids treating every LLM agent as an RL learner.</p>
-                <p>Feedback is also incomplete and socially situated. A reward model can misrepresent human judgments, and optimizing its score can exploit those errors. Better preference matching does not resolve whose preferences should count or what actions are legitimate. These questions lead into alignment and the later ethics material.</p>
+                <p>Feedback is also incomplete and socially situated. A reward model can misrepresent human judgments, and optimizing its score can exploit those errors. Better preference matching does not resolve whose preferences should count or what actions are legitimate. These questions lead into <a href="../week7/#safety-alignment">alignment</a> and the later ethics material.</p>
                 <p><b>Primary readings:</b> <a href="https://arxiv.org/abs/1706.03741" target="_blank" rel="noopener">Christiano et al. (2017), Deep Reinforcement Learning from Human Preferences</a>; <a href="https://arxiv.org/abs/2203.02155" target="_blank" rel="noopener">Ouyang et al. (2022), Training Language Models to Follow Instructions with Human Feedback</a>.</p>
 
 
@@ -864,8 +864,8 @@ agent.run("What is 24 degrees Celsius in Fahrenheit?")</code></pre>
 				</p>
 
 				<p>
-					With that, let's move on to the last major topic on the course:
-					<a href="../week7/">Ethics and Trustworthy AI</a> in Week 7.
+					With that, let's move on to the last major topics on the course:
+					<a href="../week7/">AI Safety and Ethics</a> in Week 7.
 				</p>
 
 				<div class="hint">
@@ -876,8 +876,8 @@ agent.run("What is 24 degrees Celsius in Fahrenheit?")</code></pre>
 						<p>
 							The next three exercises (Calling Bullshit, The Great AI Debate, and
 							EU AI Act: Case Study) are based on the
-							<a href="../week7/">Week 7</a> material. Read that material before
-							you start. These exercises are discussed at the Week 7 exercise
+							<a href="../week7/#ethics-of-ai">Ethics of AI</a> part of the Week 7
+							material. Read that part before you start. These exercises are discussed at the Week 7 exercise
 							session, together with the agent exercises above.
 						</p>
 					</div>
@@ -1377,7 +1377,7 @@ print(write_with_critic('Explain the discount factor of RL in three sentences.')
 					<a class="page-nav__link page-nav__link--next" href="../week7/" rel="next">
 						<span class="page-nav__text">
 							<span class="page-nav__label">Next &middot; Week 7</span>
-							<span class="page-nav__title">Ethics and Trustworthy AI</span>
+							<span class="page-nav__title">AI Safety and Ethics</span>
 						</span>
 						<span class="page-nav__arrow" aria-hidden="true"></span>
 					</a>
