@@ -26,8 +26,8 @@ can discuss alignment at the level of concepts
 == de6243e6
 Week 5 examined how neural models represent context, generate content and adapt to tasks. A capable model is not yet a complete agent. Someone must decide what the model can do, how it interprets observations, how it selects actions and when it must stop. This week studies this larger system. Our example for the full week is a delivery robot on a campus. We compare it with agents that play games and with language models that use tools.
 
-== c93ed860
-These questions are connected. But they are not a recipe that each agent must implement completely. A rule-based controller possibly does not learn. A planner can use a known model. An LLM agent can use tools without online RL. The core learning goal is this: explain these differences, and solve a small sequential decision problem step by step. The linked research papers and the advanced families of algorithms give optional depth. The ethics material later in the course examines the wider questions of goals, responsibility and human authority.
+== ace97629
+These questions are connected. But they are not a recipe that each agent must implement completely. A rule-based controller possibly does not learn. A planner can use a known model. An LLM agent can use tools without online RL. The core learning goal is this: explain these differences, and solve a small sequential decision problem step by step. The linked research papers and the advanced families of algorithms give optional depth. The AI safety and ethics material of Week 7 examines the wider questions of goals, responsibility and human authority.
 
 == 7afffc79
 An <b>agent</b> is a system that perceives an environment and does actions in it. This definition includes a thermostat, a chess program, a delivery robot and an LLM that selects tools. The important change is this: the system does not only predict an answer. It selects an action, and the results of the action change what occurs next. Thus, an agent works in a loop: it observes, it updates an internal state, it selects an action and it observes the result.
@@ -210,7 +210,7 @@ Week 5 introduced pretrained and adapted language models. A model that learned t
 Training with feedback is different from acting as an agent after deployment. A language model can get RL training and later answer without tools. An agent that uses tools can do a plan–act–observe loop, but it does not change its weights during this interaction. Also, preference optimization includes methods that do not use an online RL algorithm. Keep the training method and the deployed architecture separate. Then you do not think that each LLM agent is an RL learner.
 
 == 0dd5fe08
-Feedback is also incomplete, and it depends on the social situation. A reward model can show human judgments incorrectly. When we optimize its score, the policy can use these errors. A better match with the preferences does not tell whose preferences are important, or which actions are legitimate. These questions lead to alignment and to the ethics material later in the course.
+Feedback is also incomplete, and it depends on the social situation. A reward model can show human judgments incorrectly. When we optimize its score, the policy can use these errors. A better match with the preferences does not tell whose preferences are important, or which actions are legitimate. These questions lead to <a href="../week7/#safety-alignment">alignment</a> and to the ethics material later in the course.
 
 == 5bcadbd2
 Until now, we assumed that the transition rules and the reward rules of the environment do not change. When other decision-makers also adapt, the result of an action depends on their decisions and on their learning. Thus, we need a multi-agent view. The delivery robot must negotiate with pedestrians and other robots. It cannot think of them only as fixed obstacles.
@@ -443,11 +443,11 @@ Because of this second problem, robust robotics solutions often need work at a v
 == c78bea6d
 If you can work with real robots, we recommend that you do it. In earlier versions of the course, we did robotics with LEGO Mindstorms robots. But our robots are now so old technically that it is very difficult and frustrating to program them. But you can program new LEGO hubs, for example the hubs in the SPIKE Prime and MINDSTORMS Robot Inventor sets, in Python, for example with the open-source <a href="https://pybricks.com/">Pybricks</a> firmware. <a href="https://www.raspberrypi.org/">Raspberry Pi</a> also looks like a good alternative. If you can try one of these, and build and program robots, we think that you will understand what we try to say here!
 
-== 51c7e84e
-Now we go to the last large topic of the course: <a href="../week7/">Ethics and Trustworthy AI</a> in Week 7.
+== 64fd584c
+Now we go to the last main topics of the course: <a href="../week7/">AI Safety and Ethics</a> in Week 7.
 
-== d1b44eb4
-The next three exercises (Calling Bullshit, The Great AI Debate, and EU AI Act: Case Study) use the material of <a href="../week7/">Week 7</a>. Read that material before you start. We discuss these exercises at the exercise session of Week 7, together with the agent exercises above.
+== cefa4130
+The next three exercises (Calling Bullshit, The Great AI Debate, and EU AI Act: Case Study) use the <a href="../week7/#ethics-of-ai">Ethics of AI</a> part of the Week 7 material. Read that part before you start. We discuss these exercises at the exercise session of Week 7, together with the agent exercises above.
 
 == bd0d17b1
 Sayash Kapoor and Arvind Narayanan wrote the blog post <a href="https://aisnakeoil.substack.com/p/eighteen-pitfalls-to-beware-of-in">Eighteen pitfalls to beware of in AI journalism</a>. In it, they show problems that occur again and again when the press writes about AI. You can find a list of these problems (pitfalls) <a href="https://www.cs.princeton.edu/~sayashk/ai-hype/ai-reporting-pitfalls.pdf">here</a>.

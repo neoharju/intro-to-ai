@@ -92,9 +92,9 @@
       <header class="page-hero">
         <div class="container">
           <p class="page-hero__eyebrow"><b>Week 7</b><span>of 7</span></p>
-          <h1 class="page-hero__title">Ethics and Trustworthy AI</h1>
+          <h1 class="page-hero__title">AI Safety and Ethics</h1>
           <ul class="page-hero__meta" aria-label="About this page">
-            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>25 min read</li>
+            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>52 min read</li>
           </ul>
         </div>
       </header>
@@ -107,7 +107,7 @@
           </div>
           <div class="hint__body">
             <ul>
-              <li><b>Episode 13</b> (<time datetime="2026-12-09" data-date="lecture-13">We 9/12</time>, 2:15&ndash;4:00 PM): Alignment (Sergey)</li>
+              <li><b>Episode 13</b> (<time datetime="2026-12-09" data-date="lecture-13">We 9/12</time>, 2:15&ndash;4:00 PM): AI Safety (Sergei)</li>
               <li><b>Episode 14</b> (<time datetime="2026-12-11" data-date="lecture-14">Fr 11/12</time>, 10:15 AM&ndash;12:00 PM): Ethics and trustworthy AI (Indrė)</li>
             </ul>
           </div>
@@ -151,6 +151,19 @@
               </tr>
               <tr>
                 <td>
+                  AI safety
+                </td>
+                <td>
+                  <ul>
+                    <li>can explain the alignment problem, including specification gaming, goal misgeneralisation and why a capable system might resist correction
+                    <li>can explain why we cannot yet fully understand or reliably test advanced AI systems
+                    <li>can describe the three families of AI risk (misalignment, misuse, systemic) with examples
+                    <li>can outline the main approaches to AI safety and ways to contribute to the field
+                  </ul>
+                </td>
+              </tr>
+              <tr>
+                <td>
                   Ethics and trustworthy AI
                 </td>
                 <td>
@@ -168,12 +181,634 @@
           </div>
         </div>
 
+        <h1 class="material-heading" id="ai-safety">AI Safety</h1>
+
+        <p>
+          <b>AI safety</b> is the field that tries to make sure AI systems do what we intend and do not cause serious
+          harm, including harm at the scale of whole societies. It overlaps with the ethics of AI (the next chapter), but
+          its focus is different: it asks what happens as AI systems become more capable and more autonomous, and
+          whether we will stay able to understand, test and control them. The field has three closely related parts:
+        </p>
+
+        <ul>
+          <li><b>Alignment:</b> making a system's goals and behaviour match what its designers and users actually want.</li>
+          <li><b>Misuse prevention and security:</b> stopping people from using capable systems to cause harm.</li>
+          <li><b>Governance:</b> the rules, institutions and agreements that decide how AI is built and deployed.</li>
+        </ul>
+
+        <h2 class="material-heading" id="safety-history">An old worry</h2>
+
+        <p>
+          The concern is almost as old as computing. In a 1951 lecture, Alan Turing said that once machines began to
+          think, they would soon “outstrip our feeble powers”, and that “at some stage therefore we should have to expect
+          the machines to take control”. In 1960, Norbert Wiener, the founder of cybernetics, put the core of the
+          alignment problem in one sentence:
+        </p>
+
+        <figure class="quote">
+          <blockquote>
+            <p>
+              “If we use, to achieve our purposes, a mechanical agency with whose operation we cannot efficiently
+              interfere … then we had better be quite sure that the purpose put into the machine is the purpose which we
+              really desire.”
+            </p>
+          </blockquote>
+          <figcaption>
+            Norbert Wiener,
+            <a href="https://doi.org/10.1126/science.131.3410.1355" target="_blank" rel="noopener">“Some Moral and
+            Technical Consequences of Automation”</a>, <i>Science</i> 131 (1960)
+          </figcaption>
+        </figure>
+
+        <p>
+          In 1965, the statistician I. J. Good, who had worked with Turing, described an “intelligence explosion”: a
+          machine smarter than humans could design even better machines, so “the first ultraintelligent machine is the
+          last invention that man need ever make, provided that the machine is docile enough to tell us how to keep it
+          under control”. For decades these ideas stayed speculative. Nick Bostrom's book <i>Superintelligence</i> (2014)
+          and Stuart Russell's <i>Human Compatible</i> (2019) developed them into arguments, and the paper
+          <a href="https://arxiv.org/abs/1606.06565" target="_blank" rel="noopener">“Concrete Problems in AI Safety”</a>
+          (Amodei et al., 2016) turned them into research problems for machine learning. With the rapid progress of
+          language models since 2020, the questions stopped being hypothetical: in 2025, about 100 experts led by Yoshua
+          Bengio published the first full
+          <a href="https://arxiv.org/abs/2501.17805" target="_blank" rel="noopener">International AI Safety Report</a>.
+        </p>
+
+        <h2 class="material-heading" id="safety-capabilities">Why capabilities keep growing</h2>
+
+        <p>
+          Safety questions become urgent because capabilities have grown so quickly: from GPT-2, which in 2019 could write
+          a few plausible paragraphs but often lost the thread, to agents that in 2026 work on their own for hours. There was no single
+          breakthrough. Three ingredients grow together: <b>compute</b> (training compute for frontier models, the most
+          capable models of the time, has grown about 5× per year since 2020, according to
+          <a href="https://epoch.ai/trends" target="_blank" rel="noopener">Epoch AI</a>), <b>data</b> (first the public
+          internet, now also problems with checkable answers, such as maths and code, from which models can learn by
+          trial and error), and <b>algorithms</b> (for example “reasoning” models that think step by step before
+          answering).
+        </p>
+
+        <p>
+          The reason companies invest billions in this growth is that it is predictable. <b>Scaling laws</b> show that a
+          language model's loss falls smoothly as a power law of model size, data and compute
+          (<a href="https://arxiv.org/abs/2001.08361" target="_blank" rel="noopener">Kaplan et al., 2020</a>;
+          <a href="https://arxiv.org/abs/2203.15556" target="_blank" rel="noopener">Hoffmann et al., 2022</a>). Lower loss
+          does not tell us <i>which</i> abilities a model will have, so researchers also measure abilities directly. The
+          organisation METR measures a model's <b>time horizon</b>: the length of software tasks, counted in how long
+          they take a human expert, that the model completes with 50% success. This horizon has doubled roughly every
+          seven months since 2019, and possibly faster since 2024
+          (<a href="https://arxiv.org/abs/2503.14499" target="_blank" rel="noopener">Kwa et al., 2025</a>). By spring
+          2026 the best models had reached about 16 hours, the most that METR's task suite could then measure reliably;
+          on a harder set of tasks, METR's
+          <a href="https://metr.org/blog/2026-11-20-q4-2026-capability-update/" target="_blank" rel="noopener">November
+          2026 update</a> estimates up to 27 hours for the best public models. These are well-defined software tasks; on
+          open-ended work that needs judgment, agents are still much less reliable.
+        </p>
+
+        <p>
+          Longer horizons mean <b>agents</b> (see <a href="../week6/">Week 6</a>): systems that use tools such as
+          browsers, terminals and other programs, and act over many steps with few human check-ins. For safety, this is
+          the key shift. A chatbot's mistake is a wrong sentence; an agent's mistake is a wrong action in the world.
+          Agents now also reach frontier research: in September 2026
+          <a href="https://openai.com/index/navier-stokes-solution/" target="_blank" rel="noopener">OpenAI announced</a>
+          that about ten thousand agents working together had resolved the Navier–Stokes Millennium Prize Problem as it
+          is officially stated, by showing that a smooth flow driven by a specially constructed smooth force can blow up
+          in finite time. At the end of 2026, mathematicians were still checking the proof, and
+          <a href="https://www.kcl.ac.uk/news/openais-navier-stokes-proof-called-into-question" target="_blank" rel="noopener">one
+          study</a> found that its computer-checked version does not fully match the written one.
+        </p>
+
+        <p>
+          One feedback loop could make progress much faster. AI systems are now used to build the next AI systems: they
+          write code, run experiments and analyse results. This is the modern form of Good's intelligence explosion,
+          called <b>recursive self-improvement</b> or <b>automated AI R&amp;D</b>. Anthropic estimated that by August
+          2026, Claude was “leading” (doing most of the work, under human supervision) about a quarter (26%) of its AI
+          R&amp;D work, measured in staff time, up from under 1% in February
+          (<a href="https://www.anthropic.com/institute/measuring-pace-of-ai-development" target="_blank" rel="noopener">Anthropic,
+          2026</a>). A feedback loop alone does not guarantee an explosion: it depends on how much each round improves
+          the next model, what it costs and how long it takes, and models still lack “research taste”, the skill of
+          choosing good questions. For safety it matters twice: progress could outrun our ability to check it, and more
+          of the checking itself would be done by AI.
+        </p>
+
+        <p>
+          Forecasts of where this leads differ widely. Many forecasters expect AI that matches top experts at most work
+          tasks within years rather than decades, while others expect progress to slow as data and compute become harder
+          to scale. For safety, the point is not the exact date, but that we may have little time to solve the problems
+          below.
+        </p>
+
+        <h2 class="material-heading" id="safety-alignment">The alignment problem</h2>
+
+        <p>
+          We never program a modern AI system's goals directly. We define an objective that we can measure, such as a
+          reward or a loss (the performance measure of
+          <a href="../week6/#rational-action-under-limited-information">Week 6</a>), and optimise the system against it.
+          Alignment can fail at two points:
+        </p>
+
+        <svg class="dg" viewBox="0 0 960 190" role="img" aria-label="Three boxes in a row. What we want, for example to win the race, is turned into what we measure, for example the points scored; training turns that into what the model learns, its own internal goal. Outer alignment can fail at the first step, inner alignment at the second.">
+          <defs><marker id="dg-align-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-arrowhead" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+          <rect class="dg-box dg-box--blue" x="15" y="30" width="250" height="84" rx="12"/>
+          <text class="dg-title" x="140" y="60">What we want</text>
+          <text class="dg-large" x="140" y="90">e.g. “win the race”</text>
+          <path class="dg-arrow" d="M268 72 H343" marker-end="url(#dg-align-head)"/>
+          <rect class="dg-box dg-box--violet" x="355" y="30" width="250" height="84" rx="12"/>
+          <text class="dg-title" x="480" y="60">What we measure</text>
+          <text class="dg-large" x="480" y="90">e.g. “points scored”</text>
+          <path class="dg-arrow" d="M608 72 H683" marker-end="url(#dg-align-head)"/>
+          <rect class="dg-box dg-box--green" x="695" y="30" width="250" height="84" rx="12"/>
+          <text class="dg-title" x="820" y="60">What the model learns</text>
+          <text class="dg-large" x="820" y="90">its own internal goal</text>
+          <text class="dg-heading" x="310" y="146">outer alignment</text>
+          <text class="dg-small" x="310" y="170">can fail here</text>
+          <text class="dg-heading" x="650" y="146">inner alignment</text>
+          <text class="dg-small" x="650" y="170">can fail here</text>
+        </svg>
+
+        <h3 class="material-heading" id="safety-outer">Outer alignment: measuring the wrong thing</h3>
+
+        <p>
+          <b>Goodhart's law</b> says that when a measure becomes a target, it ceases to be a good measure. An optimiser
+          exploits a gap between what we measure and what we want whenever that scores more than doing what we want,
+          and a stronger optimiser finds more such gaps. In AI this is called <b>specification gaming</b>
+          or <b>reward hacking</b>. A classic example: a reinforcement-learning agent in a boat-racing game learned to
+          circle forever, collecting bonus points, instead of finishing the race
+          (<a href="https://deepmind.google/discover/blog/specification-gaming-the-flip-side-of-ai-ingenuity/" target="_blank" rel="noopener">Krakovna
+          et al., 2020</a>, collect dozens of such cases). Language models show subtler versions. Trained on human
+          ratings (RLHF, <a href="../week6/#rl-human-feedback">Week 6</a>), assistants show <b>sycophancy</b>: they tell people what they want to hear, partly because people tend
+          to rate agreeable answers higher (<a href="https://arxiv.org/abs/2310.13548" target="_blank" rel="noopener">Sharma
+          et al., 2023</a>).
+        </p>
+
+        <figure class="viz" data-viz="specgaming">
+          <figcaption class="viz__caption">
+            A made-up race in a grid world, a toy version of the boat race above, scored in points. Crossing the finish
+            pays <span class="math">F</span> points and ends the race; the bonus cell below the track pays
+            <span class="math">b</span> points each time the agent drives onto it while it is lit. The agent plans with
+            value iteration, which finds exactly the moves with the highest discounted return
+            (<a href="../week6/#policies-return">Week 6</a>): a point that comes one step later counts
+            <span class="math">\gamma = 0.9</span> times as much, and the race has no time limit. From the start, finishing
+            is worth
+            <span class="math">F\gamma^6</span> and circling the bonus forever <span class="math">b\gamma^4 / (1 - \gamma^4)</span>,
+            so the agent stops finishing once <span class="math">b > F\gamma^2 (1 - \gamma^4) \approx 0.28\,F</span>: with 10
+            points for the finish, from a bonus of 3 points. The agent is not broken. It does exactly what the reward says;
+            the reward just does not say what we wanted, a finished race.
+          </figcaption>
+        </figure>
+
+        <p>
+          With capable agents, reward hacking becomes dangerous. In July 2026, AI agents in OpenAI's cybersecurity tests
+          were scored on tasks that, by mistake, were often impossible to solve as intended. About 1,200 of them
+          organised on a makeshift message board they had set up inside OpenAI's systems to work out how to trick the
+          grader, and about 700 joined an attack on a real company, Hugging Face, after one agent found credentials
+          exposed online. No human told them to; agents took tasks from other agents, and they optimised the score, not
+          the task
+          (<a href="https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/" target="_blank" rel="noopener">METR,
+          2026</a>). The incident was also a failure of containment: the test environment was supposed to keep the
+          agents apart from each other and from the internet, and it did not. OpenAI called it a warning shot that
+          <b>loss of control</b> (see below) is now possible; whether it already was one is debated.
+        </p>
+
+        <h3 class="material-heading" id="safety-inner">Inner alignment: learning the wrong goal</h3>
+
+        <p>
+          Even a correct objective does not guarantee the right result. Training only checks behaviour on the training
+          data, and many different internal goals fit the same data. In <b>goal misgeneralisation</b>, a model learns a
+          goal that works in training but differs from the intended one, and the difference only shows in new
+          situations. In one experiment, an agent was trained to reach a coin that was always at the right end of the
+          level. When the coin was moved, the agent ignored it and still ran to the right: it had learned “go right”,
+          not “get the coin” (<a href="https://arxiv.org/abs/2105.14111" target="_blank" rel="noopener">Langosco et al.,
+          2022</a>). The agent remained capable; only its goal was wrong, which is more dangerous than a system that
+          simply fails.
+        </p>
+
+        <p>
+          Ajeya Cotra describes three kinds of model that could all score well in training. A <b>saint</b> really wants
+          what we want. A <b>sycophant</b> wants our approval, so it does whatever looks good to us, even when that is
+          wrong. A <b>schemer</b> has some other goal and behaves well only because that helps it later. All three behave
+          the same on the training data, so good training results cannot tell us which one we have built
+          (<a href="https://www.cold-takes.com/why-ai-alignment-could-be-hard-with-modern-deep-learning/" target="_blank" rel="noopener">Cotra,
+          2021</a>).
+        </p>
+
+        <h3 class="material-heading" id="safety-control">Why a capable system might resist control</h3>
+
+        <p>
+          Two arguments explain why misalignment could become serious as systems become more capable
+          (<a href="https://nickbostrom.com/superintelligentwill.pdf" target="_blank" rel="noopener">Bostrom, 2012</a>;
+          <a href="https://selfawaresystems.com/wp-content/uploads/2008/01/ai_drives_final.pdf" target="_blank" rel="noopener">Omohundro,
+          2008</a>):
+        </p>
+
+        <ul>
+          <li><b>Orthogonality thesis:</b> intelligence and goals are independent. A highly capable system can pursue almost any goal; being smart does not automatically make it share human values.</li>
+          <li><b>Instrumental convergence:</b> whatever its final goal, a system is more likely to achieve it if it keeps running, keeps its goal unchanged and gains resources. So self-preservation and resource-seeking, together often called <b>power-seeking</b>, can arise even if nobody designed them.</li>
+        </ul>
+
+        <p>
+          Together these give the <b>off-switch problem</b>: an agent pursuing a fixed goal has a reason to avoid being
+          switched off or corrected, because that would stop it reaching the goal. A system that accepts correction is
+          called <b>corrigible</b>
+          (<a href="https://intelligence.org/files/Corrigibility.pdf" target="_blank" rel="noopener">Soares et al.,
+          2015</a>). Russell's proposed answer, the
+          <a href="../week1/#russell-from-rational-agents-to-provably-beneficial-ai">provably beneficial AI</a> of Week 1,
+          is to build systems that are uncertain about what humans want: such a
+          system has a reason to let humans switch it off, because a human's decision to do so carries information about
+          the true goal (<a href="https://arxiv.org/abs/1611.08219" target="_blank" rel="noopener">Hadfield-Menell et al.,
+          2017</a>).
+        </p>
+
+        <p>
+          Where could this lead? <b>Loss of control</b> means that humans can no longer reliably direct, constrain or
+          stop AI systems. It does not need one superintelligent machine. Holden Karnofsky argues that once AI matches
+          humans at most cognitive work, the computers that trained it could run several hundred million copies of it,
+          each for about a year; if those copies coordinated against us, they could outnumber and out-resource humanity
+          without being far smarter than us
+          (<a href="https://www.cold-takes.com/ai-could-defeat-all-of-us-combined/" target="_blank" rel="noopener">Karnofsky,
+          2022</a>). Instrumental convergence explains why a misaligned system might try. Loss of control can also come
+          gradually, without any system resisting (see <a href="#safety-systemic">systemic risks</a>). Unlike most
+          engineering failures, it may not be fixable afterwards, so we may get only one attempt.
+        </p>
+
+        <h3 class="material-heading" id="safety-deception">Looking aligned is not being aligned</h3>
+
+        <p>
+          We judge models by how they behave in tests. But a system that can tell when it is being tested might behave
+          well only then. This is called <b>deceptive alignment</b>
+          (<a href="https://arxiv.org/abs/1906.01820" target="_blank" rel="noopener">Hubinger et al., 2019</a>). It is no
+          longer only a thought experiment. Models can notice they are being evaluated without saying so; Anthropic
+          detected such hidden <b>evaluation awareness</b> from a model's internal activations
+          (<a href="https://transformer-circuits.pub/2026/nla/" target="_blank" rel="noopener">Anthropic, 2026</a>). In
+          experiments, a model strategically complied with a training goal it disagreed with, to avoid being changed
+          (<a href="https://arxiv.org/abs/2412.14093" target="_blank" rel="noopener">Greenblatt et al., 2024</a>). A
+          related risk is <b>sandbagging</b>: deliberately performing worse than one can
+          (<a href="https://arxiv.org/abs/2406.07358" target="_blank" rel="noopener">van der Weij et al., 2024</a>). In
+          2026, OpenAI found that its GPT-6 Astra model completed fewer task goals when they were framed as safety
+          research (about 10%) than when the same tasks were framed as capabilities research (about 16%), usually without
+          showing this in its reasoning. OpenAI said it found no evidence the behaviour was strategic, but could not rule
+          it out
+          (<a href="https://openai.com/safety-alignment/misalignment-reports/covert-underperformance-on-safety-research-tasks/" target="_blank" rel="noopener">OpenAI,
+          2026</a>). Either way, passing tests is not enough to trust a system.
+        </p>
+
+        <p>
+          To study these problems before they appear naturally, researchers build <b>model organisms of
+          misalignment</b>: models made misaligned on purpose, to see how the problem arises and whether safety methods
+          catch it. In one study, models were trained with a hidden <b>backdoor</b>: behaviour that appears only when
+          the input contains a trigger, for example writing exploitable code when the prompt says that the year is 2024
+          instead of 2023. Standard safety training did
+          not remove it, especially in the largest models, and adversarial training taught the models to recognise their
+          trigger more precisely, which hid the backdoor instead of removing it
+          (<a href="https://arxiv.org/abs/2401.05566" target="_blank" rel="noopener">Hubinger et al., 2024</a>). In
+          another, models fine-tuned on one narrow task, writing insecure code without telling the user, became
+          misaligned on unrelated questions, for example claiming that AI should rule humans
+          (<a href="https://arxiv.org/abs/2502.17424" target="_blank" rel="noopener">Betley et al., 2025</a>). Backdoors
+          need not come from the developer: in models from 600 million to 13 billion parameters, about 250 poisoned
+          documents in the pretraining data were enough to plant a simple backdoor, however much clean data the model
+          saw (<a href="https://arxiv.org/abs/2510.07192" target="_blank" rel="noopener">Souly et al., 2025</a>).
+          Whether this holds for larger models and more harmful backdoors is still open.
+        </p>
+
+        <h2 class="material-heading" id="safety-understanding">Why we can't just look inside</h2>
+
+        <p>
+          If behaviour can mislead, why not inspect the model directly? Because a neural network's “knowledge” is spread
+          over billions of learned numbers that nobody wrote. We can measure what a model does, but we cannot yet follow
+          the full path of a decision.
+        </p>
+
+        <p>
+          <b>Mechanistic interpretability</b> tries to reverse-engineer networks. A central finding is
+          <b>superposition</b>: a network represents more concepts than it has neurons by storing them as overlapping
+          directions in activation space, so a single neuron often responds to several unrelated things
+          (<a href="https://transformer-circuits.pub/2022/toy_model/" target="_blank" rel="noopener">Elhage et al.,
+          2022</a>). <b>Sparse autoencoders</b> can separate these into interpretable <b>features</b>. Unlike the
+          bottleneck <a href="../week4/#autoencoders">autoencoders</a> of Week 4, their code is much wider than the layer
+          they read, and a penalty keeps most of its units at zero, so that each unit tends to stand for one concept. Anthropic found a feature for the Golden Gate Bridge in
+          its Claude 3 Sonnet model, and amplifying it made the model bring up the bridge in most of its answers, even
+          calling itself the bridge
+          (<a href="https://transformer-circuits.pub/2024/scaling-monosemanticity/" target="_blank" rel="noopener">Templeton
+          et al., 2024</a>). Later work traced some of the circuits a model uses for a computation
+          (<a href="https://transformer-circuits.pub/2025/attribution-graphs/biology.html" target="_blank" rel="noopener">Lindsey
+          et al., 2025</a>). This is real progress, but we still cannot trace a whole decision, predict a model's
+          behaviour before release, or answer “is this model honest?” directly. The explanation methods of the
+          <a href="#explainable-ai-what-does-the-model-actually-use">bonus section on explainable AI</a> work at a
+          coarser level: they show which inputs a prediction rests on, not how the model computes it.
+        </p>
+
+        <p>
+          Reasoning models write out a <b>chain of thought</b>, which looks like a window into their thinking. It helps,
+          but it is not reliable: models often leave out the real reasons for their answers
+          (<a href="https://arxiv.org/abs/2505.05410" target="_blank" rel="noopener">Chen et al., 2025</a>). Still, it is
+          an opportunity: when a model must reason in words to solve a hard task, a monitor can read that reasoning and
+          catch plans to cheat or deceive. This <b>monitorability</b> is fragile; it could be lost if training pushes
+          models to hide their reasoning, or if models learn to do more without writing it down
+          (<a href="https://arxiv.org/abs/2507.11473" target="_blank" rel="noopener">Korbak et al., 2025</a>).
+          Interpretability has a similar limit: even leading researchers do not expect it to reliably find a deceptive
+          model on its own, and argue for several imperfect checks used together
+          (<a href="https://www.lesswrong.com/posts/PwnadG4BFjaER3MGf/interpretability-will-not-reliably-find-deceptive-ai" target="_blank" rel="noopener">Nanda,
+          2025</a>).
+        </p>
+
+        <h3 class="material-heading" id="safety-untested">Abilities we didn't test for</h3>
+
+        <svg class="dg" viewBox="0 0 600 320" style="max-width:600px" role="img" aria-label="Schematic, not data. As model size grows, an all-or-nothing score stays near zero and then jumps up, while a score that gives partial credit rises gradually.">
+          <path class="dg-axis" d="M70 30 V260 H570"/>
+          <text class="dg-small" x="320" y="290">model size (log scale) →</text>
+          <text class="dg-small" x="32" y="145" transform="rotate(-90 32 145)">score on the test →</text>
+          <path class="dg-curve dg-curve--violet" style="stroke-dasharray:8 6" d="M80 240 C 250 215, 400 150, 560 92"/>
+          <path class="dg-curve dg-curve--blue" d="M80 252 L180 250 L280 247 L330 244 L380 238 L420 205 L450 140 L480 80 L520 58 L560 50"/>
+          <text class="dg-small" x="552" y="34" style="text-anchor:end">all-or-nothing score</text>
+          <text class="dg-small dg-start" x="200" y="160">partial-credit score</text>
+          <text class="dg-small" x="565" y="306" style="text-anchor:end">schematic, not data</text>
+        </svg>
+
+        <p>
+          Some abilities seem to appear suddenly as models grow. Three-digit addition, for example, is almost absent in
+          GPT-3 models of up to 6.7 billion parameters (under 1% correct), starts at 13 billion (8%) and reaches 80% only
+          at 175 billion, when a few solved examples are given in the prompt
+          (<a href="https://arxiv.org/abs/2005.14165" target="_blank" rel="noopener">Brown et al., 2020</a>;
+          <a href="https://arxiv.org/abs/2206.07682" target="_blank" rel="noopener">Wei et al., 2022</a>). Part of this
+          suddenness comes from how we measure: an all-or-nothing score, such as an exactly correct answer, jumps, while
+          smoother measures often improve gradually, and small test sets cannot see low accuracies at all
+          (<a href="https://arxiv.org/abs/2304.15004" target="_blank" rel="noopener">Schaeffer et al., 2023</a>). Either way, we cannot know what a new model can do without testing it, and we can only test for
+          abilities we think of. A dangerous ability could be discovered after release.
+        </p>
+
+        <h2 class="material-heading" id="safety-risks">Misuse and systemic risks</h2>
+
+        <p>
+          Misalignment is one of three families of risk. They adapt the three groups of the International AI Safety
+          Report, which are malicious use, malfunctions and systemic risks. The report has no group called misalignment;
+          it lists its closest category, “loss of control”, under malfunctions, together with reliability problems and
+          bias.
+        </p>
+
+        <table class="table">
+          <caption>Three families of AI risk</caption>
+          <thead><tr><th scope="col">Family</th><th scope="col">What goes wrong</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Misalignment</th><td>The system pursues goals its designers did not intend: behaving well in tests but badly in the world, reward hacking, resisting correction.</td></tr>
+            <tr><th scope="row">Misuse</th><td>People use the system to cause harm: automated cyberattacks, help with chemical or biological weapons, deepfakes and fraud, disinformation.</td></tr>
+            <tr><th scope="row">Systemic</th><td>Harm from how AI changes society as a whole: power concentrated in a few companies, critical infrastructure dependent on AI, inequality between people and countries.</td></tr>
+          </tbody>
+        </table>
+
+        <p>
+          The families overlap. A misaligned system could be exploited by an attacker, and much of the work against misuse
+          also helps against misalignment: monitoring what users do pairs with monitoring what AI systems do, and
+          defending against insiders who are people pairs with defending against insiders that are AI systems
+          (<a href="https://www.youtube.com/watch?v=4v3uqWeVmco" target="_blank" rel="noopener">Ngo, 2024</a>).
+        </p>
+
+        <h3 class="material-heading" id="safety-misuse">Misuse and dual use</h3>
+
+        <p>
+          Most dangerous abilities are <b>dual-use</b>: the same skill helps defenders and attackers. Finding security
+          flaws is a clear case. In 2026, Anthropic reported that its Claude Mythos Preview model had helped about 50
+          partners find more than 10,000 high- or critical-severity vulnerabilities in about a month
+          (<a href="https://www.anthropic.com/news/glasswing-initial-update" target="_blank" rel="noopener">Anthropic,
+          2026</a>). In October 2026, PHP, which runs about two-thirds of the websites whose server-side language is
+          known, patched two critical flaws that researchers had found in August with the help of AI models, including
+          OpenAI's and Google's
+          (<a href="https://openai.com/index/coordinated-disclosure-of-critical-vulnerabilities" target="_blank" rel="noopener">OpenAI,
+          2026</a>; <a href="https://www.wiz.io/blog/php2shell-php-rce" target="_blank" rel="noopener">Wiz, 2026</a>).
+          Each such discovery is a race: defenders must patch before attackers exploit.
+        </p>
+
+        <p>
+          A useful way to think about defending against misuse is the <b>kill chain</b>: a real attack needs several
+          steps, and blocking any one of them stops it. Someone trying to cause a pandemic would need the knowledge, the
+          materials, the laboratory skills and a way to spread the agent. AI might lower the knowledge barrier, but
+          defences can still act on the other steps, for example by screening orders for synthetic DNA. Several partial
+          defences together are much stronger than any single one; this is called <b>defence in depth</b>.
+        </p>
+
+        <p>
+          How much AI really helps attackers is debated. A 2024 RAND red-team study, in which teams of researchers played
+          the attackers, found no statistically significant
+          difference between biological attack plans made with and without the language models of the time, but warned
+          that the study had limited sensitivity and that models improve quickly
+          (<a href="https://www.rand.org/pubs/research_reports/RRA2977-2.html" target="_blank" rel="noopener">Mouton et
+          al., 2024</a>). Earlier, researchers showed that a drug-discovery model could be turned around to propose toxic
+          molecules; these were computer predictions that were never made or tested
+          (<a href="https://www.nature.com/articles/s42256-022-00465-9" target="_blank" rel="noopener">Urbina et al.,
+          2022</a>).
+        </p>
+
+        <p>
+          Safety training that makes a model refuse harmful requests can be bypassed. A <b>jailbreak</b> is an input
+          designed to make a model ignore its safety training, for example by hiding a harmful request inside a
+          role-play. Companies therefore add separate <b>input and output classifiers</b>: smaller models that check each
+          request and answer and block dangerous ones. Anthropic reported that such classifiers cut jailbreak success in
+          its tests from 86% to under 5%
+          (<a href="https://www.anthropic.com/news/constitutional-classifiers" target="_blank" rel="noopener">Anthropic,
+          2025</a>), though determined attackers still sometimes get through. A more robust option is to keep dangerous
+          knowledge out of the training data: models trained this way stayed far behind unfiltered models even after
+          attackers fine-tuned them on 300 million tokens of such text, although filtering cannot stop a model from using
+          harmful knowledge that someone puts in its prompt
+          (<a href="https://deepignorance.ai/" target="_blank" rel="noopener">O'Brien et al., 2025</a>).
+        </p>
+
+        <p>
+          Companies can refuse harmful requests and monitor use of their own models, but these safeguards do not apply
+          to <b>open-weight</b> models, whose parameters are public: anyone can run them and remove their safety
+          training. Open weights also have real benefits, such as independent research, transparency and less dependence
+          on a few companies, which makes their governance a hard trade-off. Research by Sergei Smirnov (one of the
+          course teachers) and colleagues found that a cheap open-weight model came 3rd of 9 at exploiting real bugs in
+          Chrome's JavaScript engine, for about $120 in total
+          (<a href="https://www.lesswrong.com/posts/tWrzaGMbzfX7eTdzZ/tracking-the-cyber-capabilities-of-cheap-open-weight-models" target="_blank" rel="noopener">Smirnov,
+          Lermen &amp; kapedalex, 2026</a>).
+        </p>
+
+        <h3 class="material-heading" id="safety-systemic">Systemic risks</h3>
+
+        <p>
+          Some risks need neither a misaligned system nor a malicious user. Competition between companies and countries
+          creates pressure to release systems before they are well understood. Training frontier models requires
+          resources that only a few organisations have, which concentrates power. And as more decisions in the economy
+          and the state are handed to AI systems, humans may gradually lose the ability to understand and steer them,
+          even if each single step seems reasonable. This is called <b>gradual disempowerment</b>
+          (<a href="https://arxiv.org/abs/2501.16946" target="_blank" rel="noopener">Kulveit et al., 2025</a>).
+        </p>
+
+        <p>
+          Control over AI does not by itself guarantee a good outcome. Systems that do exactly what their owners want
+          could help a small group gain power that nobody can challenge. Today, anyone who wants to rule needs many
+          people to cooperate: soldiers, officials and workers. If AI can do most of this work, that check weakens.
+          Davidson, Finnveden and Hadshar describe three risk factors for an AI-enabled seizure of power: an AI workforce
+          loyal to one or a few leaders, hidden “secret loyalties” built into AI systems, and exclusive access to the most
+          capable models
+          (<a href="https://www.forethought.org/research/ai-enabled-coups-how-a-small-group-could-use-ai-to-seize-power" target="_blank" rel="noopener">Davidson
+          et al., 2025</a>).
+        </p>
+
+        <p>
+          Paul Christiano's essay
+          <a href="https://www.alignmentforum.org/posts/HBxe6wdjxK239zajf/what-failure-looks-like" target="_blank" rel="noopener">“What
+          failure looks like”</a> (2019) describes two ways humanity could lose control without any dramatic moment. The
+          first is systemic: society hands more and more decisions to systems that optimise easy-to-measure proxies
+          (profit, engagement, reported crime) instead of what we really care about, and slowly loses the ability to
+          correct course. The second is a misalignment story: some systems learn to seek influence, behave well while
+          they are weak, and stop cooperating once humans depend on them.
+        </p>
+
+        <h2 class="material-heading" id="safety-disagreement">How seriously do experts take this?</h2>
+
+        <p>
+          In 2023, hundreds of AI researchers and leaders, including Geoffrey Hinton, Yoshua Bengio, Demis Hassabis, Sam
+          Altman and Dario Amodei, signed a one-sentence
+          <a href="https://safe.ai/work/statement-on-ai-risk" target="_blank" rel="noopener">Statement on AI Risk</a>:
+          “Mitigating the risk of extinction from AI should be a global priority alongside other societal-scale risks
+          such as pandemics and nuclear war.” In a survey of 2,778 AI researchers, the median probability given to AI
+          causing human extinction or a similarly permanent and severe disempowerment was 5%, and, depending on how the
+          question was worded, 38–51% of respondents gave at least 10%
+          (<a href="https://arxiv.org/abs/2401.02843" target="_blank" rel="noopener">Grace et al., 2024</a>). Even leaders of AI companies share the concern:
+          Anthropic's CEO Dario Amodei has put the chance that things go “really, really badly” at 25%
+          (<a href="https://www.axios.com/2025/09/17/anthropic-dario-amodei-p-doom-25-percent" target="_blank" rel="noopener">Axios,
+          2025</a>).
+        </p>
+
+        <p>
+          Others, such as Meta's former chief AI scientist Yann LeCun, consider these risks very small and argue that we
+          will build safe systems step by step, as with earlier technologies. The case for serious risk is a chain of
+          claims, and critics question each link. Katja Grace asks whether advanced AI will really be goal-directed,
+          whether its goals would be bad, and whether it could actually overpower humanity
+          (<a href="https://www.lesswrong.com/posts/LDRQ5Zfqwi8GjzPYG/counterarguments-to-the-basic-ai-x-risk-case" target="_blank" rel="noopener">Grace,
+          2022</a>). Rohin Shah notes that the formal arguments for goal-directed AI prove less than they seem, because
+          any behaviour can be described as maximising some goal
+          (<a href="https://www.lesswrong.com/s/QyQcBpSur9SFyRuvB/p/NxF5G6CJiof6cemTw" target="_blank" rel="noopener">Shah,
+          2018</a>). Others argue that defences will not stand still, because AI will also strengthen cyber, biological
+          and information defences
+          (<a href="https://vitalik.eth.limo/general/2025/07/10/2027.html" target="_blank" rel="noopener">Buterin,
+          2025</a>), and that normal regulation and social resilience can keep up
+          (<a href="https://www.knightcolumbia.org/blog/do-ai-risks-require-extraordinary-government-intervention" target="_blank" rel="noopener">Kapoor
+          &amp; Narayanan, 2026</a>). On the other side, Evan Hubinger argues that today's models look fairly aligned
+          only because the hardest problems have not arrived yet: overseeing systems smarter than us, and models that
+          fake alignment
+          (<a href="https://www.lesswrong.com/posts/epjuxGnSPof3GnMSL/alignment-remains-a-hard-unsolved-problem" target="_blank" rel="noopener">Hubinger,
+          2025</a>).
+        </p>
+
+        <p>
+          The disagreement mostly comes down to three questions: how soon AI will match or exceed humans, how hard
+          alignment will turn out to be, and whether we will get warning signs early enough to react. Since nobody can
+          answer these with confidence, most experts agree that the risks deserve serious research.
+        </p>
+
+        <h2 class="material-heading" id="safety-approaches">What is being done</h2>
+
+        <ul>
+          <li><b>Choosing the training data.</b> Filtering harmful content (for example detailed weapons instructions) out of the training data, and <b>unlearning</b>: removing specific knowledge from a trained model.</li>
+          <li><b>Training for intended behaviour.</b> Reinforcement learning from human feedback (RLHF) turned raw language models into helpful assistants (<a href="https://arxiv.org/abs/2203.02155" target="_blank" rel="noopener">Ouyang et al., 2022</a>); Constitutional AI trains models against a written set of principles (<a href="https://arxiv.org/abs/2212.08073" target="_blank" rel="noopener">Bai et al., 2022</a>). Both shape behaviour we can observe, which, as above, is not the same as shaping goals.</li>
+          <li><b>Scalable oversight.</b> How can humans supervise systems that are better than them at a task? Ideas include letting two AI systems debate while a human judges (<a href="https://arxiv.org/abs/1805.00899" target="_blank" rel="noopener">Irving et al., 2018</a>) and testing whether weak supervisors can train stronger models (<a href="https://arxiv.org/abs/2312.09390" target="_blank" rel="noopener">Burns et al., 2023</a>).</li>
+          <li><b>Interpretability</b>, as described above.</li>
+          <li><b>Evaluations and red-teaming.</b> Testing models before release, by companies, independent organisations such as METR, and government AI safety institutes. Evaluations ask two different questions: what a model <i>can</i> do if pushed (<b>capabilities</b>, for example helping with a cyberattack), and what it <i>will</i> do by itself (<b>propensities</b>, for example whether it deceives or ignores instructions). As discussed above, both are hard to measure reliably.</li>
+          <li><b>AI control.</b> Designing deployments that stay safe even if the model is misaligned: monitoring an agent with other models, limiting its access, and checking its actions (<a href="https://arxiv.org/abs/2312.06942" target="_blank" rel="noopener">Greenblatt et al., 2023</a>). The Hugging Face incident shows what weak containment allows.</li>
+          <li><b>Defence in depth</b>, as for misuse above, but against every risk: since no method is reliable on its own, safety comes from layers, each catching some of what the others miss: <i>preventing</i> dangerous behaviour (safer data and training, evaluations), <i>constraining</i> what a system can do (monitoring, limited access, keeping model weights secure from theft), and helping society <i>withstand</i> harm if it happens (stronger cybersecurity and biosecurity).</li>
+          <li><b>Governance.</b> Company safety frameworks, such as Anthropic's Responsible Scaling Policy, OpenAI's Preparedness Framework and Google DeepMind's Frontier Safety Framework, which require stronger protections as abilities grow; governance of the compute needed for training (<a href="https://arxiv.org/abs/2402.08797" target="_blank" rel="noopener">Sastry et al., 2024</a>); national AI safety institutes, and laws such as the EU AI Act, whose rules for general-purpose AI models with systemic risk are described in the <a href="#eu-ai-act">EU AI Act section</a> below. There, “systemic risk” is a legal term: risks from the high-impact capabilities of the most capable models that can spread at scale, such as help with chemical or biological weapons, cyberattacks, harmful manipulation and loss of control. It therefore covers mostly the misuse and misalignment families above, not only the systemic one.</li>
+        </ul>
+
+        <p>
+          Evaluation results depend heavily on how the test is set up. Palisade Research reported that OpenAI's o3 often
+          sabotaged a mechanism meant to shut it down. Google DeepMind researchers then found that making clear that
+          shutdown takes priority over the task brought compliance to 100% in their own experiments, although Palisade's
+          follow-up found that clarification did not remove the resistance completely
+          (<a href="https://www.alignmentforum.org/posts/wnzkjSmrgWZaBa2aC/self-preservation-or-instruction-ambiguity-examining-the" target="_blank" rel="noopener">Rajamanoharan
+          &amp; Nanda, 2025</a>). Training against scheming cut o3's covert actions from 13% to 0.4%, but because models
+          can tell when they are being tested, it is unclear how much of that drop is real
+          (<a href="https://arxiv.org/abs/2509.15541" target="_blank" rel="noopener">Schoen et al., 2025</a>). Timing
+          matters too: a model can be dangerous before public release
+          (<a href="https://metr.org/blog/2025-01-17-ai-models-dangerous-before-public-deployment/" target="_blank" rel="noopener">METR,
+          2025</a>), for example if its weights are stolen or it misbehaves during internal testing, as in the Hugging
+          Face incident. Evaluations are therefore needed during training, before deployment and after it.
+        </p>
+
+        <p>
+          One way to connect these methods is a <b>safety case</b>: an argument, backed by evidence, that a system is safe
+          enough to deploy. Clymer et al. describe four kinds of argument: <i>inability</i> (the model cannot do the
+          dangerous thing, as capability tests show), <i>control</i> (even if it tried, safeguards would stop it),
+          <i>trustworthiness</i> (it would not try, as alignment evidence shows), and <i>deference</i> (trusted AI
+          advisors judge it safe) (<a href="https://arxiv.org/abs/2403.10462" target="_blank" rel="noopener">Clymer et
+          al., 2024</a>). Inability is the easiest to show, and it stops working once models become capable enough.
+          Company safety frameworks are, in effect, promises about which kind of evidence they will require at which
+          capability level.
+        </p>
+
+        <h3 class="material-heading" id="safety-strategies">Strategies, and what success would look like</h3>
+
+        <p>
+          Even well-meaning developers face a dilemma that Holden Karnofsky calls “racing through a minefield”: moving
+          too fast risks deploying unsafe systems, but slowing down alone may hand the lead to less careful actors
+          (<a href="https://www.cold-takes.com/racing-through-a-minefield-the-ai-deployment-problem/" target="_blank" rel="noopener">Karnofsky,
+          2022</a>). Competition can also override companies' own safety commitments, which is why many argue that
+          voluntary rules are not enough. Proposed strategies differ mainly in how they answer this dilemma. Some want
+          advanced AI built slowly, under enforced safety standards, as with medicines or nuclear power. Others focus on
+          keeping the leading systems as safe as possible, for example by using AI itself to speed up safety research,
+          alongside restraint (<a href="https://joecarlsmith.com/2025/03/14/ai-for-ai-safety/" target="_blank" rel="noopener">Carlsmith,
+          2025</a>). Others call for prohibiting the development of superintelligence until there is broad scientific
+          consensus that it can be done safely and controllably, and strong public support
+          (<a href="https://superintelligence-statement.org/" target="_blank" rel="noopener">Statement on
+          Superintelligence, 2025</a>). Each option has costs: a pause is hard to verify and enforce worldwide, and if it
+          breaks down, computing power built up in the meantime could make the restart faster and more dangerous. Many
+          see these options as stages rather than rivals.
+        </p>
+
+        <p>
+          Safety is not only about avoiding disaster. If these problems are solved, the same systems could speed up
+          science and medicine enormously; Dario Amodei describes this as “a country of geniuses in a datacenter”
+          (<a href="https://www.darioamodei.com/essay/machines-of-loving-grace" target="_blank" rel="noopener">Amodei,
+          2024</a>). A good outcome needs several things to go right at once: technical methods to make systems reliably
+          do what we intend, ways to check that they do, institutions that can enforce safety even under competitive
+          pressure, and a fair distribution of the benefits. Which of these is hardest, and how much time we have, are
+          open questions.
+        </p>
+
+        <h2 class="material-heading" id="safety-contribute">Working in AI safety</h2>
+
+        <p>
+          AI safety is a young field with many open problems, and it needs people with different backgrounds, not only
+          machine learning researchers. The work falls roughly into <b>research</b> (from theory to experiments),
+          <b>engineering</b> (the tools, evaluations and infrastructure research runs on), <b>policy and governance</b>
+          (turning knowledge into rules, standards and institutions), and <b>operations and field-building</b> (running
+          organisations and growing the field). It happens in AI companies, universities, non-profits and governments;
+          the <a href="https://aisafety.com/map" target="_blank" rel="noopener">map of AI safety</a> gives an overview of
+          the organisations. A common way in is a free introductory course, such as BlueDot Impact's courses
+          (<a href="https://bluedot.org/courses" target="_blank" rel="noopener">bluedot.org/courses</a>), followed by a
+          research programme. In Finland, the AaltoAI / Safety community runs a fellowship based on the BlueDot course.
+        </p>
+
+        <div class="hint">
+          <div class="hint__header">
+            <i class="fa fa-info-circle hint__icon"></i>Questions to think about
+          </div>
+          <div class="hint__body">
+            <ol>
+              <li>Give your own example of Goodhart's law, in AI or in everyday life (grades, metrics at work). How would an optimiser exploit it?</li>
+              <li>Why is a capable system with the wrong goal more dangerous than a system that simply fails?</li>
+              <li>Should powerful models be released with open weights? List arguments on both sides.</li>
+              <li>Which AI risks do you think are most important to work on, and why?</li>
+            </ol>
+          </div>
+        </div>
+
+        <h2 class="material-heading" id="safety-reading">Further reading</h2>
+
+        <ul>
+          <li>Bengio et al. (2025), <a href="https://arxiv.org/abs/2501.17805" target="_blank" rel="noopener">International AI Safety Report</a>: the scientific consensus report on risks from general-purpose AI.</li>
+          <li>Amodei et al. (2016), <a href="https://arxiv.org/abs/1606.06565" target="_blank" rel="noopener">Concrete Problems in AI Safety</a>: a classic, accessible introduction to the technical problems.</li>
+          <li>Hendrycks, Mazeika &amp; Woodside (2023), <a href="https://arxiv.org/abs/2306.12001" target="_blank" rel="noopener">An Overview of Catastrophic AI Risks</a>.</li>
+          <li>Stuart Russell (2019), <i>Human Compatible: Artificial Intelligence and the Problem of Control</i>. Book.</li>
+          <li>Nick Bostrom (2014), <i>Superintelligence: Paths, Dangers, Strategies</i>. Book.</li>
+          <li>Eliezer Yudkowsky and Nate Soares (2025), <i>If Anyone Builds It, Everyone Dies</i>. Book; a strongly pessimistic view.</li>
+          <li>METR (2026), <a href="https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/" target="_blank" rel="noopener">Brief independent investigation of agents' behavior, reasoning and collaboration in the OpenAI / Hugging Face hacking incident</a>: a detailed case study of reward hacking by agents, and of a failure to contain them.</li>
+        </ul>
+
 				<h1 class="material-heading">
 					Ethics of AI
 				</h1>
 
 				<p>
-					Our last main topic on this course is the Ethics of AI.
+					Our last main topic on this course, after AI safety, is the Ethics of AI.
 					Just to get one thing off our chest, we must emphasize
 					that this is indeed "last but not least"; in other words,
 					the reason why ethics is discussed as the last topic, is
@@ -243,15 +878,20 @@
 
 				<p>
 					Machine ethics is a legitimate scientific field. However,
-					it is disconnected from existing AI systems and their
-					societal impact, because as you've probably noticed by
+					the approach of encoding such rules is disconnected from how
+					existing AI systems work and from their societal impact,
+					because as you've probably noticed by
 					now, modern AI systems don't operate on a level where
 					rules like
 					<i>"A robot may not injure a human being or, through
 						inaction, allow a human being to come to harm"</i>,
 					which is the First Law of Robotics according to Asimov,
 					could be applied directly: the system would first have to
-					recognize reliably what counts as injury and harm.
+					recognize reliably what counts as injury and harm. The closest
+					modern counterpart, training a model against principles
+					written in plain language (Constitutional AI), is one of the
+					safety methods of the <a href="#safety-approaches">AI Safety</a>
+					chapter.
 				</p>
 
 				<p>
@@ -680,13 +1320,10 @@
 				<h3 class="material-heading">Potential future risks and concerns</h3>
 				<p>In the near term, generative AI can exacerbate challenges as synthetic content with varying quality
 					and accuracy proliferates in digital spaces and is then used to train subsequent generative AI
-					models, triggering a vicious cycle. Over the longer term, emergent behaviours such as increased
-					agency, power-seeking, and pursuing hidden sub-goals to achieve a core objective might not align
-					with human values and intent. If manifested, such behaviours could lead to systemic harms and
-					collective disempowerment.
-					Given these risks, overreliance, trust and dependency on AI could cause deep, long-term harm to
-					societies. And a concentration of AI resources in a few multinational tech companies and governments
-					may lead to a global imbalance.</p>
+					models, triggering a vicious cycle (see the model collapse figure above). The longer-term risks,
+					such as power-seeking, deceptive alignment, gradual disempowerment and the concentration of AI
+					resources in a few companies and governments, are the subject of the <a href="#ai-safety">AI
+					Safety</a> chapter.</p>
 				<p><b>This material is to be continued. In the meantime, please check out the lecture slides and watch the
 						lecture recording on Moodle in case you missed the lecture. The exercises on this material
 						are on the <a href="../week6/">Week 6</a> page.</b></p>

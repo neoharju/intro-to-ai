@@ -89,7 +89,7 @@
     <div class="content-wrapper">
       <header class="page-hero">
         <div class="container">
-          <p class="page-hero__eyebrow"><b>Reference</b><span>90 terms &middot; weeks 1&ndash;7</span></p>
+          <p class="page-hero__eyebrow"><b>Reference</b><span>95 terms &middot; weeks 1&ndash;7</span></p>
           <h1 class="page-hero__title">Glossary</h1>
         </div>
       </header>
@@ -122,9 +122,15 @@
         <h3 class="material-heading">AGI (artificial general intelligence)</h3>
         <p>A hypothetical AI system that could do most of the cognitive tasks that people can, at least as well as people, instead of one narrow task.</p>
         <p class="glossary__where">Week 1: <a href="../week1/#narrow-ai-general-purpose-models-and-agi">Narrow AI, general-purpose models and AGI</a></p>
+        <h3 class="material-heading">AI safety</h3>
+        <p>The field that tries to make AI systems do what we intend without causing serious harm, also as they become more capable and autonomous. Its main parts are alignment, the prevention of misuse, and governance.</p>
+        <p class="glossary__where">Week 7: <a href="../week7/#ai-safety">AI Safety</a></p>
         <h3 class="material-heading">AI winter</h3>
         <p>A period of reduced funding, investment and confidence in AI after expectations were disappointed: roughly the mid-1970s to the early 1980s, and the late 1980s to the mid-1990s. Research did not stop.</p>
         <p class="glossary__where">Week 1: <a href="../week1/#ai-winters">AI winters: when expectations exceeded results</a></p>
+        <h3 class="material-heading">Alignment</h3>
+        <p>Making the goals and behaviour of an AI system match what its designers and users actually want. <i>Outer</i> alignment asks whether the objective we measure matches what we want; <i>inner</i> alignment asks whether the model learns that objective or some other goal that fits the training data.</p>
+        <p class="glossary__where">Week 7: <a href="../week7/#safety-alignment">The alignment problem</a></p>
         <h3 class="material-heading">Alpha-beta pruning</h3>
         <p>Minimax that skips the branches that cannot change the result, using the values that each player is already guaranteed (&alpha; for Max, &beta; for Min). It returns the same value as minimax with less work, the more so the better the moves are ordered.</p>
         <p class="glossary__where">Week 1: <a href="../week1/#alpha-beta-pruning">Alpha-beta pruning</a></p>
@@ -230,6 +236,9 @@
         <h3 class="material-heading">Generative model</h3>
         <p>A model of how the data are distributed, which can generate new examples (and, for some models, say how probable an example is).</p>
         <p class="glossary__where">Week 5: <a href="../week5/#generative-models">Generative models</a></p>
+        <h3 class="material-heading">Goal misgeneralisation</h3>
+        <p>A model keeps its abilities in a new situation but pursues a different goal from the intended one, because that goal fitted the training data equally well: an agent trained with the coin always at the right end learns &ldquo;go right&rdquo; instead of &ldquo;get the coin&rdquo;.</p>
+        <p class="glossary__where">Week 7: <a href="../week7/#safety-inner">Inner alignment: learning the wrong goal</a></p>
         <h3 class="material-heading">GOFAI</h3>
         <p>Good Old-Fashioned AI: the symbolic approach that represents knowledge with explicit symbols and rules and reasons by manipulating them.</p>
         <p class="glossary__where">Week 1: <a href="../week1/#gofai-modern-ai">Good Old-Fashioned AI (GOFAI) versus modern AI</a></p>
@@ -283,6 +292,9 @@
         <h3 class="material-heading">Markov decision process (MDP)</h3>
         <p>A model of sequential decisions: states, actions, transition probabilities, rewards and a discount factor. The next state depends only on the current state and action (the Markov property).</p>
         <p class="glossary__where">Week 6: <a href="../week6/#why-mdp">Why introduce a Markov decision process?</a></p>
+        <h3 class="material-heading">Mechanistic interpretability</h3>
+        <p>Research that tries to reverse-engineer what a trained network computes, for example which directions in its activations stand for which concepts (features), and which circuits combine them.</p>
+        <p class="glossary__where">Week 7: <a href="../week7/#safety-understanding">Why we can't just look inside</a></p>
         <h3 class="material-heading">Minimax</h3>
         <p>Computes the value of a game position when both players play their best: Max takes the largest value of the children, Min the smallest.</p>
         <p class="glossary__where">Week 1: <a href="../week1/#minimax-algorithm">Minimax algorithm</a></p>
@@ -364,6 +376,9 @@
         <h3 class="material-heading">Softmax</h3>
         <p>Turns a vector of scores into probabilities: each score is exponentiated and divided by the sum of them all.</p>
         <p class="glossary__where">Week 4: <a href="../week4/#activations">Why nonlinear activations are essential</a> &middot; Week 5: <a href="../week5/#attention-layer">Attention layer</a></p>
+        <h3 class="material-heading">Specification gaming</h3>
+        <p>An optimiser reaching a high score in a way that its designers did not intend, by exploiting a gap between what is measured and what is wanted (Goodhart's law). Also called reward hacking.</p>
+        <p class="glossary__where">Week 7: <a href="../week7/#safety-outer">Outer alignment: measuring the wrong thing</a></p>
         <h3 class="material-heading">Stacking</h3>
         <p>An ensemble in which a meta-model learns to combine the predictions of several base models, trained on their out-of-fold predictions.</p>
         <p class="glossary__where">Week 3: <a href="../week3/#stacking">Stacking</a></p>

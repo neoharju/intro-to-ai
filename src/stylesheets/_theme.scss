@@ -357,6 +357,28 @@ pre code.hljs {
   }
 }
 
+// Quotations: <figure class="quote"><blockquote>…</blockquote><figcaption>source</figcaption></figure>, with
+// the source outside the quotation as the HTML standard asks. A rule on the left sets both off from the text.
+.material .quote {
+  margin: 1.25rem 0;
+  padding: .15rem 0 .15rem 1rem;
+  border-left: 3px solid var(--line-strong);
+
+  > blockquote {
+    margin: 0 0 .4rem;
+    color: var(--ink);
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  > figcaption {
+    font-size: .875rem;
+    color: var(--muted);
+  }
+}
+
 // Table captions sit above the table, as a short title.
 .table > caption {
   padding: 0 0 .45rem;
