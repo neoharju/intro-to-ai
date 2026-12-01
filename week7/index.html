@@ -94,7 +94,7 @@
           <p class="page-hero__eyebrow"><b>Week 7</b><span>of 7</span></p>
           <h1 class="page-hero__title">AI Safety and Ethics</h1>
           <ul class="page-hero__meta" aria-label="About this page">
-            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>51 min read</li>
+            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>52 min read</li>
           </ul>
         </div>
       </header>
@@ -338,6 +338,22 @@
           to rate agreeable answers higher (<a href="https://arxiv.org/abs/2310.13548" target="_blank" rel="noopener">Sharma
           et al., 2023</a>).
         </p>
+
+        <figure class="viz" data-viz="specgaming">
+          <figcaption class="viz__caption">
+            A made-up race in a grid world, a toy version of the boat race above, scored in points. Crossing the finish
+            pays <span class="math">F</span> points and ends the race; the bonus cell below the track pays
+            <span class="math">b</span> points each time the agent drives onto it while it is lit. The agent plans with
+            value iteration, which finds exactly the moves with the highest discounted return
+            (<a href="../week6/#policies-return">Week 6</a>): a point that comes one step later counts
+            <span class="math">\gamma = 0.9</span> times as much, and the race has no time limit. From the start, finishing
+            is worth
+            <span class="math">F\gamma^6</span> and circling the bonus forever <span class="math">b\gamma^4 / (1 - \gamma^4)</span>,
+            so the agent stops finishing once <span class="math">b > F\gamma^2 (1 - \gamma^4) \approx 0.28\,F</span>: with 10
+            points for the finish, from a bonus of 3 points. The agent is not broken. It does exactly what the reward says;
+            the reward just does not say what we wanted, a finished race.
+          </figcaption>
+        </figure>
 
         <p>
           With capable agents, reward hacking becomes dangerous. In July 2026, AI agents in OpenAI's cybersecurity tests

@@ -57,6 +57,9 @@ Compared with the original material:
   all-zero start gives the hidden layer no gradient, equal weights keep the units copies of each other, and
   Glorot and He initialization keep signals and gradients at a steady size. Its figure trains a network with
   three hidden units from three starts (`src/javascripts/viz/init.js`).
+- **Specification gaming:** the AI Safety chapter of Week 7 (from the original course) has a figure of reward
+  hacking: an agent that plans by value iteration for the points it is promised stops finishing a race once a
+  bonus beside the track is worth enough (`src/javascripts/viz/specgaming.js`).
 - **Colour themes:** light and dark, following the device's setting by default.
 - **Text size:** normal, large or extra large reading text, from the "Aa" menu in the navigation bar.
 - **Search:** the search button at the right of the navigation bar, Ctrl+K (⌘K on a Mac) or the / key
