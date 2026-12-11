@@ -94,7 +94,7 @@
           <p class="page-hero__eyebrow"><b>Week 5</b><span>of 7</span></p>
           <h1 class="page-hero__title">Modern Architectures and Foundation-Model Applications</h1>
           <ul class="page-hero__meta" aria-label="About this page">
-            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>53 min read</li>
+            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 7 min read</li>
             <li><i class="fa fa-pencil" aria-hidden="true"></i>6 exercises</li>
             <li class="page-hero__progress"><i class="fa fa-check" aria-hidden="true"></i>0 of 6 done</li>
           </ul>
@@ -1732,6 +1732,92 @@ generator("In this course, we will teach you how to", max_new_tokens=20, do_samp
           </div>
         </div>
 
+        <div class="solution">
+          <div class="solution__header">
+            <a data-bs-toggle="collapse" class="solution__toggle">
+              <i class="fa fa-magic solution__icon"></i>
+              <h1 class="solution__heading">Example solution</h1>
+
+              <i class="fa fa-caret-down solution__arrow"></i>
+            </a>
+          </div>
+
+          <div class="collapse">
+            <div class="solution__body">
+
+              <pre class="sh_python code-highlight"><code>from transformers import pipeline
+
+# 1. Sentiment analysis: a Transformer encoder with a classification head
+classifier = pipeline("sentiment-analysis", model="distilbert/distilbert-base-uncased-finetuned-sst-2-english")
+print(classifier("The lecture was great and I learned a lot."))
+print(classifier("The food was cold and the waiter ignored us."))
+print(classifier("Oh great, another Monday morning exam. Just what I needed."))
+
+# 2. Fill-mask: this model marks the gap with &lt;mask&gt;
+unmasker = pipeline("fill-mask", model="distilbert/distilroberta-base")
+print(unmasker("The capital of Finland is &lt;mask&gt;.", top_k=3))
+print(unmasker("I drink a cup of &lt;mask&gt; every morning.", top_k=3))
+
+# 3. Text generation: a Transformer decoder that continues the prompt
+generator = pipeline("text-generation", model="openai-community/gpt2")
+print(generator("The best way to learn programming is", max_new_tokens=20, do_sample=True,
+                num_return_sequences=2))</code></pre>
+
+              <p><b>What each pipeline does:</b></p>
+
+              <table class="table">
+                <thead><tr><th scope="col">Pipeline</th><th scope="col">Model type</th><th scope="col">What the model computes</th></tr></thead>
+                <tbody>
+                  <tr><td>sentiment-analysis</td><td>Encoder with a classification head</td><td>Reads the whole sentence and outputs a probability for each of the two labels, POSITIVE and NEGATIVE.</td></tr>
+                  <tr><td>fill-mask</td><td>Encoder (BERT-style, sees the words on both sides of the gap)</td><td>Outputs a probability for every token in its vocabulary at the masked position; <code>top_k=3</code> shows the three most likely.</td></tr>
+                  <tr><td>text-generation</td><td>Decoder (GPT-style, reads only the words so far)</td><td>Predicts the next token, appends it, and repeats until it has added <code>max_new_tokens</code> tokens. With <code>do_sample=True</code> each token is drawn at random from the predicted probabilities.</td></tr>
+                </tbody>
+              </table>
+
+              <p><b>Our outputs:</b></p>
+
+              <table class="table">
+                <thead><tr><th scope="col">Input</th><th scope="col">Output</th></tr></thead>
+                <tbody>
+                  <tr><td>The lecture was great&hellip;</td><td>POSITIVE 0.999</td></tr>
+                  <tr><td>The food was cold&hellip;</td><td>NEGATIVE 0.999</td></tr>
+                  <tr><td>Oh great, another Monday morning exam&hellip; (sarcastic)</td><td>POSITIVE <b>0.996</b>: wrong and overconfident</td></tr>
+                  <tr><td>The capital of Finland is &lt;mask&gt;.</td><td>Helsinki 0.98, Finland, Estonia</td></tr>
+                  <tr><td>I drink a cup of &lt;mask&gt; every morning.</td><td>coffee 0.72, tea 0.16, water 0.01</td></tr>
+                </tbody>
+              </table>
+
+              <ul>
+                <li><b>Sentiment and sarcasm.</b> The confidence score is the probability the model assigns to its
+                  chosen label. It does <i>not</i> measure whether the sentence is ambiguous. The model only has two
+                  labels and no way to say &ldquo;sarcastic&rdquo;, and it reacts to words such as &ldquo;great&rdquo;
+                  and &ldquo;just what I needed&rdquo;. So it is 99.6% sure of the wrong answer. A high confidence is
+                  therefore no guarantee of a correct answer.</li>
+                <li><b>Fill-mask.</b> &ldquo;Helsinki&rdquo; gets 0.98 because the context makes it by far the most
+                  plausible word. &ldquo;Finland&rdquo; and &ldquo;Estonia&rdquo; are not capitals, but they are words
+                  that often occur near &ldquo;capital&rdquo;. The model ranks words by how well they fit the context,
+                  which is not the same as looking up a fact. For the coffee sentence the probability is spread over
+                  several plausible drinks.</li>
+                <li><b>Generation.</b> GPT-2's continuations are mostly grammatical, but this small model often drifts
+                  off topic or starts to repeat itself, a typical failure of text generation. The text is sampled, so
+                  you will get different continuations every time you run it.</li>
+              </ul>
+
+              <p>
+                <b>Write-up (example).</b> The confidence score does not reflect sarcasm: the model sees
+                &ldquo;great&rdquo; and &ldquo;just what I needed&rdquo; and is 99.6% sure that the sentence is
+                positive. In fill-mask, attention lets the model weigh every other word in the sentence when predicting
+                the gap. For &ldquo;I drink a cup of &lt;mask&gt; every morning&rdquo; it most likely attends to
+                <i>drink</i>, <i>cup</i> and <i>morning</i>: together they point to coffee or tea. For the capital
+                example, <i>capital</i> and <i>Finland</i> decide the answer. These are reasonable guesses based on the
+                predictions; to see the real attention weights you would load the model with
+                <code>output_attentions=True</code> and inspect them.
+              </p>
+
+            </div>
+          </div>
+        </div>
+
 	<h2 class="material-heading">Running Language Models Locally</h2>
 
         <p>
@@ -1796,6 +1882,79 @@ generator("In this course, we will teach you how to", max_new_tokens=20, do_samp
                 answers for your useful and limited examples, and 3&ndash;5 sentences
                 explaining what the small local model did well and where it struggled.
                 Also state one privacy advantage of running a model locally.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="solution">
+          <div class="solution__header">
+            <a data-bs-toggle="collapse" class="solution__toggle">
+              <i class="fa fa-magic solution__icon"></i>
+              <h1 class="solution__heading">Example solution</h1>
+
+              <i class="fa fa-caret-down solution__arrow"></i>
+            </a>
+          </div>
+
+          <div class="collapse">
+            <div class="solution__body">
+
+              <p>
+                The answers depend on the prompts you choose. Here is what you typically see with
+                <code>gemma3:1b</code> or <code>qwen3:0.6b</code>, with the reasons behind it.
+              </p>
+
+              <table class="table">
+                <thead><tr><th scope="col">Prompt type</th><th scope="col">Typical result</th><th scope="col">Why</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>Factual question about a topic you know well</td>
+                    <td>Common facts are usually right. Specific or niche details (names, dates, numbers) are often
+                      wrong but stated confidently.</td>
+                    <td>The facts are stored in the model's parameters. A model with about one billion parameters can
+                      store far less than a large hosted model, and it has no way of looking things up, so it fills
+                      gaps with plausible-sounding text (&ldquo;hallucination&rdquo;).</td>
+                  </tr>
+                  <tr>
+                    <td>Explain a difficult idea to a 12-year-old</td>
+                    <td>Usually works well: short, simple sentences and an everyday analogy.</td>
+                    <td>Simple explanations of popular topics appear very often in the training data, so even a small
+                      model has seen many examples of this pattern.</td>
+                  </tr>
+                  <tr>
+                    <td>Creative request (short story)</td>
+                    <td>Fluent and well-formed, but generic. Longer answers may forget details or constraints from the
+                      prompt.</td>
+                    <td>Fluency needs little knowledge. Keeping track of many constraints over a long text is harder
+                      for a small model.</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <p>
+                <b>Prompts that often expose the limits of a small model:</b> arithmetic with large numbers (for
+                example <span class="math">17 \times 24</span> or <span class="math">4321 \times 87</span>), questions
+                about an obscure person or event, and requests with several constraints at once, such as
+                &ldquo;exactly three sentences and no word longer than six letters&rdquo;.
+              </p>
+
+              <p>
+                <b>Example of the 3&ndash;5 sentence summary.</b> The small local model explained a concept to a
+                12-year-old clearly and wrote a readable short story. It struggled with specific facts: it gave a wrong
+                date for a lesser-known event and stated it with full confidence, and it forgot part of the
+                instructions in a longer answer. This is expected, because a model with far fewer parameters stores
+                much less knowledge, and it does not signal when it is unsure. It is therefore useful for simple
+                writing and explanation tasks but must not be trusted on details without checking.
+              </p>
+
+              <p>
+                <b>Privacy advantage.</b> After the model has been downloaded, your prompts and the answers stay on
+                your computer. They are not sent to a company's server, so personal or confidential text is not shared
+                with, logged by or used for training by an outside provider. You can check this by switching off your
+                network connection: the model keeps working. A local model also has trade-offs: it is slower, it is
+                usually less accurate than a large hosted model, and your own computer still has to be kept secure.
+              </p>
+
             </div>
           </div>
         </div>
@@ -1953,6 +2112,97 @@ git checkout 3adf61e1</code></pre>
           </div>
         </div>
 
+        <div class="solution">
+          <div class="solution__header">
+            <a data-bs-toggle="collapse" class="solution__toggle">
+              <i class="fa fa-magic solution__icon"></i>
+              <h1 class="solution__heading">Example solution</h1>
+
+              <i class="fa fa-caret-down solution__arrow"></i>
+            </a>
+          </div>
+
+          <div class="collapse">
+            <div class="solution__body">
+
+              <p><b>Where generation is called</b> (<code>sample.py</code>, line 87 in the fixed course version):</p>
+
+              <pre class="sh_python code-highlight"><code>y = model.generate(x, max_new_tokens, temperature=temperature, top_k=top_k)</code></pre>
+
+              <p>
+                <code>start</code> (line 14) is turned into token numbers <code>x</code> (lines 80&ndash;81);
+                <code>temperature</code> (line 17) and <code>top_k</code> (line 18) are passed directly to
+                <code>generate</code>. The command-line flags (such as <code>--temperature=0.3</code>) overwrite these
+                variables. The prompt is not changed by the model: <code>generate</code> returns the prompt tokens
+                followed by the new ones.
+              </p>
+
+              <p>
+                <b>What <code>generate</code> does</b> (in <code>model.py</code>; simplified pseudo-code). It repeats
+                the same steps <code>max_new_tokens</code> times:
+              </p>
+
+              <pre class="sh_python code-highlight"><code>for _ in range(max_new_tokens):
+    logits, _ = model(idx)                   # 1. run the Transformer on the text so far
+    logits = logits[:, -1, :] / temperature  # 2. next-token scores / temperature
+    # 3. top_k: keep only the k highest scores, set all others to minus infinity
+    probs = softmax(logits)                  # 4. turn the scores into probabilities
+    idx_next = sample(probs)                 # 5. draw ONE token at random from them
+    idx = concatenate(idx, idx_next)         # 6. append it and go around again</code></pre>
+
+              <p>
+                So the model never writes a whole sentence at once. It predicts one token, adds it to the text and
+                predicts again. Because step 5 is a random draw, different tokens can be chosen even when the
+                probabilities are the same. (<code>sample.py</code> fixes the random seed, so on the same machine the
+                same command gives the same text; change <code>--seed</code> to get a different sample.)
+              </p>
+
+              <p><b>Our outputs</b> (prompt &ldquo;Artificial intelligence will&rdquo;):</p>
+
+              <ul>
+                <li><b>temperature 0.3:</b> &ldquo;&hellip;will be a big part of the future of computing, and it will be
+                  a big part of the future of computing.&rdquo; Safe and repetitive.</li>
+                <li><b>temperature 1.2:</b> &ldquo;&hellip;will only continue to grow as far beyond our present
+                  abilities to provide new or faster ways to analyze the world around us. We will find this has been
+                  much harder than we could ever do for the past 100 years or so.&rdquo; More varied, but less
+                  logical.</li>
+              </ul>
+
+              <p>
+                <b>Why temperature has this effect.</b> The scores are divided by the temperature before the softmax. A
+                temperature below 1 makes the most likely tokens even more likely, so the model keeps choosing the
+                safest word (and repeats itself). A temperature above 1 flattens the distribution, so unlikely tokens
+                are chosen more often: more variety, but also more nonsense. Illustration with made-up probabilities
+                for three candidate tokens:
+              </p>
+
+              <table class="table">
+                <thead><tr><th scope="col">Temperature</th><th scope="col">Token A</th><th scope="col">Token B</th><th scope="col">Token C</th></tr></thead>
+                <tbody>
+                  <tr><td>0.3</td><td>0.91</td><td>0.09</td><td>0.002</td></tr>
+                  <tr><td>1.0 (unchanged)</td><td>0.60</td><td>0.30</td><td>0.10</td></tr>
+                  <tr><td>1.2</td><td>0.56</td><td>0.31</td><td>0.13</td></tr>
+                </tbody>
+              </table>
+
+              <p>
+                <code>top_k=50</code> works differently: before sampling, only the 50 most likely tokens are kept and
+                all others get probability 0. This stops the model from occasionally drawing a very unlikely token,
+                even at a high temperature.
+              </p>
+
+              <p>
+                <b>Comparison with <code>pipeline()</code> (example).</b> <code>pipeline()</code> is easier to use: one
+                line, and the model is downloaded automatically. NanoGPT needs cloning, extra packages and command-line
+                flags, but the whole model and the sampling loop are in a few short files, so you can see exactly how
+                each next token is picked and which settings you can change. Use the pipeline when you just want to use
+                a model, and NanoGPT when you want to understand it.
+              </p>
+
+            </div>
+          </div>
+        </div>
+
         <!-- Bonus Exercise 4 -->
         <div class="exercise">
           <div class="exercise__header">
@@ -2020,6 +2270,78 @@ git checkout 3adf61e1</code></pre>
                 <i>pretraining</i> (learning general language patterns from a large
                 corpus) from <i>fine-tuning</i> (adapting an existing model to a
                 smaller, specialized dataset).</p>
+
+            </div>
+          </div>
+        </div>
+
+        <div class="solution">
+          <div class="solution__header">
+            <a data-bs-toggle="collapse" class="solution__toggle">
+              <i class="fa fa-magic solution__icon"></i>
+              <h1 class="solution__heading">Example solution</h1>
+
+              <i class="fa fa-caret-down solution__arrow"></i>
+            </a>
+          </div>
+
+          <div class="collapse">
+            <div class="solution__body">
+
+              <p>
+                Our run used 20 iterations and took about 20 seconds on a CPU. Your text will differ, but the kind of
+                change should be similar.
+              </p>
+
+              <p>
+                <b>Baseline</b> (plain GPT-2, prompt &ldquo;ROMEO:&rdquo;): web or chat-log style text. Nothing about it
+                is Shakespearean, because GPT-2 was pretrained on a wide range of web pages and &ldquo;ROMEO:&rdquo; is
+                just a word to it.
+              </p>
+
+              <p><b>Fine-tuned</b> (same prompt):</p>
+
+              <pre>ROMEO:
+
+Now, for any thing before me to do this to thee, do as I am commanded.
+
+THOMAS:
+When, indeed, I am, I must
+I do this to you:</pre>
+
+              <p><b>What changed:</b></p>
+
+              <ul>
+                <li><b>Format:</b> the text is laid out like a play, with a speaker name followed by a colon, a new
+                  speaker (THOMAS) and short lines.</li>
+                <li><b>Vocabulary and style:</b> archaic forms such as &ldquo;thee&rdquo; and formal phrases such as
+                  &ldquo;I am commanded&rdquo;.</li>
+                <li><b>Meaning:</b> still weak. The sentences do not add up to a coherent scene.</li>
+              </ul>
+
+              <p>
+                <b>Losses:</b> at the start the training loss was 4.68 and the validation loss 4.58. At step 20 they
+                were 4.15 and 3.46. The loss is the average negative log-probability that the model gave to the correct
+                next token, so a lower value means a better prediction. Taking <span class="math">e</span> to the power
+                of the loss gives the &ldquo;perplexity&rdquo;: the model went from being about as unsure as choosing
+                between 98 equally likely tokens (<span class="math">e^{4.58}</span>) to about 32
+                (<span class="math">e^{3.46}</span>) on the validation data. The numbers are noisy, and the validation
+                loss even ends up below the training loss, because with <code>eval_iters=10</code> each estimate is
+                averaged over only ten tiny batches. Training was also extremely short: with <code>batch_size=1</code>
+                and <code>block_size=128</code>, each iteration sees only 128 tokens, so 20 iterations saw about 2,560
+                tokens in total.
+              </p>
+
+              <p>
+                <b>Pretraining versus fine-tuning.</b> <b>Pretraining</b> trained GPT-2 on a huge general corpus to
+                predict the next token. This is where it learned general English: grammar, vocabulary and a lot of
+                facts, and it takes enormous amounts of data and computation. <b>Fine-tuning</b> continues training the
+                same model, with the same objective (predict the next token), on a small specialised dataset (here Tiny
+                Shakespeare), starting from the pretrained weights and using a smaller learning rate. It is cheap and
+                quick, and even 20 steps were enough to change the style. But it mainly changes <i>style and
+                format</i>. It does not teach the model much new about the world or make it reason better, which is why
+                the output looks like a play but still makes little sense.
+              </p>
 
             </div>
           </div>
@@ -2343,6 +2665,82 @@ git checkout 3adf61e1</code></pre>
                 Keep the reconstruction screenshots and final losses for both
                 latent dimensions. Include short answers to Tasks 2, 4, and 5
                 (approximately half a page in total).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="solution">
+          <div class="solution__header">
+            <a data-bs-toggle="collapse" class="solution__toggle">
+              <i class="fa fa-magic solution__icon"></i>
+              <h1 class="solution__heading">Example solution</h1>
+
+              <i class="fa fa-caret-down solution__arrow"></i>
+            </a>
+          </div>
+
+          <div class="collapse">
+            <div class="solution__body">
+
+              <p>
+                <b>Troubleshooting.</b> If you run the notebook locally with a very recent Keras (3.15) and get the
+                error &ldquo;invalid value for units&rdquo;, wrap the argument of the decoder's <code>Dense</code> layer
+                in <code>int(...)</code>, that is
+                <code>layers.Dense(int(tf.math.reduce_prod(shape).numpy()), &hellip;)</code>. Colab usually does not
+                show this error.
+              </p>
+
+              <p><b>Final losses (10 epochs, mean squared error on pixel values between 0 and 1):</b></p>
+
+              <table class="table">
+                <thead><tr><th scope="col">latent_dim</th><th scope="col">loss</th><th scope="col">val_loss</th><th scope="col">Reconstructions</th></tr></thead>
+                <tbody>
+                  <tr><td>64</td><td>0.0087</td><td>0.0088</td><td>Sharp; shapes and most details kept</td></tr>
+                  <tr><td>2</td><td>0.0447</td><td>0.0446</td><td>Blurry &ldquo;average&rdquo; shapes; only the clothing type is recognisable, patterns and logos are lost</td></tr>
+                </tbody>
+              </table>
+
+              <p>
+                The mean squared error is the average squared difference between a pixel and its reconstruction. Its
+                square root is a typical pixel error: about 0.09 (9% of the grey scale) for 64 numbers and about 0.21
+                (21%) for 2 numbers. The training and validation losses are almost the same, so the autoencoder is not
+                overfitting: the narrow bottleneck keeps the model simple.
+              </p>
+
+              <p>
+                <b>Task 2: sizes.</b> The encoder flattens the input image of <span class="math">28 \times 28 =
+                784</span> pixel values and compresses it with <code>Dense(latent_dim)</code> into <b>64</b> numbers
+                (the latent representation). The decoder expands them again with <code>Dense(784)</code>, and
+                <code>Reshape((28, 28))</code> turns that into an image with <b>784</b> pixel values. The compression
+                ratio is <span class="math">784 / 64 = 12.25</span> for <code>latent_dim = 64</code> and
+                <span class="math">784 / 2 = 392</span> for <code>latent_dim = 2</code>. With
+                <code>latent_dim = 64</code>, the two Dense layers have <span class="math">784 \times 64 + 64 =
+                50\,240</span> and <span class="math">64 \times 784 + 784 = 50\,960</span> parameters (weights and
+                biases).
+              </p>
+
+              <p>
+                <b>Task 4: why 2 numbers lose more than 64.</b> The decoder can only use what fits in the latent
+                numbers; it never sees the original image. 64 numbers are enough to store the shape plus many details.
+                2 numbers can store roughly &ldquo;which type of item and how big&rdquo; and little else. Many different
+                images (different patterns, logos and textures) then share almost the same two numbers. The decoder must
+                give them all the same output, and the output that minimises the squared error is the average of those
+                images, which is a typical but blurry item of that type. The loss is about five times higher (0.0447
+                against 0.0087).
+              </p>
+
+              <p>
+                <b>Task 5: why the images are the input and the target.</b> The call
+                <code>autoencoder.fit(x_train, x_train, &hellip;)</code> asks the model to <b>reconstruct</b> its own
+                input through the bottleneck. The &ldquo;correct answer&rdquo; is already in the data, so no class
+                labels are needed. This is called self-supervised (or unsupervised) learning. To reconstruct images
+                well from so few numbers, the model has to discover a compact description of the data: the main ways
+                in which Fashion-MNIST items differ, such as type, size and shape. The bottleneck is essential. If the
+                latent layer were as large as the input, the model could simply copy it and would learn nothing useful.
+                The learned compact representation can then be used for compression, denoising or detecting unusual
+                images (a large reconstruction error means that the image is unlike the training data).
+              </p>
+
             </div>
           </div>
         </div>
@@ -2751,6 +3149,108 @@ git checkout 3adf61e1</code></pre>
                 not enough. Your report should also mention source checking, provenance
                 or watermark information, automated forensic tools, and human judgment.
                 No single method identifies every AI-generated image.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="solution">
+          <div class="solution__header">
+            <a data-bs-toggle="collapse" class="solution__toggle">
+              <i class="fa fa-magic solution__icon"></i>
+              <h1 class="solution__heading">Example solution</h1>
+
+              <i class="fa fa-caret-down solution__arrow"></i>
+            </a>
+          </div>
+
+          <div class="collapse">
+            <div class="solution__body">
+
+              <p>
+                Your scores are personal, so there is no single correct number. Scores normally improve after reading
+                the guide, because you then know what this particular generator gets wrong. The typical pattern is:
+                close to guessing at first, clearly better after learning the clues.
+              </p>
+
+              <p><b>Useful StyleGAN clues, and why they can fail on newer generators:</b></p>
+
+              <table class="table">
+                <thead><tr><th scope="col">Clue</th><th scope="col">What to look for</th><th scope="col">Why it can fail</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>Background artefacts</td>
+                    <td>Melted, swirly or nonsense shapes behind the face</td>
+                    <td>The generator concentrates on the face and handles the background poorly. Newer models
+                      generate coherent backgrounds, and cropping or blurring the image hides the artefacts
+                      anyway.</td>
+                  </tr>
+                  <tr>
+                    <td>Asymmetric accessories</td>
+                    <td>Two different earrings, glasses with a broken or mismatched frame</td>
+                    <td>Newer models are trained to keep such details consistent. The clue is also useless on faces
+                      without accessories.</td>
+                  </tr>
+                  <tr>
+                    <td>Other typical clues</td>
+                    <td>Water-like &ldquo;blobs&rdquo;, odd strands of hair, strange teeth, text that is gibberish</td>
+                    <td>These are flaws of a particular generation of models. Better models simply do not make them,
+                      and compression or editing can hide them.</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <p>
+                The common point is that every visual clue is a <i>mistake of one generator</i>. As generators improve,
+                the mistakes disappear and the clues stop working, and the absence of a clue is no proof that an image
+                is real.
+              </p>
+
+              <p><b>Comparison of methods (example):</b></p>
+
+              <table class="table">
+                <thead><tr><th scope="col">Method</th><th scope="col">What it tells you</th><th scope="col">Weakness</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>Visual inspection</td>
+                    <td>Whether you can see known artefacts of a particular generator</td>
+                    <td>Clues are specific to one generator and vanish as models improve; editing and compression hide
+                      them</td>
+                  </tr>
+                  <tr>
+                    <td>Provenance (Content Credentials / C2PA)</td>
+                    <td>A signed record of how the file was created and edited, so you can check where it came
+                      from</td>
+                    <td>The metadata can be stripped, and most images have none, so missing credentials prove
+                      nothing</td>
+                  </tr>
+                  <tr>
+                    <td>Invisible watermarks</td>
+                    <td>A hidden signal added by the generator that can survive some editing</td>
+                    <td>Only present if the generator added one; missing watermarks prove nothing</td>
+                  </tr>
+                  <tr>
+                    <td>Automated forensic detectors</td>
+                    <td>A statistical estimate of how likely the image is to be generated</td>
+                    <td>Imperfect, with false positives and false negatives, and they need updating as generators
+                      change</td>
+                  </tr>
+                  <tr>
+                    <td>Source checking and human judgment</td>
+                    <td>Who posted the image, whether it is reported elsewhere, whether the context is plausible</td>
+                    <td>Slow, and it needs care and critical thinking</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <p>
+                <b>Conclusion.</b> Visual clues belong to one generator and disappear as models improve, so inspection
+                alone is not reliable. Provenance information and watermarks are useful when they are present, but
+                their absence proves nothing. In practice you combine the methods: check the source (who posted it,
+                whether it is reported elsewhere), look for provenance and watermark information, use automated
+                forensic detectors while remembering that they are imperfect, and apply human judgment about the
+                context. No single method catches every AI-generated image.
+              </p>
+
             </div>
           </div>
         </div>

@@ -602,8 +602,8 @@ The competition is separate. It does not give weekly points.
 == b79d12b3
 Two points: join the Kaggle competition and send a valid solution.
 
-== 7699a23b
-3 more bonus points: be in the top 5 of the private leaderboard, and give a presentation of 2 minutes about your solution in class. If no person in the top 5 wants to give a presentation, places 6–10 get the opportunity, and so on.
+== 21b5ba36
+3 more bonus points: be in the top 5 of the private leaderboard, and give a short presentation (a few minutes) about your solution in class.
 
 == a66c580a
 You can send submissions until <time datetime="2026-12-05" data-date="kaggle-close">Sat 5/12</time> (end of the day, Helsinki time). At the lecture on <time datetime="2026-12-09" data-date="kaggle-results">We 9/12</time>, we show the final standings, and the top 5 teams give presentations.

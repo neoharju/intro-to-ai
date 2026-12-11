@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 import random
 
 pE = 0.009
@@ -29,5 +29,5 @@ cRH = len([m for m in heap if m.B and m.A])
 cMH = len([m for m in heap if m.E and m.A])
 cMRH = len([m for m in heap if m.E and m.B and m.A])
 
-print 'P[B | A]: %d / %d ~= %.1f%%' % (cRH, cH, 100. * cRH / cH)
-print 'P[B | E, A]: %d / %d ~=  %.1f%%' % (cMRH, cMH, 100. * cMRH / cMH)
+print('P[B | A]: %d / %d ~= %.1f%%' % (cRH, cH, 100. * cRH / cH))
+print('P[B | E, A]: %d / %d ~=  %.1f%%' % (cMRH, cMH, 100. * cMRH / cMH))
