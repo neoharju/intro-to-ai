@@ -94,7 +94,7 @@
           <p class="page-hero__eyebrow"><b>Week 3</b><span>of 7</span></p>
           <h1 class="page-hero__title">Bayesian Networks and Classical Machine Learning</h1>
           <ul class="page-hero__meta" aria-label="About this page">
-            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 19 min read</li>
+            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 23 min read</li>
             <li><i class="fa fa-pencil" aria-hidden="true"></i>6 exercises</li>
             <li class="page-hero__progress"><i class="fa fa-check" aria-hidden="true"></i>0 of 6 done</li>
           </ul>
@@ -834,6 +834,60 @@
 
         <!-- Exercise 2.5 -->
 
+        <div class="solution">
+          <div class="solution__header">
+            <a data-bs-toggle="collapse" class="solution__toggle">
+              <i class="fa fa-magic solution__icon"></i>
+              <h1 class="solution__heading">Example solution</h1>
+
+              <i class="fa fa-caret-down solution__arrow"></i>
+            </a>
+          </div>
+
+          <div class="collapse">
+            <div class="solution__body">
+
+              <ol>
+                <li>
+                  The number of combinations is <span class="math">k^N = k^4</span>. Since the probabilities of the
+                  elementary events must sum to one, it is enough to give <span class="math">k^4 - 1</span>
+                  probability values to define the model this way.
+                </li>
+                <li>
+                  In an empty network, we only need to specify the distributions of each variable. Since each
+                  variable has <span class="math">k</span> possible values, we need <span class="math">k - 1</span>
+                  probabilities per variable, and the total number is <span class="math">N(k - 1) = 4(k - 1)</span>.
+                </li>
+                <li>
+                  The more edges there are in the network, the more parameters are required in order to specify
+                  all the conditional distributions. Thus, we need to calculate how many parameters there are in
+                  the "full" network. A full network has one node with no parents, one node with one parent, one
+                  node with two parents, etc.
+                  <br><br>
+                  For a node with <span class="math">m</span> parents, the number of possible parent configurations
+                  is <span class="math">k^m</span> (since we assumed that the number of values that each parent can
+                  take is <span class="math">k</span>). To specify the conditional distribution for all parent
+                  configurations, we thus need <span class="math">k^m (k - 1)</span> probability parameters.
+                  <br><br>
+                  Summing up the numbers over the <span class="math">N = 4</span> nodes, we thus get
+                  <div class="math">
+                    (k - 1) + k(k - 1) + k^2 (k - 1) + k^3 (k - 1).
+                  </div>
+                </li>
+                <li>
+                  For general <span class="math">N</span>, the above formula becomes
+                  <div class="math">
+                    (1 + k + k^2 + \dots + k^{N-1})(k - 1) = k^N - 1,
+                  </div>
+                  where we used the formula for the sum of a geometric series. This is the same number as in item
+                  1: a full network can represent any distribution over the variables, and it needs as many
+                  parameters as the table of all elementary events.
+                </li>
+              </ol>
+
+            </div>
+          </div>
+        </div>
 
         <div class="exercise">
           <div class="exercise__header">
@@ -891,6 +945,28 @@
 
         <!-- Exercise 2.6 -->
 
+        <div class="solution">
+          <div class="solution__header">
+            <a data-bs-toggle="collapse" class="solution__toggle">
+              <i class="fa fa-magic solution__icon"></i>
+              <h1 class="solution__heading">Example solution</h1>
+
+              <i class="fa fa-caret-down solution__arrow"></i>
+            </a>
+          </div>
+
+          <div class="collapse">
+            <div class="solution__body">
+
+              <p>
+                An example solution is <a href="../files/auto.py"><code>auto.py</code></a>. The answers numbered 1, 2
+                and 3 at the end of its output are those of items 1&ndash;3; the probabilities before them answer
+                questions of earlier versions of this exercise.
+              </p>
+
+            </div>
+          </div>
+        </div>
 
         <div class="exercise">
           <div class="exercise__header">
@@ -954,6 +1030,30 @@
         </div>
 
         <!-- Exercise 2.7 -->
+
+        <div class="solution">
+          <div class="solution__header">
+            <a data-bs-toggle="collapse" class="solution__toggle">
+              <i class="fa fa-magic solution__icon"></i>
+              <h1 class="solution__heading">Example solution</h1>
+
+              <i class="fa fa-caret-down solution__arrow"></i>
+            </a>
+          </div>
+
+          <div class="collapse">
+            <div class="solution__body">
+
+              <p>
+                An example solution is <a href="../files/earthquake.py"><code>earthquake.py</code></a>. It generates
+                10&nbsp;000&nbsp;000 tuples instead of 100&nbsp;000: with an earthquake on one day in 111 and a
+                burglary on one day in 365, a sample of 100&nbsp;000 has only two or three tuples with both, too few
+                for a stable answer to item 2.
+              </p>
+
+            </div>
+          </div>
+        </div>
 
         <p>
           Weeks 1 and 2 covered search and reasoning under uncertainty, and the
@@ -1886,6 +1986,46 @@
         </div>
 
         <!-- Exercise 3.2 -->
+
+        <div class="solution">
+          <div class="solution__header">
+            <a data-bs-toggle="collapse" class="solution__toggle">
+              <i class="fa fa-magic solution__icon"></i>
+              <h1 class="solution__heading">Example solution</h1>
+
+              <i class="fa fa-caret-down solution__arrow"></i>
+            </a>
+          </div>
+
+          <div class="collapse">
+            <div class="solution__body">
+
+              <p>
+                The correct answer is (C): <span class="math">\hat\beta_0 = 252</span>,
+                <span class="math">\hat\beta_1 = -0.9</span>, <span class="math">\hat\sigma = 3.6</span>.
+              </p>
+
+              <ul>
+                <li>
+                  The slope <span class="math">\hat\beta_1</span> is negative, about <span class="math">-0.9</span>:
+                  the thickness falls by about 50, from about 134 to about 85, while the temperature rises by 55
+                  degrees.
+                </li>
+                <li>
+                  Extending the fitted line to temperature 0 gives an intercept <span class="math">\hat\beta_0</span>
+                  near 252: going back from 130&nbsp;°C to 0&nbsp;°C adds about
+                  <span class="math">0.9 \times 130 \approx 117</span> to the thickness of about 134.
+                </li>
+                <li>
+                  The points lie a few units from the line, so the residual standard deviation
+                  <span class="math">\hat\sigma</span> is closer to 3.6 than to 36.
+                </li>
+              </ul>
+
+            </div>
+          </div>
+        </div>
+
         <p>
           Logistic regression predicts a probability between 0 and 1.
           That is the same kind of output the course competition below asks for.
@@ -1971,7 +2111,7 @@
 			      <div class="alert alert-warning"><b>NB:</b> To get points, set your <b>team name</b> on Kaggle (Team tab) to your <b>full name</b> or your <b>University of Helsinki username</b>, so we can identify your submission.</div>
 			      <ul>
 			        <li>Two points: join the Kaggle competition and submit any valid solution.</li>
-			        <li>3 additional bonus points: finish in the top 5 of the private leaderboard and give a 2-minute presentation of your solution in class. If no one in the top 5 wants to present, the opportunity passes to places 6–10, and so on.</li>
+			        <li>3 additional bonus points: finish in the top 5 of the private leaderboard and give a short presentation (a few minutes) of your solution in class.</li>
 			        <li>Submissions close <time datetime="2026-12-05" data-date="kaggle-close">Sat 5/12</time> (end of day, Helsinki time). Final standings and top-5 presentations at the lecture on <time datetime="2026-12-09" data-date="kaggle-results">We 9/12</time>.</li>
 			      </ul>
 			      <p>Questions about the competition: Sergei Smirnov, <a href="mailto:sergei.x.smirnov@helsinki.fi">sergei.x.smirnov@helsinki.fi</a></p>
@@ -2802,6 +2942,72 @@
 
 <!-- Exercise 3.4 -->
 
+<div class="solution">
+  <div class="solution__header">
+    <a data-bs-toggle="collapse" class="solution__toggle">
+      <i class="fa fa-magic solution__icon"></i>
+      <h1 class="solution__heading">Example solution</h1>
+
+      <i class="fa fa-caret-down solution__arrow"></i>
+    </a>
+  </div>
+
+  <div class="collapse">
+    <div class="solution__body">
+
+      <div class="math">
+        \operatorname{Entropy}(S) = -\tfrac{9}{14} \log_2 \tfrac{9}{14} - \tfrac{5}{14} \log_2 \tfrac{5}{14} \approx 0.940
+      </div>
+
+      <p>
+        <b>Outlook:</b> <span class="math">\operatorname{Entropy}(\text{Sunny}) \approx 0.971</span>,
+        <span class="math">\operatorname{Entropy}(\text{Overcast}) = 0</span> (pure),
+        <span class="math">\operatorname{Entropy}(\text{Rain}) \approx 0.971</span>.
+      </p>
+      <div class="math">
+        \operatorname{Gain}(S, \text{Outlook}) = 0.940 - \left(\tfrac{5}{14} \cdot 0.971 + \tfrac{4}{14} \cdot 0 + \tfrac{5}{14} \cdot 0.971\right) \approx 0.246
+      </div>
+
+      <p>
+        <b>Temperature:</b> <span class="math">\operatorname{Entropy}(\text{Hot}) = 1.0</span>,
+        <span class="math">\operatorname{Entropy}(\text{Mild}) \approx 0.918</span>,
+        <span class="math">\operatorname{Entropy}(\text{Cool}) \approx 0.811</span>.
+      </p>
+      <div class="math">
+        \operatorname{Gain}(S, \text{Temperature}) = 0.940 - \left(\tfrac{4}{14} \cdot 1.0 + \tfrac{6}{14} \cdot 0.918 + \tfrac{4}{14} \cdot 0.811\right) \approx 0.029
+      </div>
+
+      <p>
+        <b>Humidity:</b> <span class="math">\operatorname{Entropy}(\text{High}) \approx 0.985</span>,
+        <span class="math">\operatorname{Entropy}(\text{Normal}) \approx 0.592</span>.
+      </p>
+      <div class="math">
+        \operatorname{Gain}(S, \text{Humidity}) = 0.940 - \left(\tfrac{7}{14} \cdot 0.985 + \tfrac{7}{14} \cdot 0.592\right) \approx 0.151
+      </div>
+
+      <p>
+        <b>Wind:</b> <span class="math">\operatorname{Entropy}(\text{Weak}) \approx 0.811</span>,
+        <span class="math">\operatorname{Entropy}(\text{Strong}) = 1.0</span>.
+      </p>
+      <div class="math">
+        \operatorname{Gain}(S, \text{Wind}) = 0.940 - \left(\tfrac{8}{14} \cdot 0.811 + \tfrac{6}{14} \cdot 1.0\right) \approx 0.048
+      </div>
+
+      <p>
+        <code>Outlook</code> has by far the highest gain (0.246 against 0.151 for the runner-up,
+        <code>Humidity</code>), so it becomes the root of the tree. This matches intuition: whether it is sunny,
+        overcast or raining is the single strongest predictor in this data. Notice in particular that every
+        <code>Overcast</code> day is a "Yes", so that branch of the tree is already finished after one split.
+      </p>
+
+      <p>
+        <i>Bonus:</i> a branch with zero entropy is already pure: every example in it agrees on the label. So the
+        tree-building algorithm stops there and makes it a leaf. No further attribute needs to be tested.
+      </p>
+
+    </div>
+  </div>
+</div>
 
         <h1 class="material-heading">
           Ensembles in Machine Learning

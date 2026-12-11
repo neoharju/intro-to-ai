@@ -353,6 +353,9 @@ For example, <span class="math">u = (1, 0)</span> and <span class="math">v = (1,
 == ab1496a8
 Static embeddings give “bank” one vector, also when it means a river bank or a financial institution. Contextual networks calculate a different representation for each occurrence. The drawing above shows an example of a projection. It is not measured evidence that categories of meaning make tidy two-dimensional clusters. Embeddings can also show the biases or the gaps in their training data.
 
+== 02d23dbc
+<b>Skip-gram</b> uses the centre word to predict the words near it. For example, in “the cat sleeps,” <i>cat</i> is the input, and <i>the</i> and <i>sleeps</i> are examples of words that the model must predict. <b>Continuous bag of words (CBOW)</b> works in the opposite direction: it uses the words near the centre word to predict the centre word. The two tasks both learn word embeddings from the context.
+
 == d2b7fc14
 <b>Reading:</b> Mikolov et al. (2013), <a href="https://arxiv.org/abs/1301.3781" target="_blank" rel="noopener">Efficient Estimation of Word Representations in Vector Space</a>. Start with its two prediction tasks, to see what gives the vectors their shape. In the word-vector <a href="#exercises">exercise</a>, you load vectors that a different person already trained.
 

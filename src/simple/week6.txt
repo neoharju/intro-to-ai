@@ -38,6 +38,9 @@ A <b>rational agent</b> selects the action that it expects to give the best resu
 == a9b6286e
 Thus, the performance measure is an important design decision, not only an administrative task. If a delivery system gets a reward only for speed, it can drive dangerously. If a chatbot gets a reward for engagement, it can make an unhelpful conversation longer. Proxy measures are useful, because goals such as “help the user” are difficult to calculate. But when you optimize a proxy, the system can show behaviour that you did not intend. This is the start of the alignment problem: how can the behaviour that comes from an objective stay consistent with human intentions and limits?
 
+== 5b41f119
+<b>Lecture example:</b> A delivery robot waits for a pedestrian, and it arrives late. The late delivery does not show that it was irrational to wait. To judge the possible actions, use the information that the robot had at that time, and a measure that includes safety, not only punctuality. Bounded rationality asks how to select an action within real limits. When there is little time to act, a simple rule that tells when to stop can be more useful than a detailed calculation that is complete too late. For more information, read <a href="https://mitpress.mit.edu/9780262181440/do-the-right-thing/" target="_blank" rel="noopener">Russell and Wefald, <i>Do the Right Thing: Studies in Limited Rationality</i> (1991)</a>.
+
 == 6017489c
 Before you select an algorithm for an agent, specify the task. A useful checklist is <b>PEAS</b>: <b>P</b>erformance measure, <b>E</b>nvironment, <b>A</b>ctuators and <b>S</b>ensors. An example is an autonomous delivery robot on a campus. Its performance measure can combine successful deliveries, travel time, energy use, comfort of pedestrians near it and prevention of collisions. Its environment includes paths, doors, lifts, people, weather and other vehicles. Its actuators include wheels, brakes, a lock on the compartment, lights and possibly speech. Its sensors can include cameras, lidar, wheel encoders, GPS, inertial sensors and signals from the delivery compartment.
 
@@ -56,20 +59,26 @@ A language model changes a context into probable tokens. An agentic system puts 
 == 40e5732b
 <b>Reading:</b> <a href="https://aima.cs.berkeley.edu/" target="_blank" rel="noopener">Russell and Norvig, Artificial Intelligence: A Modern Approach, 4th ed., Chapter 2</a>. This chapter explains the agent framework, PEAS and the classification of environments that we use here.
 
+== 6c274b44
+<b>Memory and replanning:</b> A robot sees a closed gate, and then it turns away. Its memory keeps the information that the gate was closed when the robot last saw it. Replanning uses this record and the map to find a different route. The record can become old and incorrect. Also, know the difference between a stochastic <em>environment</em> (the same state and action can cause different outcomes) and a stochastic <em>policy</em> (the agent selects its action at random, with given probabilities).
+
 == 6b65dd20
 A <b>simple reflex agent</b> uses condition–action rules: if the temperature is low, turn on the heating. It is fast, but it fails when the current observation does not show everything that is relevant. A <b>model-based agent</b> keeps an internal state, for example an estimate of where a robot is. It updates this state when new observations come. A <b>goal-based agent</b> evaluates actions by whether they reach a wanted state. It often uses search or planning. A <b>utility-based agent</b> compares trade-offs between outcomes, for example speed, safety, energy and comfort. A <b>learning agent</b> changes its behaviour from data or experience. Real systems usually combine these ideas. They do not fit in only one class.
 
-== 0f97c576
-In which state am I probably?
+== b48d5c5e
+Keep the light on if a person came in and did not go out, also when the person does not move.
 
-== a2066728
-Which future outcome is better?
+== 451e1ccd
+Open the blinds or turn on the lamp, so that there is sufficient light to read.
 
-== ab5a5092
-How must behaviour change with experience?
+== 0b287545
+Which outcome is better
 
-== c25121cd
-Needs correct feedback and safe exploration
+== c74039c5
+If the two options both give sufficient light, compare the glare and the quantity of electricity that they use.
+
+== 867ec4c5
+Learning can make each of these architectures better. For example, a controller can learn how much a motion sensor that detects no motion tells about whether the room is empty. When an agent only follows a fixed rule after a new observation, this is not learning.
 
 == 1ae243ad
 Modern LLM agents often use a repeated <b>plan–act–observe</b> cycle. The model gets a goal and the current context. It proposes a tool call. It gets the result of the tool. It continues until it gives an answer or until a stop rule applies. Useful components are a tool registry, working memory, longer-term retrieval, a planner and an evaluator. Reliability comes from good engineering of the full loop: typed tool interfaces, least-privilege permissions, limits on time and cost, validation of outputs, logging, and human approval for important actions.
@@ -109,6 +118,33 @@ Web content changes the goal of the agent
 
 == 7ddf8a60
 <b>Research example:</b> <a href="https://arxiv.org/abs/2210.03629" target="_blank" rel="noopener">Yao et al. (2023), ReAct</a>, studies language-model systems that change between reasoning steps and actions. It shows an architecture. It does not make sure that the reasoning is reliable or that the execution is safe.
+
+== 6d8ec68e
+For an interactive agent, a question, speech or a pointing gesture can be an action: it changes what a person knows or does. The response of the person becomes a new observation. An <b>embodied conversational agent</b> has a body that you can see, virtual or physical, and it can use this body in the interaction. Speech can describe a route, and a gesture can show the direction to turn. An animation that does not change cannot adapt to what the person says or does. Refer to <a href="https://mitpress.mit.edu/9780262032780/embodied-conversational-agents/" target="_blank" rel="noopener">Cassell et al., <i>Embodied Conversational Agents</i> (2000)</a>.
+
+== bbd52198
+A visitor asks, “Can I get there without stairs?” and turns toward two exhibits near them. The guide interprets the words and the direction of the visitor. It also keeps a record of what it knows (the route must have no steps) and what it does not know yet (which exhibit). It asks which exhibit the visitor means. When the visitor answers, the guide can examine the map. Then it can speak the directions and point toward the next turn at the same time. This example shows four different tasks: interpret the input, update the dialogue state, select an action and coordinate the response.
+
+== e2af191b
+In <a href="https://doi.org/10.1109/VR59515.2025.00063" target="_blank" rel="noopener">Bellucci et al. (2025), <i>Immersive Tailoring of Embodied Agents Using Large Language Models</i></a> (IEEE VR, pp. 392–400), people in a shared virtual environment can speak to an agent to change its role, its personality or its appearance. The prototype connects language-model modules to a speech pipeline and to the VR application. As a design exercise, follow a request such as “Be my tour guide” through the system. Which part interprets the request? Which part makes the change to the configuration? How does the user know what changed? When the configuration of the agent changes during use, this does not mean that the language model is trained again. The paper gives measurements of the response time, and an exploratory study of six weeks with five users. Refer to the <a href="https://researchportal.helsinki.fi/en/publications/immersive-tailoring-of-embodied-agents-using-large-language-model/" target="_blank" rel="noopener">University of Helsinki publication record</a> and the <a href="https://www.youtube.com/watch?v=e9k3anH2JHk" target="_blank" rel="noopener">IEEE VR presentation</a>.
+
+== 24424ae7
+The Tailoring prototype shows how a spoken request can change an embodied agent. The wider design question is how the agent coordinates language, the shared environment and the movements of its body. An example request in a museum: “Be my guide, and point to the next exhibit.” This example goes further than the case study. It does not say that the prototype could guide people in a museum.
+
+== 96c043fd
+<b>Perceive the request and its context.</b> The agent must have the spoken request and the relevant information about the shared scene, for example the location of the visitor and the exhibits near them. It must not think that it can see what the visitor sees.
+
+== e94e00a9
+<b>Ground references in the shared scene.</b> “The next exhibit” must refer to one specified exhibit. If more than one exhibit is possible, ask a question to make it clear. Do not guess and point at one.
+
+== ef3bd64c
+<b>Turn language into coordinated action.</b> “Be my guide” changes the role of the agent. To point, the virtual body must make a gesture toward the exhibit that the agent identified. A spoken direction and a gesture must agree in time and in meaning. To say “I’m pointing” is not the same as to point.
+
+== 9a36873e
+<b>Make the change visible and correctable.</b> Let the visitor see or hear what changed. If the visitor says “I meant the other exhibit,” update the reference and correct the gesture. The response of the visitor is a new observation in the agent loop.
+
+== da4aed6c
+<b>Watch for this in the IEEE VR presentation above:</b> What does the person ask for? What really changes in the virtual agent? How can the person know? In the Tailoring case, the configuration of the agent changes during the interaction. The weights do not change, and there is no reinforcement learning.
 
 == b1333740
 The agent architectures above explain how a system can select and execute actions. But they do not explain how it learns which actions to select. A controller that a person wrote, or a planner that gets a model, can act without reinforcement learning. We introduce <b>RL</b> when we want to make the behaviour better from the results of interaction. Then we do not have to give the correct action for each situation.
