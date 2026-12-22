@@ -1,23 +1,32 @@
-// A slowly drifting network of nodes behind the page title (javascripts/hero.js, loaded in the <head>).
+// The network behind the page title (javascripts/hero.js, loaded in the <head>).
 //
 // The script waits in the <head> for the header to be parsed and puts its canvas in at once. The network itself is
 // drawn by javascripts/hero-render.js, in a worker that this script hands the canvas to (an OffscreenCanvas): so it
 // is drawn 60 times a second or more whatever the page is busy with, and the page is not slowed down by it. In a
 // browser whose workers cannot draw, hero-render.js runs on the page instead. This script tells it the size of the
-// canvas, whether the header is on screen, the colour theme, the changes of page (the wave) and the end of the
-// intro, and keeps the network for the next page: when the reader leaves a page, the nodes are kept for this tab
-// (sessionStorage), and the next page carries on from them, moved on by the time that the change of page took.
-// The network stays still when the reader prefers reduced motion.
+// canvas, whether the header is on screen, the colour theme, the page it is on (each page has its formation, and a
+// change of page morphs one into the next), the pointer (parallax) and the end of the intro, and keeps the network
+// for the next page: when the reader leaves a page, the nodes and their formation are kept for this tab
+// (sessionStorage), and the next page carries on from them. The network stays still when the reader prefers reduced
+// motion.
 //
 // On the first page of a visit (no network to carry on from), from its top, the network opens with the intro: this
 // script marks it on <html> (hero-intro), and the text of the header comes in with it (hero-text.js, _hero.scss).
-const KEY = 'introai-hero-v1';
+const KEY = 'introai-hero-v2';
 const SCRIPT = document.currentScript ? document.currentScript.src : '';
 
-// The nodes that the previous page left, or null.
+function stored(key) {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch (error) {
+    return null;
+  }
+}
+
+// The network that the previous page left, or null.
 function saved() {
   try {
-    const data = JSON.parse(window.sessionStorage.getItem(KEY));
+    const data = JSON.parse(stored(KEY));
 
     return data && Array.isArray(data.nodes) && data.width > 0 && data.height > 0 ? data : null;
   } catch (error) {
@@ -33,10 +42,13 @@ function mountHero(hero) {
   const intro = !still && !previous && !window.location.hash && !document.hidden && !root.hasAttribute('data-zen')
     && !(navigation && navigation.type === 'back_forward');
   const dark = () => root.getAttribute('data-theme') === 'dark';
+  // For measuring and testing only (sessionStorage 'introai-graphics-debug': "1" for the frames, "gpu" for GPU times
+  // too): the event introai:graphics-ask asks the renderer for its statistics, or (detail "lose") to lose its context.
+  const debug = stored('introai-graphics-debug');
   let canvas = null;
   let visible = true;
   let size = { width: 0, height: 0 };
-  // The latest nodes (from the renderer), kept for the next page.
+  // The latest state of the network (from the renderer), kept for the next page.
   let state = null;
   // Messages for the renderer, until it is there.
   let queue = [];
@@ -47,7 +59,9 @@ function mountHero(hero) {
   }
 
   function receive(message) {
-    if (message.type === 'state') {
+    if (message.view === 'stats') {
+      document.dispatchEvent(new CustomEvent('introai:graphics-stats', { detail: { ...message, from: 'hero' } }));
+    } else if (message.type === 'state') {
       state = message;
     } else if (message.type === 'ready') {
       canvas.classList.add('is-ready');
@@ -81,13 +95,14 @@ function mountHero(hero) {
     canvas = next;
   }
 
-  const init = () => ({ type: 'init', still, dark: dark(), intro, previous });
+  const init = () => ({ type: 'init', still, dark: dark(), intro, previous, page: window.location.href, debug });
   const pending = () => {
     const messages = queue;
 
     queue = null;
     return messages;
   };
+  const measure = () => ({ type: 'resize', ...size, ratio: Math.min(2, window.devicePixelRatio || 1), shown: hero.offsetHeight });
 
   // On the page: hero-render.js as a plain script, with a canvas of its own.
   function onPage() {
@@ -109,7 +124,7 @@ function mountHero(hero) {
 
     // The size of the new canvas, if it is known already (a worker that could not start).
     if (size.width) {
-      send({ type: 'resize', ...size, ratio: Math.min(2, window.devicePixelRatio || 1) });
+      send(measure());
     }
   }
 
@@ -136,6 +151,34 @@ function mountHero(hero) {
     onPage();
   }
 
+  if (debug) {
+    document.addEventListener('introai:graphics-ask', event => send({ type: event.detail === 'lose' ? 'lose' : 'stats' }));
+  }
+
+  // The lines of the header's text, in CSS px from the top left of the canvas, for the network to recede behind them
+  // (the text of a block is its lines, not its whole width; a page that is leaving is not counted).
+  const range = document.createRange();
+  const texts = () => {
+    const origin = canvas.getBoundingClientRect();
+    const boxes = [];
+
+    hero.querySelectorAll(':scope > .container:not(.is-leaving) > *').forEach(element => {
+      range.selectNodeContents(element);
+
+      const box = range.getBoundingClientRect();
+
+      if (box.width && boxes.length < 24) {
+        boxes.push(box.left - origin.left, box.top - origin.top, box.right - origin.left, box.bottom - origin.top);
+      }
+    });
+    send({ type: 'text', boxes });
+  };
+  let measuring = 0;
+  const textsSoon = () => {
+    window.cancelAnimationFrame(measuring);
+    measuring = window.requestAnimationFrame(texts);
+  };
+
   // The size of the canvas, after the browser's first layout and whenever it changes; not while the header is not
   // shown at all (zen mode), which would squeeze the network into nothing.
   const resize = () => {
@@ -143,9 +186,18 @@ function mountHero(hero) {
 
     if (rect.width >= 1 && rect.height >= 1 && (Math.abs(rect.width - size.width) > 1 || Math.abs(rect.height - size.height) > 1)) {
       size = { width: rect.width, height: rect.height };
-      send({ type: 'resize', ...size, ratio: Math.min(2, window.devicePixelRatio || 1) });
+      send(measure());
     }
+
+    textsSoon();
   };
+
+  // The text changes with the page (router.js puts the new header in) and when the fonts arrive.
+  new MutationObserver(textsSoon).observe(hero, { childList: true });
+
+  if (document.fonts) {
+    document.fonts.ready.then(textsSoon);
+  }
 
   if ('ResizeObserver' in window) {
     new ResizeObserver(resize).observe(hero);
@@ -171,12 +223,17 @@ function mountHero(hero) {
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(type => window.addEventListener(type, () => send({ type: 'skip' }),
     { once: true, passive: true, capture: true }));
 
-  // A change of page by the router (main.js): the wave.
-  document.addEventListener('introai:pagechange', () => {
-    if (!still) {
-      send({ type: 'pulse' });
-    }
-  });
+  // A change of page by the router (main.js): the network morphs into the new page's formation.
+  document.addEventListener('introai:pagechange', event => send({ type: 'page', address: event.detail.address }));
+
+  // The parallax: where a mouse or a pen is over the window, while the header is seen (a touch has no hover).
+  if (!still) {
+    window.addEventListener('pointermove', event => {
+      if (visible && event.pointerType !== 'touch') {
+        send({ type: 'pointer', x: event.clientX / window.innerWidth * 2 - 1, y: event.clientY / window.innerHeight * 2 - 1 });
+      }
+    }, { passive: true });
+  }
 
   // Leaving the page (a link, the history, a reload): the next page carries on from here. When the header
   // is off screen, the header of the next page does not morph from it (_hero.scss).
@@ -189,7 +246,9 @@ function mountHero(hero) {
   window.addEventListener('pagehide', () => {
     if (state) {
       try {
-        window.sessionStorage.setItem(KEY, JSON.stringify({ time: state.time, width: state.width, height: state.height, nodes: state.nodes }));
+        // The WebGL network sends its nodes as numbers in a Float32Array, the 2D one as rounded arrays already.
+        window.sessionStorage.setItem(KEY, JSON.stringify({ ...state, type: undefined,
+          nodes: state.kind === 'gl' ? Array.from(state.nodes, value => Math.round(value * 100) / 100) : state.nodes }));
       } catch (error) {
         // No storage: the next page starts afresh.
       }

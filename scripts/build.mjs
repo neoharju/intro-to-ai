@@ -1,7 +1,9 @@
 // Builds javascripts/main.js, the interactive figures of each week (javascripts/week1.js, ...), the
 // formula typesetting (javascripts/math.js, and KaTeX itself in javascripts/katex.js), the practice quiz
-// (javascripts/quiz.js), the colour theme and the header animation (javascripts/theme.js and hero.js, loaded
-// in the <head>), stylesheets/main.css and fonts/vendor/* from src/.
+// (javascripts/quiz.js), the course map of the front page (javascripts/home.js), the colour theme and the header
+// animation (javascripts/theme.js and hero.js, loaded in the <head>, hero-render.js, the worker that draws the
+// header and the course map, and hero-2d.js, its 2D network where WebGL 2 is not available), stylesheets/main.css
+// and fonts/vendor/* from src/.
 // The outputs are committed: GitHub Pages serves this branch as-is, without a build step.
 //
 //   npm run build          one-off build
@@ -75,6 +77,7 @@ const classic = {
     'javascripts/theme': 'src/javascripts/theme.js',
     'javascripts/hero': 'src/javascripts/hero.js',
     'javascripts/hero-render': 'src/javascripts/hero-render.js',
+    'javascripts/hero-2d': 'src/javascripts/hero-2d.js',
     'stylesheets/main': 'src/stylesheets/main.scss',
     'stylesheets/math': 'src/stylesheets/formulas.scss',
   },
@@ -95,6 +98,7 @@ const modules = {
     'javascripts/main': 'src/javascripts/main.js',
     'javascripts/math': 'src/javascripts/math.js',
     'javascripts/quiz': 'src/javascripts/quiz.js',
+    'javascripts/home': 'src/javascripts/home.js',
     ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(week => [`javascripts/week${week}`, `src/javascripts/weeks/week${week}.js`])),
   },
   format: 'esm',

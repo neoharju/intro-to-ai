@@ -102,9 +102,17 @@
 
       <div class="container material" id="material">
 
-        <img src="img/intro_cover-1680.webp" srcset="img/intro_cover-840.webp 840w, img/intro_cover-1680.webp 1680w"
-          sizes="(min-width: 992px) 832px, 100vw" width="1680" height="584" fetchpriority="high" decoding="async"
-          alt="Introduction to AI">
+        <nav class="course-map" aria-label="The weeks of the course">
+          <ol class="course-map__weeks">
+            <li><a class="course-map__week" href="week1/"><span class="course-map__place" aria-hidden="true"><span class="course-map__number">1</span></span><span class="course-map__text"><span class="course-map__label">Week 1</span> <span class="course-map__title">Philosophy, problem solving as search, games</span></span></a></li>
+            <li><a class="course-map__week" href="week2/"><span class="course-map__place" aria-hidden="true"><span class="course-map__number">2</span></span><span class="course-map__text"><span class="course-map__label">Week 2</span> <span class="course-map__title">Probabilistic inference</span></span></a></li>
+            <li><a class="course-map__week" href="week3/"><span class="course-map__place" aria-hidden="true"><span class="course-map__number">3</span></span><span class="course-map__text"><span class="course-map__label">Week 3</span> <span class="course-map__title">Bayesian Networks and Classical Machine Learning</span></span></a></li>
+            <li><a class="course-map__week" href="week4/"><span class="course-map__place" aria-hidden="true"><span class="course-map__number">4</span></span><span class="course-map__text"><span class="course-map__label">Week 4</span> <span class="course-map__title">Neural Networks</span></span></a></li>
+            <li><a class="course-map__week" href="week5/"><span class="course-map__place" aria-hidden="true"><span class="course-map__number">5</span></span><span class="course-map__text"><span class="course-map__label">Week 5</span> <span class="course-map__title">Modern Architectures and Foundation-Model Applications</span></span></a></li>
+            <li><a class="course-map__week" href="week6/"><span class="course-map__place" aria-hidden="true"><span class="course-map__number">6</span></span><span class="course-map__text"><span class="course-map__label">Week 6</span> <span class="course-map__title">Agents</span></span></a></li>
+            <li><a class="course-map__week" href="week7/"><span class="course-map__place" aria-hidden="true"><span class="course-map__number">7</span></span><span class="course-map__text"><span class="course-map__label">Week 7</span> <span class="course-map__title">AI Safety and Ethics</span></span></a></li>
+          </ol>
+        </nav>
 
         <h1 class="material-heading">
           Introduction to AI
@@ -713,6 +721,7 @@ git --version</code></pre>
   </div>
 
   <script type="module" src="javascripts/main.js"></script>
+  <script type="module" src="javascripts/home.js"></script>
   <!-- /shared:end -->
 
 
