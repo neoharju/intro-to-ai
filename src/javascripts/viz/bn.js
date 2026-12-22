@@ -1,11 +1,13 @@
 import { PARENTS, QUERIES, VARIABLES, exactValue, matches, sampleTuple } from './bn-core';
 import {
-  COLORS, button, createLoop, el, fmt, frame, lineChart, playButton, prefersReducedMotion, select, stat, svg,
+  COLORS, animate, button, createLoop, el, fmt, frame, lineChart, playButton, prefersReducedMotion, select, stat, svg, uid,
 } from './lib';
 
 const NAMES = { B: 'Battery', R: 'Radio', I: 'Ignition', G: 'Gas', S: 'Starts', M: 'Moves' };
 const POSITION = { B: [130, 64], G: [390, 64], R: [52, 184], I: [236, 184], S: [312, 290], M: [440, 290] };
 const R = 30;
+// Seconds between two variables of a tuple drawn one variable at a time.
+const REVEAL_SECONDS = 0.26;
 
 function edgePath(from, to) {
   const [x1, y1] = POSITION[from];
@@ -28,7 +30,24 @@ export default function mountBayesNet(figure) {
   let last = null;
   let reveal = VARIABLES.length;
   let draws = [];
-  let animation = null;
+  const arrow = uid('vz-bn-arrow');
+  // The variables of one tuple appear one after another, in the figure's motion loop (so they wait while the
+  // figure is off screen, and stop with the page).
+  const revealing = {
+    queued: false,
+    elapsed: 0,
+    step(seconds) {
+      revealing.elapsed += seconds;
+
+      while (revealing.elapsed >= REVEAL_SECONDS && reveal < VARIABLES.length) {
+        revealing.elapsed -= REVEAL_SECONDS;
+        reveal += 1;
+        render();
+      }
+
+      return reveal < VARIABLES.length;
+    },
+  };
 
   const graph = svg('svg', {
     viewBox: '0 0 480 350',
@@ -48,6 +67,7 @@ export default function mountBayesNet(figure) {
     error: stat('Error'),
   };
 
+  const chartYs = [history.ys];
   const chart = lineChart(null, {
     series: [{ name: 'estimate', color: COLORS.blue }],
     height: 180,
@@ -143,72 +163,122 @@ export default function mountBayesNet(figure) {
     }
 
     reveal = 0;
-    window.clearInterval(animation);
+    revealing.elapsed = REVEAL_SECONDS;
     render();
-    animation = window.setInterval(() => {
-      reveal += 1;
-      render();
-
-      if (reveal >= VARIABLES.length) {
-        window.clearInterval(animation);
-      }
-    }, 260);
+    animate(figure, revealing);
   }
 
   function reset() {
-    window.clearInterval(animation);
+    reveal = VARIABLES.length;
     total = 0;
     evidenceCount = 0;
     hitCount = 0;
     history = { xs: [], ys: [] };
+    chartYs[0] = history.ys;
     last = null;
     draws = [];
     reveal = VARIABLES.length;
     chart.setReference({ value: exact, label: `exact ${fmt(exact, 3)}` });
+    build();
     render();
   }
 
-  function render() {
-    graph.replaceChildren(svg('defs', {},
-      svg('marker', { id: 'vz-bn-arrow', viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' },
-        svg('path', { d: 'M0,0 L10,5 L0,10 z', fill: COLORS.muted }))));
+  // The elements of the network, made again only when the probability to estimate changes (its tags differ).
+  let parts = null;
 
-    VARIABLES.forEach(name => PARENTS[name].forEach(parent => {
-      graph.append(svg('path', { d: edgePath(parent, name), stroke: COLORS.muted, 'stroke-width': 1.6, fill: 'none', 'marker-end': 'url(#vz-bn-arrow)' }));
-    }));
-
+  function build() {
+    const edges = [];
+    const nodes = {};
     const inQuery = { ...query.evidence, ...query.query };
 
-    VARIABLES.forEach((name, i) => {
+    VARIABLES.forEach(name => PARENTS[name].forEach(parent => {
+      const d = edgePath(parent, name);
+
+      edges.push({
+        parent,
+        child: name,
+        path: svg('path', { class: 'vz-bn__edge', d, 'marker-end': `url(#${arrow})` }),
+        pulse: svg('path', { class: 'vz-bn__pulse', d, pathLength: 1 }),
+      });
+    }));
+
+    VARIABLES.forEach(name => {
       const [x, y] = POSITION[name];
+      const tag = name in inQuery
+        ? (name in query.evidence ? `evidence ${query.evidence[name] ? name : `¬${name}`}` : `query ${query.query[name] ? name : `¬${name}`}`)
+        : null;
+      const width = tag ? 12 + tag.length * 6.4 : 0;
+
+      nodes[name] = {
+        glow: svg('circle', { class: 'vz-bn__glow', cx: x, cy: y, r: R + 9 }),
+        circle: svg('circle', { class: 'vz-bn__node', cx: x, cy: y, r: R }),
+        letter: svg('text', { x, y: y + 1, class: 'vz-bn__letter is-unknown' }, name),
+        name: svg('text', { x, y: y + R + 14, class: 'vz-bn__name' }, NAMES[name]),
+        tag: tag && [
+          svg('rect', { class: 'vz-bn__tag-box', x: x - width / 2, y: y - R - 19, width, height: 17, rx: 8.5 }),
+          svg('text', { x, y: y - R - 10, class: 'vz-bn__tag' }, tag),
+        ],
+        state: '',
+        text: '',
+      };
+    });
+
+    graph.replaceChildren(
+      svg('defs', {},
+        svg('marker', { id: arrow, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' },
+          svg('path', { d: 'M0,0 L10,5 L0,10 z', fill: COLORS.muted }))),
+      ...edges.map(edge => edge.path),
+      ...edges.map(edge => edge.pulse),
+      ...VARIABLES.flatMap(name => [nodes[name].glow, nodes[name].circle, nodes[name].letter, nodes[name].name, ...(nodes[name].tag || [])]));
+
+    parts = { edges, nodes };
+  }
+
+  // A signal runs along the edges from the parents of a variable that has just been drawn.
+  function signal(name) {
+    if (prefersReducedMotion()) {
+      return;
+    }
+
+    parts.edges.filter(edge => edge.child === name).forEach(edge => {
+      if (edge.pulse.animate) {
+        edge.pulse.animate([
+          { strokeDasharray: '0.25 1', strokeDashoffset: 0.25, opacity: 0.9 },
+          { strokeDasharray: '0.25 1', strokeDashoffset: -0.9, opacity: 0.9 },
+        ], { duration: REVEAL_SECONDS * 1000, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+      }
+    });
+  }
+
+  function render() {
+    VARIABLES.forEach((name, i) => {
+      const node = parts.nodes[name];
       const shown = last && i < reveal;
       const value = shown ? last[name] : null;
       const active = draws.length && i === reveal - 1;
+      const state = `${value === 1 ? ' is-on' : ''}${value !== null ? ' is-known' : ''}${active ? ' is-drawing' : ''}`;
+      const text = value === 0 ? `¬${name}` : name;
 
-      graph.append(svg('circle', {
-        cx: x, cy: y, r: R,
-        fill: value === 1 ? COLORS.blue : COLORS.surface,
-        stroke: active ? COLORS.amber : value === null ? COLORS.axis : COLORS.blue,
-        'stroke-width': active ? 3 : 1.6,
-      }));
-      graph.append(svg('text', {
-        x, y: y + 1, class: `vz-bn__letter${value === 1 ? ' is-on' : value === null ? ' is-unknown' : ''}`,
-      }, value === 0 ? `¬${name}` : name));
-      graph.append(svg('text', { x, y: y + R + 14, class: 'vz-bn__name' }, NAMES[name]));
+      if (state !== node.state) {
+        node.circle.setAttribute('class', `vz-bn__node${state}`);
+        node.glow.setAttribute('class', `vz-bn__glow${value === 1 ? ' is-on' : ''}`);
+        node.letter.setAttribute('class', `vz-bn__letter${value === 1 ? ' is-on' : value === null ? ' is-unknown' : ''}`);
 
-      if (name in inQuery) {
-        const tag = name in query.evidence
-          ? `evidence ${query.evidence[name] ? name : `¬${name}`}`
-          : `query ${query.query[name] ? name : `¬${name}`}`;
-        const width = 12 + tag.length * 6.4;
+        if (active && node.state.indexOf('is-drawing') < 0) {
+          signal(name);
+        }
 
-        graph.append(svg('rect', { x: x - width / 2, y: y - R - 19, width, height: 17, rx: 8.5, fill: COLORS.amberSoft, stroke: COLORS.amberLine }));
-        graph.append(svg('text', { x, y: y - R - 10, class: 'vz-bn__tag' }, tag));
+        node.state = state;
+      }
+
+      if (text !== node.text) {
+        node.letter.textContent = text;
+        node.text = text;
       }
     });
 
     if (last) {
-      const parts = VARIABLES.map((name, i) => (i < reveal ? `${name}=${last[name]}` : `${name}=?`));
+      const assigned = VARIABLES.map((name, i) => (i < reveal ? `${name}=${last[name]}` : `${name}=?`));
       const done = reveal >= VARIABLES.length;
       const fitsEvidence = matches(last, query.evidence);
       const fitsBoth = fitsEvidence && matches(last, query.query);
@@ -219,7 +289,7 @@ export default function mountBayesNet(figure) {
         ? ` It ${[evidenceText, fitsEvidence ? (fitsBoth ? 'matches the query' : 'does not match the query') : ''].filter(Boolean).join(' and ')}.`
         : '';
 
-      tuple.textContent = `Latest tuple: ${parts.join(' ')}.${verdict}`;
+      tuple.textContent = `Latest tuple: ${assigned.join(' ')}.${verdict}`;
     } else {
       tuple.textContent = 'No tuples yet.';
     }
@@ -245,7 +315,7 @@ export default function mountBayesNet(figure) {
     stats.estimate.set(Number.isFinite(estimate) ? fmt(estimate, 4) : '–');
     stats.exact.set(fmt(exact, 4));
     stats.error.set(Number.isFinite(estimate) ? fmt(Math.abs(estimate - exact), 4) : '–');
-    chart.setData(history.xs, [history.ys]);
+    chart.setData(history.xs, chartYs);
   }
 
   reset();
