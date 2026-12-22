@@ -283,7 +283,7 @@
           prediction. Brain inspiration also supplies no automatic evidence of consciousness or human-like understanding.
         </p>
 
-        <h2 class="material-heading" id="brain-analogy">The brain analogy: copy an organizing idea, not a whole brain</h2>
+        <h2 class="material-heading" id="brain-analogy">What artificial neurons borrow from biology</h2>
 
         <p>
           The useful analogy is that many connected units can produce complex behaviour, and changing their connections
@@ -999,7 +999,7 @@
         </table>
 
         <p>
-          <b>Read the table as a diagnosis.</b> With prediction 2 and target 1, the model predicts too high. Why is the
+          <b>Start with the error:</b> the model predicts 2, but the target is 1. Why is the
           derivative with respect to the hidden weight <span class="math">w</span> equal to 4? The loss changes at rate 1
           with the prediction, the prediction changes at rate 2 with the hidden activation (the weight
           <span class="math">v</span>), the active ReLU passes the change through at rate 1, and
@@ -1013,18 +1013,20 @@
           <b>One weight, one step.</b> Hold the other parameters fixed for a moment and take one gradient descent step on
           <span class="math">w</span> alone, with learning rate 0.1: <span class="math">w</span> changes from 0.5 to
           <span class="math">0.5 - 0.1 \times 4 = 0.1</span>. A fresh forward pass then predicts 0.4, and the loss drops
-          from 0.5 to 0.18. Backpropagation supplied the gradient; the optimizer took the step.
+          from 0.5 to 0.18. Backpropagation supplied the gradient; the optimizer took the step. Here we changed only one
+          weight so you can see what that weight does.
         </p>
 
         <p>
-          In ordinary training, we compute all the gradients first and then update all the parameters together. With
-          learning rate 0.1, update all four parameters using these gradients: <span class="math">w = 0.1</span>,
+          In the next example we start from the same numbers, compute all four gradients, and then update the parameters
+          together, as ordinary training does. With learning rate 0.1, update all four parameters using these gradients: <span class="math">w = 0.1</span>,
           <span class="math">b = -0.2</span>, <span class="math">v = 1.9</span> and <span class="math">c = -0.1</span>. A new
           forward pass gives <span class="math">z = 0</span>, <span class="math">h = 0</span>, prediction −0.1 and loss
-          0.605. <b>The loss increased</b>, although the step on <span class="math">w</span> alone lowered it. Each
-          gradient assumes that the other parameters stay fixed, so the four changes add up: the prediction falls from 2
-          to −0.1, past the target 1. The first-order approximation did not justify so large a step, and the hidden unit
-          reached the ReLU boundary.
+          0.605. <b>Why did the loss rise this time?</b> The step on <span class="math">w</span> alone lowered it, but now
+          we moved all four parameters together. Each gradient assumes that the other parameters stay fixed, so the four
+          changes add up: the prediction falls from 2 to −0.1, past the target 1, and the move brings the hidden score to
+          zero, where ReLU stops passing the score through. The slopes told us which way to move near the starting point;
+          they did not tell us how far we could safely go.
         </p>
 
         <p>
@@ -1329,8 +1331,11 @@ evaluate the selected model on the test set</code></pre>
         </p>
 
         <p>
-          A filter multiplies a small image patch element by element and sums the results, usually adding a bias. For
-          the patch and the filter below, with zero bias, the result is <span class="math">1 - 4 = -3</span>:
+          Imagine looking for a short stroke in a handwritten digit. Put a small window over the image and compute a score
+          for the pixels you see. Then move the window and use the same weights again. Those shared weights are the
+          <b>filter</b>. To calculate the score at one position, multiply each pixel by its matching filter weight, add the
+          products, and add the bias. For the patch and the filter below, with zero bias, the result is
+          <span class="math">1 - 4 = -3</span>:
         </p>
 
         <div class="math">
@@ -1375,8 +1380,8 @@ evaluate the selected model on the test set</code></pre>
         </p>
 
         <p>
-          <b>Parameter comparison:</b> an RGB filter with height 3 and width 3 has
-          <span class="math">3 \times 3 \times 3 + 1 = 28</span> parameters including its bias. Sixteen such filters have
+          <b>How many numbers does one filter learn?</b> An RGB filter sees nine pixels in each of three colour channels.
+          It has <span class="math">3 \times 3 \times 3 + 1 = 28</span> parameters including its bias. Sixteen such filters have
           448 parameters, regardless of the number of locations at which they are applied. The feature maps can still be
           large, so fewer parameters does not mean negligible computation or memory.
         </p>

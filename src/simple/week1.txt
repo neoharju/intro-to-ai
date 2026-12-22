@@ -170,6 +170,9 @@ Russell and Norvig use the <b>rational-agent view</b> as a framework for much of
 == 5acb2b7b
 These answers do not compete. They complete each other. A system can be in a legal definition of AI, but not be very intelligent. A general-purpose model is not automatically AGI.
 
+== 5a3ccdda
+Earlier, we asked what we mean when we say that a system is intelligent. Here, the question is narrower: how widely can the same system use its abilities? A chess engine can play at a very high level. This tells us how well it plays chess. It tells us almost nothing about how it does a task that it does not know.
+
 == 22fa6af7
 Term
 
@@ -494,17 +497,20 @@ Dreyfus was correct about two things. Rule systems that people write by hand bre
 == dd28f6bd
 But success without rules written by hand does not remove the philosophical problem. A learned model can be very capable, and questions can still remain. These questions are about grounding, experience of the body, social practices, robust transfer, and whether machine ability is the same type of skill as human expertise. Neural learning changes the engineering assumption. It does not automatically show understanding or real involvement in a world that has a meaning.
 
-== 34250bd1
-The description of intelligence by Herbert Simon is less naive than the picture of a rational calculator that knows everything. Humans and machines have limited time, information and computational resources. Thus, they search selectively, use heuristics and often <b>satisfice</b>: they find a sufficient option, not the best option of all. In this view, we can explain intelligent behaviour with internal representations of a problem space and with procedures that search it. A plan is a representation that can guide action in conditions of <b>bounded rationality</b>.
+== fcb32820
+You planned to change trains at Tampere, but the railway cancelled the connecting train. What explains what you do next? Is it the plan that you made before, or what you see and find out at the station? This is the question of the debate about <b>situated action</b>.
 
-== 2c8999b7
-Lucy Suchman's <i>Plans and Situated Actions</i> (1987) did not agree that this useful engineering model is a general theory of human behaviour. She studied people who had problems with an expert help system for a photocopier. She showed that the meaning of an instruction depends on three things: where the person is in the activity, what the machine has done, and how the participants interpret each other. Usually, human action is not the execution of a full script that the person made before. People make it moment by moment, through physical interaction with material and social conditions.
+== 09f7b568
+Herbert Simon starts from a practical limit: nobody has unlimited time or information. A traveller can take the first train that arrives in time. The traveller does not examine all the possible routes. Simon calls this <b>satisficing</b>: to find an option that is sufficient for the need. A plan can guide this search. This is an example of <b>bounded rationality</b> (to make decisions with limited resources).
+
+== 766df370
+Lucy Suchman's <i>Plans and Situated Actions</i> (1987) asks how much a plan tells us about what a person really does. She studied people who used a photocopier with a help system. The same instruction was clear at one moment and confusing at a different moment. This depended on what the person had already tried and on how the photocopier responded.
 
 == 4828dbd8
 A traveller can make this plan: "take the 8:10 train, change at Tampere, arrive at 10:02." The plan shows the wanted route and helps coordination. But a cancelled train, an announcement that is not clear, the advice of another traveller and the layout of the station decide what occurs next. For Suchman, the plan is a <b>resource for situated action</b>. It is not the cause of each step, and it is not a full description of each step.
 
-== df369f56
-Vera and Simon (1993) replied that symbolic architectures can perceive signals from the environment, change plans and make action reactively. Situated action does not logically require that we stop using representations. But the deeper point of Suchman is still true: formal models can miss how actions get their meaning through real interaction. The debate is about whether the explanation is sufficient. It is not only about whether plans or symbols exist.
+== e2713727
+Vera and Simon (1993) replied that symbolic architectures can perceive signals from the environment, change plans and make actions as a reaction. Situated action does not logically require that we stop using representations. But the deeper point of Suchman is still true: formal models can miss how actions get their meaning through real interaction. The disagreement is about how much a plan can explain when we see what occurs in the real situation.
 
 == d2a8176c
 This debate is similar to questions about AI agents today. A language-model agent can make a plan, call tools and plan again after feedback. This can be effective. But it does not prove that its representations contain the practical and social understanding that a human uses to see what is important. On the other side, when we say that action is situated, this does not explain how an artificial system must remember goals, predict results or coordinate long sequences of actions. Robust intelligence possibly needs both representations and a continuous connection to the environment.
