@@ -78,6 +78,8 @@ const classic = {
     'javascripts/hero': 'src/javascripts/hero.js',
     'javascripts/hero-render': 'src/javascripts/hero-render.js',
     'javascripts/hero-2d': 'src/javascripts/hero-2d.js',
+    // The renderers of the figures drawn off the page (viz/offscreen.js), run in a worker or, failing that, on the page.
+    'javascripts/viz-worker': 'src/javascripts/viz-worker.js',
     'stylesheets/main': 'src/stylesheets/main.scss',
     'stylesheets/math': 'src/stylesheets/formulas.scss',
   },
