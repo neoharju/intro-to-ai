@@ -32,9 +32,10 @@ const BLOCK_CHILDREN = new Set(['P', 'UL', 'OL', 'DL', 'DIV', 'TABLE', 'PRE', 'F
   'H5', 'H6', 'SECTION', 'FORM', 'HR', 'DETAILS', 'SUMMARY', 'svg']);
 
 // Parts of the page that are not prose: code, drawings, the generated parts of the interactive
-// figures (their captions are prose), the generated list of exercises and exercise headings.
+// figures (their captions are prose), the generated list of exercises and exercise headings, and the course map of
+// the front page (the weeks' titles, which are headings).
 function excluded(node) {
-  if (node.closest('pre, svg, button, .math, .katex, #exercise-list, .exercise__header, .page-nav, .hint__header, .exercise-list__header')) {
+  if (node.closest('pre, svg, button, .math, .katex, #exercise-list, .exercise__header, .page-nav, .hint__header, .exercise-list__header, .course-map')) {
     return true;
   }
 
