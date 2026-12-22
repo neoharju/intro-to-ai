@@ -60,6 +60,13 @@ Compared with the original material:
 - **Specification gaming:** the AI Safety chapter of Week 7 (from the original course) has a figure of reward
   hacking: an agent that plans by value iteration for the points it is promised stops finishing a race once a
   bonus beside the track is worth enough (`src/javascripts/viz/specgaming.js`).
+- **Alignment in practice:** a figure for Week 7's bonus section on how language models are trained with human
+  feedback: it computes the KL-regularized optimum of RLHF exactly, in a toy model where answers differ only in length
+  (`src/javascripts/viz/boltzmann.js`, `boltzmann-core.js`). The reference policy is a Beta(4, 7) density, the true
+  value 3ℓ(1 − ℓ), and the reward model the same up to ℓ = 0.42 and its tangent beyond; lowering β on a slider from 10
+  to 0.01 moves π* ∝ π_ref e^{r̂/β} to longer answers, and a small chart follows the reward model's score (which always
+  rises) and the true value (which peaks at β ≈ 0.09, KL ≈ 0.52 nats, and falls) against the KL divergence, on a
+  square-root scale as in Gao et al. (2022). It is drawn in a worker (see "Performance").
 - **Colour themes:** light and dark, following the device's setting by default.
 - **Text size:** normal, large or extra large reading text, from the "Aa" menu in the navigation bar.
 - **Search:** the search button at the right of the navigation bar, Ctrl+K (⌘K on a Mac) or the / key
@@ -409,6 +416,18 @@ What a reader downloads and what the browser does, and how to keep it small:
   instead of three hundred, nothing allocated per frame), with the fade towards the text drawn into it rather
   than a CSS mask, which cost a compositing pass every frame (the mask is used only during the intro).
   `hero.js`, which the `<head>` waits for, is 1.6 kB.
+- **Figures drawn in a worker.** The figure of the KL-regularized optimum in Week 7's bonus is drawn and animated in
+  a worker (`javascripts/viz-worker.js`, built from `src/javascripts/viz-worker.js`, loaded only when the figure is
+  built), on canvases that the page hands over (OffscreenCanvas, `src/javascripts/viz/offscreen.js`), so that it keeps
+  moving when the page is busy and costs it almost nothing: the page keeps the controls, the read-outs, the tooltips and
+  the labels, which are HTML over the canvases (in the site's type, following the text size and the theme by
+  themselves); it tells the worker the size of each canvas, the colours of the theme, whether the figure is on screen
+  and whether the reader prefers reduced motion. The figure glides to each new β and sweeps β with Play
+  (`boltzmann-render.js`); in a browser whose workers cannot draw, the same script runs on the page. It never draws
+  twice within 9.2 ms (every second frame of a screen faster than 100 Hz), nor at all off screen or in a hidden tab,
+  and allocates nothing per frame. Its frame times have not been measured yet (the machine it was built on was
+  shared); with `window.IntroAIVizDebug = {}` set before the page loads, `await IntroAIVizDebug.figures.boltzmann.stats()`
+  returns the worker's own frame intervals and work.
 - **Changes of page start at once.** A click on a page shows its effect in the next frame (the pill of the bar,
   the wave of the network, the top of the new page): the letters of the header start to roll in the frame after
   it, and the page itself is parsed after that, so the click's own task is short (7 ms on a desktop, 30 ms at a 4

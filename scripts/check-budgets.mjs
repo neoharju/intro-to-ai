@@ -26,6 +26,9 @@ const BUDGETS = {
   // hero-render.js, which draws it in the worker (or on the page, where workers cannot draw).
   'javascripts/hero.js': 2.25 * KB,
   'javascripts/hero-render.js': 2.75 * KB,
+  // The drawing of the figures drawn off the page (Week 7's bonus: viz/offscreen.js), loaded only when one of them is
+  // built, in a worker; never part of a first visit.
+  'javascripts/viz-worker.js': 4.75 * KB,
   'javascripts/main.js': 22 * KB,
   // Raised from 1 kB: it keeps displayed formulas inside the column (math-fit.js, breakable text).
   'javascripts/math.js': 2 * KB,

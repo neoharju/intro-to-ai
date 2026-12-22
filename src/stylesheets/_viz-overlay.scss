@@ -1,0 +1,51 @@
+// Labels over the canvases of the figures that are drawn off the page (viz/offscreen.js: Week 7's bonus figures).
+// The renderer in the worker draws the curves and the surfaces; the words are HTML, placed over them in the
+// site's own type, so that they are as sharp as the text around them, follow the reader's text size and change
+// colour with the theme by themselves.
+.vz-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.vz-overlay__label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: .6875rem;
+  font-weight: 550;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+
+  &--title {
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+
+  &--curve {
+    font-size: .75rem;
+    font-weight: 650;
+  }
+
+
+  &--true {
+    color: var(--green);
+  }
+
+  &--reward {
+    color: var(--orange);
+  }
+}
+
+// The canvases of these figures answer to the pointer and the keyboard (a crosshair, or a request to inspect): the
+// cursor says so, and a vertical swipe on them still scrolls the page.
+.vz-stage--inspect canvas {
+  cursor: crosshair;
+  touch-action: pan-y;
+}
