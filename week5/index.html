@@ -257,16 +257,13 @@
 	</ul>
 	
 	<p>
-	  These issues make it challenging to apply RNNs to truly long sequences: even if you wait for 
-	  training to finish, your model, by design, will inevitably lose information from the beginning of the text. 
-	  Ideally, we want a way to "read" a sequence such that at any moment, the model can refer to 
-	  any previous point directly, in a single step, without losing information.
+	  An RNN carries information forward in its hidden state. That state has to carry any earlier detail still needed
+	  later. For example, in “I spread jam on my toast,” the hidden state after “my” has to retain enough about
+	  “spread” and “jam” to help predict “toast.”
 	</p>
 	
 	<p>
-	  This is exactly what the self-attention mechanism at the core of transformers enables. 
-	  As we will see later, this mechanism is effective for natural language processing.
-	  The same idea later transferred to many other domains.
+	  Self-attention gives the model another way to use earlier context. At the position “my,” a GPT-style model can give different weights to “spread,” “jam,” and the other available tokens. It uses those weights to mix information from their vectors. The model learns which information is useful for predicting the next token; it is not guaranteed to keep or recover every earlier detail.
 	</p>
 	
 	<p>
@@ -654,17 +651,15 @@
         </svg>
 	
 	<p>
-	  Another key feature of the decoder's attention is that, in the form described above, 
-	  each token would have access to the entire sequence, which is undesirable for the decoder. 
-	  Indeed, during generation, we produce tokens one step at a time, and having access to 
-	  future tokens during training would lead to information leakage and poor model performance.
+	  During training we already have the whole sentence. When the model is learning to predict “toast” from “I spread jam on my,” it must not be able to look at “toast” or anything after it. Otherwise it could use information it will not have when generating a new sentence.
 	</p>
 	
 	<p>
-	  To prevent this issue, an <b>autoregressive mask</b> is applied to attention in the decoder, both during
-	  training and when a prompt is processed during generation. It sets the attention scores for future
-	  tokens to <span class="math">-\infty</span> before the softmax operation, ensuring their weights become zero after softmax. As shown in the image below, this
-	  mask has a lower triangular shape.
+	  A <b>causal mask</b> enforces this rule in decoder self-attention, both during training and when a prompt is
+	  processed during generation: a position can attend to itself and earlier positions, but not to later ones. To
+	  implement the mask, the attention scores for later positions are set to <span class="math">-\infty</span> before
+	  the softmax, which gives those positions zero attention weight. In the diagram below, the allowed positions form a
+	  triangle.
 	</p>
 	
         <svg class="dg" viewBox="0 0 940 420" role="img" aria-label="The causal attention mask for the five tokens &quot;a robot must obey orders&quot;. Left, the attention scores: each row is the query of one token and each column the key of one token; every score above the diagonal, where the key belongs to a later token, is set to minus infinity. Right, the weights after the softmax of each row: the masked weights are 0 and each row sums to 1, so the matrix is lower triangular and a token never uses later tokens.">
@@ -1459,9 +1454,15 @@ def gpt_loss(preds, targets):
 	  schedule interact. For the original setup and equations, see
 	  <a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al. (2017), Section 5</a>.
 	  Today most large Transformers are trained with AdamW, a variant of Adam with decoupled weight decay.
-	  Techniques such as <a href="https://arxiv.org/abs/1904.00962" target="_blank" rel="noopener">LAMB</a> are
-	  examples of research on large-batch optimization, not prerequisites for the exercises in this course.
 	</p>
+
+	<details>
+	  <summary>Further reading: large-batch optimization</summary>
+	  <p>
+	    <a href="https://arxiv.org/abs/1904.00962" target="_blank" rel="noopener">LAMB</a> is an example of research on
+	    training with large batches. It is not needed for this week’s exercises.
+	  </p>
+	</details>
 
 	<h2 class="material-heading">Transformers Beyond Text</h2>
 	
