@@ -56,11 +56,11 @@ First, remember the situation before 2017. (In 2017, the first paper about the T
 == a814cd45
 <b>Sequential processing:</b> it is difficult to train recurrent networks in parallel. To calculate the hidden state of the RNN layer at step <span class="math">i + 1</span>, you must first calculate the state for step <span class="math">i</span>. Thus, a batch of sequences with a length of 1000 needs 1000 operations, one after the other. This makes training slow. It is also not efficient on GPUs, because GPUs are optimized for parallel calculations.
 
-== c6a0abbe
-Because of these problems, it is difficult to use RNNs for very long sequences. Even when the training is complete, the model always loses information from the start of the text, because of its design. We want a method to "read" a sequence so that, at each moment, the model can go directly to each earlier point. It must do this in one step and with no loss of information.
+== e8caeda8
+An RNN carries information forward in its hidden state. This state must keep each earlier detail that the model needs later. For example, in “I spread jam on my toast,” the hidden state after “my” must keep sufficient information about “spread” and “jam” to help the model predict “toast.”
 
-== c5390025
-The self-attention mechanism, which is the core of Transformers, gives exactly this. Later, we will see that this mechanism is effective for natural language processing. Later, people also used the same idea in many other domains.
+== 5fb071d1
+Self-attention gives the model a different way to use the earlier context. At the position “my,” a GPT-style model can give different weights to “spread,” “jam,” and the other tokens that are available. It uses these weights to mix the information from their vectors. The model learns which information is useful to predict the next token. It does not always keep or find again each earlier detail.
 
 == 62d5be43
 This is the architecture of the Transformer model, as the first <a href="https://arxiv.org/pdf/1706.03762" target="_blank" rel="noopener">paper</a> shows it:
@@ -116,11 +116,11 @@ The fixed encodings of the first Transformer, here with <span class="math">d = d
 == 1edfdaf1
 We said before that one of the attention layers in the decoder is a <b>cross-attention layer</b>. In it, the queries come from the output sequence, and the keys and values come from the input (that is, from the outputs of the encoder).
 
-== 8a8642ee
-There is one more important property of attention in the decoder. In the form above, each token can see the full sequence. This is not correct for the decoder. During generation, we make tokens one step at a time. If the model sees future tokens during training, information leaks, and the model performs badly.
+== f303c31f
+During training, we already have the full sentence. When the model learns to predict “toast” from “I spread jam on my,” it must not see “toast” or the words after it. If it sees them, it can use information that it does not have when it makes a new sentence.
 
-== 410bf574
-To prevent this problem, the decoder applies an <b>autoregressive mask</b> to attention. It does this during training, and also when it processes a prompt during generation. The mask sets the attention scores for future tokens to <span class="math">-\infty</span> before the softmax operation. Thus, their weights are zero after the softmax. The image below shows that this mask has a lower triangular shape.
+== 7158cbf6
+A <b>causal mask</b> applies this rule in the self-attention of the decoder. It does this during training, and also when the model processes a prompt during generation. A position can attend to itself and to earlier positions, but not to later positions. To make the mask, we set the attention scores for later positions to <span class="math">-\infty</span> before the softmax. Then the attention weight of these positions is zero. In the diagram below, the permitted positions make a triangle.
 
 == f4785133
 The same word gets the same query, key and value vectors in the two sentences, so it starts from the same static embedding. But the attention weights <span class="math">\softmax(QK^\top / \sqrt{d_k})</span>, and thus the output, depend on the other words. With the causal mask, the scores for later tokens are set to −∞ before the softmax. Thus, the weight matrix becomes lower triangular. The table follows one query row step by step, from the dot products to the weighted sum of the values. The vectors are small toy examples that we selected by hand to show the mechanism. They do not come from a trained model, and they contain no positional information. For this reason, the two copies of “the” get the same rows in the bidirectional matrix. This is the order blindness that positional encodings remove.
@@ -215,8 +215,11 @@ The important difference between <strong>BERT</strong> and <strong>GPT</strong> 
 == e1418ade
 Large models can use <b>gradient accumulation</b>. They calculate the gradients on some smaller micro-batches, and they combine these gradients before one optimizer update. When one batch is too large for the memory, this can approximate a larger effective batch. But the loss scaling and the averages must be consistent.
 
-== 7e9d4dba
-The original Transformer used Adam with a schedule: first a warm-up (the learning rate increases), then a decay (the learning rate decreases). These are design decisions. They do not mean that SGD can never train a Transformer. The batch size, the initialization, the normalization and the learning-rate schedule have effects on each other. For the original setup and the equations, see <a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al. (2017), Section 5</a>. Today, most large Transformers train with AdamW. AdamW is a variant of Adam with decoupled weight decay. Methods such as <a href="https://arxiv.org/abs/1904.00962" target="_blank" rel="noopener">LAMB</a> are examples of research on optimization with large batches. You do not need them for the exercises in this course.
+== f228aaf4
+The original Transformer used Adam with a schedule: first a warm-up (the learning rate increases), then a decay (the learning rate decreases). These are design decisions. They do not mean that SGD can never train a Transformer. The batch size, the initialization, the normalization and the learning-rate schedule have effects on each other. For the original setup and the equations, see <a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al. (2017), Section 5</a>. Today, people train most large Transformers with AdamW. This is a variant of Adam with decoupled weight decay (the weight decay is separate from the gradient step).
+
+== 21598197
+<a href="https://arxiv.org/abs/1904.00962" target="_blank" rel="noopener">LAMB</a> is an example of research about training with large batches. You do not need it for the exercises of this week.
 
 == 2ccd5833
 This family of architectures was very successful in many tasks with text. Thus, researchers in other domains also saw it. One of the most important new areas for Transformer-based models is <strong>computer vision</strong>.
