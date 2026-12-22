@@ -41,8 +41,9 @@ Compared with the original material:
   week, from search algorithms and alpha-beta pruning to attention and Q-learning. The figures run the
   algorithms described in the text, in the browser; their code is in `src/javascripts/viz/`. A figure is
   built when it comes near the screen or when the browser is idle (`mountAll` in `viz/lib.js`), so it does
-  not hold up the loading of the page, and its animation runs only while it is on screen. Two of them are
-  real-time 3D scenes drawn in a worker (see "The 3D figures" below): Q-learning and the boids of Week 6.
+  not hold up the loading of the page, and its animation runs only while it is on screen. Three of them are
+  real-time 3D scenes drawn in a worker (see "The 3D figures" below): Q-learning and the boids of Week 6 and
+  the multilayer perceptron of Week 4.
 - **Practice quiz:** `quiz/` has 20 multiple-choice questions for each week and 11 from the 2025 sample
   exam, each with an explanation.
 - **Extra sections on cost and performance:** Weeks 4 and 5 end with optional sections on time and memory
@@ -70,11 +71,13 @@ Compared with the original material:
 
 ## The 3D figures
 
-Two figures are drawn in 3D, where their ideas are spatial: Q-learning (Week 6) as a board of columns, one for each
-cell, each as high as the value of its best action, so that the value of the goal spreads back over the board like a
-landscape filling in; and the boids (Week 6) as a flock of 3000 birds (1400 on a narrow screen) in a box of space,
-whose shadow moves over the floor below. Every control, read-out and explanation of their 2D versions is kept, and
-the 2D drawing stays as their fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
+Three figures are drawn in 3D, where their ideas are spatial: Q-learning (Week 6) as a board of columns, one for
+each cell, each as high as the value of its best action, so that the value of the goal spreads back over the board
+like a landscape filling in; the boids (Week 6) as a flock of 3000 birds (1400 on a narrow screen) in a box of space,
+whose shadow moves over the floor below; and the multilayer perceptron (Week 4) as the network's output over the
+input plane, a surface that bends into shape while the network trains, with the decision boundary where it crosses
+one half. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
+fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
 without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`.
 
 **Where each part runs.**
@@ -86,14 +89,17 @@ without a library, built into `javascripts/gl/` by its own entry in `scripts/bui
   setting as messages, and passes the scene's read-outs back to the figure.
 - *A module worker* (`javascripts/gl/worker.js`), one for all the 3D figures of a page, gets each figure's canvas
   (`transferControlToOffscreen`) with a WebGL 2 context of its own, and runs everything else: the scene, its
-  simulation (the Q-learning with the same code as its 2D figure, `qlearning-core.js`; the flock with the rules
-  and constants of its 2D figure in three dimensions, `boids-core.js`), the camera and the drawing, so the figures
-  keep moving and answering whatever the page is busy with. Each scene is a module of its
+  simulation (the Q-learning and the training of the network with the same code as their 2D figures,
+  `qlearning-core.js` and `mlp-core.js`; the flock with the rules and constants of its 2D figure in three
+  dimensions, `boids-core.js`), the camera and the drawing, so the figures keep moving and answering whatever the
+  page is busy with. Each scene is a module of its
   own (`javascripts/gl/chunks/`), loaded when its figure is built. The worker is terminated when the page view
   ends.
 - *The GPU* draws everything, in a few instanced calls: the board's columns are one mesh drawn once for every
-  cell, stretched to its height and with its top coloured from its four Q-values in the fragment shader, and the
-  birds are instances of one mesh whose wings flap and roll into the turns in the vertex shader.
+  cell, stretched to its height and with its top coloured from its four Q-values in the fragment shader; the birds
+  are instances of one mesh whose wings flap and roll into the turns in the vertex shader; and the network of Week 4
+  is evaluated from its parameters in the shaders themselves, for the surface's height in the vertex shader and,
+  with its exact gradient, for its normal, colour and lines in every pixel.
 - *The compositor* only shows the canvas, and fades it in when its first frame is ready.
 
 **The frame.** The scene is drawn into a multisampled HDR target (RGBA16F, 4 samples) with a physically based

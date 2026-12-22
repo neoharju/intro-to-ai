@@ -49,8 +49,10 @@ const GL_CHUNKS = 30 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised
-// from 80 kB: the figure of Week 4 on weight initialization (viz/init.js, 2.6 kB).
-const FIRST_VISIT = 82 * KB;
+// from 80 kB: the figure of Week 4 on weight initialization (viz/init.js, 2.6 kB). Raised from 82 kB: the 3D
+// figures (viz/gl/mount.js, which loads the engine when a 3D figure is built, and the figures' controls for their
+// scenes: 2 kB; the engine itself, about 40 kB, is never part of a first visit).
+const FIRST_VISIT = 84 * KB;
 
 const problems = [];
 const sizes = new Map();
