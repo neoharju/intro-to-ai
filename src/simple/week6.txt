@@ -14,6 +14,9 @@ Objectives (when you complete the course, you ...)
 == b23f157f
 can explain what an agent is. You can also explain the idea of bounded rationality
 
+== 2b6e48ea
+can describe the usual architectures of agents
+
 == cf5bed67
 can describe learning agents and agentic frameworks
 
@@ -23,50 +26,98 @@ can explain reinforcement learning and multi-agent systems at the level of conce
 == 12655c74
 can discuss alignment at the level of concepts
 
-== de6243e6
-Week 5 examined how neural models represent context, generate content and adapt to tasks. A capable model is not yet a complete agent. Someone must decide what the model can do, how it interprets observations, how it selects actions and when it must stop. This week studies this larger system. Our example for the full week is a delivery robot on a campus. We compare it with agents that play games and with language models that use tools.
+== 593152e5
+In Week 5, we saw how neural models represent context, make new content and adapt to new tasks. But a model is not yet an agent, also when it is very capable. Someone must still decide what the model can do, how it interprets what it observes, how it selects actions and when it must stop. This week is about this larger system. Our example for the full week is a delivery robot on a campus. We compare it with agents that play games and with language models that use tools.
 
-== 80b5b25d
-A delivery robot can follow a rule at a crossing. It can plan a new route when a gate closes. Or it can learn from trips that it does again and again. These are three ways to select what to do, but only the last way uses experience to make the selections better. This week, we solve one decision problem step by step to see what this difference means in practice. The linked research papers and the advanced families of algorithms give more detail, but they are optional. The AI safety and ethics material of Week 7 examines the larger questions about goals, responsibility and human authority.
+== f5322491
+What must the system do? What must it observe, and what must it change?
 
-== 7afffc79
-An <b>agent</b> is a system that perceives an environment and does actions in it. This definition includes a thermostat, a chess program, a delivery robot and an LLM that selects tools. The important change is this: the system does not only predict an answer. It selects an action, and the results of the action change what occurs next. Thus, an agent works in a loop: it observes, it updates an internal state, it selects an action and it observes the result.
+== 6d416079
+Specify the task before you select a method.
 
-== b4357eb2
-A <b>rational agent</b> selects the action that it expects to give the best result, as its performance measure defines it. It uses what it perceived and what it knows. Rational does not mean that the agent knows everything or that it is morally good. A route planner can be rational when it selects a road that is blocked later: it used the information that it had. Rationality also does not mean unlimited computation. Real agents have deadlines, finite memory, models that are not complete and limited energy. <b>Bounded rationality</b> asks which good actions are possible within these limits.
+== 87b085f9
+How does an agent organize its actions?
 
-== a9b6286e
-Thus, the performance measure is an important design decision, not only an administrative task. If a delivery system gets a reward only for speed, it can drive dangerously. If a chatbot gets a reward for engagement, it can make an unhelpful conversation longer. Proxy measures are useful, because goals such as “help the user” are difficult to calculate. But when you optimize a proxy, the system can show behaviour that you did not intend. This is the start of the alignment problem: how can the behaviour that comes from an objective stay consistent with human intentions and limits?
+== 8d8c7759
+Reflex, stateful (with an internal state), planning and learning architectures; tool loops
 
-== 5b41f119
-<b>Lecture example:</b> A delivery robot waits for a pedestrian, and it arrives late. The late delivery does not show that it was irrational to wait. To judge the possible actions, use the information that the robot had at that time, and a measure that includes safety, not only punctuality. Bounded rationality asks how to select an action within real limits. When there is little time to act, a simple rule that tells when to stop can be more useful than a detailed calculation that is complete too late. For more information, read <a href="https://mitpress.mit.edu/9780262181440/do-the-right-thing/" target="_blank" rel="noopener">Russell and Wefald, <i>Do the Right Thing: Studies in Limited Rationality</i> (1991)</a>.
+== 82a9f238
+How can we describe the results of actions over time?
 
-== 6017489c
-Before you select an algorithm for an agent, specify the task. A useful checklist is <b>PEAS</b>: <b>P</b>erformance measure, <b>E</b>nvironment, <b>A</b>ctuators and <b>S</b>ensors. An example is an autonomous delivery robot on a campus. Its performance measure can combine successful deliveries, travel time, energy use, comfort of pedestrians near it and prevention of collisions. Its environment includes paths, doors, lifts, people, weather and other vehicles. Its actuators include wheels, brakes, a lock on the compartment, lights and possibly speech. Its sensors can include cameras, lidar, wheel encoders, GPS, inertial sensors and signals from the delivery compartment.
+== f0d98f14
+Give a precise description of the sequential decision problem. Include uncertainty and rewards that come late.
 
-== 756247a3
-PEAS shows assumptions that are otherwise easy to hide. “Deliver quickly” is not a sufficient objective. How do we count failed deliveries? How much delay is acceptable near pedestrians? Who can open the compartment? In the same way, a research assistant that uses tools needs more than a language model. Its environment includes documents, databases, websites, user instructions and the policies of the institution. Its actuators can include search, creation of files, execution of code and messages. Its sensors include prompts, tool outputs, permissions and error messages.
+== 777b280f
+How can experience make decisions better?
 
-== 1688874b
-Task environments are different in some dimensions, and these dimensions have a large effect on the architecture. An environment is <b>fully observable</b> when the agent can get all of the state that is relevant for its decision. It is <b>partially observable</b> when the observations are not complete or have noise. It is <b>deterministic</b> when an action and a state set the next state. It is <b>stochastic</b> when more than one outcome is possible. In an <b>episodic</b> task, one decision has no effect on later cases. In a <b>sequential</b> task, the current action changes the choices in the future. Environments can also be static or dynamic, discrete or continuous, known or unknown at the start, and single-agent or multi-agent.
+== 8c4e5075
+Learn which actions give better results over a long time, when no label gives the correct answer.
 
-== 089af899
-Chess is fully observable and discrete, but it is adversarial and sequential. Driving is partially observable, stochastic, continuous, dynamic and multi-agent. People often treat document classification as episodic and static. An LLM agent that works on a live software repository is sequential and partially observable: a file can change between two observations, tools can fail, and another developer can change the same code. When we know these properties, we do not use a solution for a clean puzzle in a real environment that changes.
+== d0b891a6
+What changes when other agents also act, or when the agent has a body?
 
-== 83a10fc3
-A language model changes a context into probable tokens. An agentic system puts such a model in a loop with memory, tools, an action policy, observations and stop conditions. The model can propose an action. The system around it validates the action and executes it. A call to an API is not intelligent by itself. It increases what the system can change. Thus, the system needs more permissions control, monitoring and recovery.
+== c911db97
+Work with partners that change, with observations that are not complete and with physical results.
 
-== 40e5732b
-<b>Reading:</b> <a href="https://aima.cs.berkeley.edu/" target="_blank" rel="noopener">Russell and Norvig, Artificial Intelligence: A Modern Approach, 4th ed., Chapter 2</a>. This chapter explains the agent framework, PEAS and the classification of environments that we use here.
+== 7b7ffdd9
+Our robot comes to a crossing. It can follow a rule. It can plan a new route, because a gate is closed. Or it can use what it learned from many earlier trips. These are three ways to select what to do, but only the last way uses experience to make the selections better. We solve one decision problem step by step to see what this difference means in practice. The research papers and the advanced algorithms that we link on the way are optional. Week 7, about AI safety and ethics, examines the larger questions about goals, responsibility and human authority.
 
-== 6c274b44
-<b>Memory and replanning:</b> A robot sees a closed gate, and then it turns away. Its memory keeps the information that the gate was closed when the robot last saw it. Replanning uses this record and the map to find a different route. The record can become old and incorrect. Also, know the difference between a stochastic <em>environment</em> (the same state and action can cause different outcomes) and a stochastic <em>policy</em> (the agent selects its action at random, with given probabilities).
+== 6237ec80
+What is an agent? An <b>agent</b> is a system that perceives an environment and does actions in it. This definition includes a thermostat, a chess program, our delivery robot and an LLM that selects tools. The new part is this: we do not only predict an answer. An agent selects actions, and the results of these actions change what occurs next. This is why an agent works in a loop. It observes, it updates its internal state, it selects an action and it observes the result.
 
-== 6b65dd20
-A <b>simple reflex agent</b> uses condition–action rules: if the temperature is low, turn on the heating. It is fast, but it fails when the current observation does not show everything that is relevant. A <b>model-based agent</b> keeps an internal state, for example an estimate of where a robot is. It updates this state when new observations come. A <b>goal-based agent</b> evaluates actions by whether they reach a wanted state. It often uses search or planning. A <b>utility-based agent</b> compares trade-offs between outcomes, for example speed, safety, energy and comfort. A <b>learning agent</b> changes its behaviour from data or experience. Real systems usually combine these ideas. They do not fit in only one class.
+== 0f37b4a3
+What does it mean that an agent acts well? A <b>rational agent</b> selects the action that it expects to give the best result, as its performance measure defines it. It uses what it perceived and what it knows. Rational does not mean that the agent knows everything, or that it is morally good. A route planner can select a road that becomes blocked later. The planner was still rational, if it used the information that it had. Rationality also does not mean unlimited computation. Real agents have deadlines, finite memory, models that are not complete and limited energy. <b>Bounded rationality</b> asks which good actions are possible within these limits.
+
+== e9f354ae
+Thus, the selection of the performance measure is an important design decision. If a delivery system gets a reward only for speed, it can drive dangerously. If a chatbot gets a reward for engagement, it can make an unhelpful conversation longer. We use such proxy measures (measures that we use in place of the real goal). The reason is that it is difficult to give a number to goals such as “help the user”. But when we optimize a proxy, the system can show behaviour that nobody intended. This is the first time that we see the alignment problem: how can the behaviour that comes from an objective stay consistent with human intentions and limits?
+
+== f173d772
+This is an example from the lecture. Our robot stops for a pedestrian, and it arrives late. Was it irrational to wait? The late arrival alone does not show this. We must judge the possible actions by what the robot knew at that time. The measure must give value to safety, not only to punctuality (arriving on time). Bounded rationality adds one more point. Sometimes there is little time to act. Then a simple rule that tells when to stop can be more useful than a detailed calculation that is complete too late. For more information, read <a href="https://mitpress.mit.edu/9780262181440/do-the-right-thing/" target="_blank" rel="noopener">Russell and Wefald, <i>Do the Right Thing: Studies in Limited Rationality</i> (1991)</a>.
+
+== e88f6b42
+Before we select an algorithm, we must specify the task. A useful checklist is <b>PEAS</b>: <b>P</b>erformance measure, <b>E</b>nvironment, <b>A</b>ctuators and <b>S</b>ensors. An example is our autonomous delivery robot on the campus. Its performance measure can combine successful deliveries, travel time, energy use, the comfort of pedestrians near it and the prevention of collisions. Its environment includes paths, doors, lifts, people, weather and other vehicles. Its actuators are the parts that it uses to act. They include wheels, brakes, a lock on the compartment, lights and possibly speech. Its sensors can include cameras, lidar, wheel encoders, GPS, inertial sensors and signals from the delivery compartment.
+
+== 0c16071a
+When we write the PEAS description, we see assumptions that are otherwise hidden. “Deliver quickly” is not yet a sufficient objective. How do we count failed deliveries? How much delay is acceptable near pedestrians? Who can open the compartment? Software has the same problem. A research assistant that uses tools needs more than a language model. Its environment includes documents, databases, websites, the instructions of the user and the policies of the institution. Its actuators can include search, the creation of files, running code and sending messages. Its sensors get prompts, tool outputs, permissions and error messages.
+
+== 7d096410
+Safe and correct delivery, on time
+
+== e7786ba1
+The task is complete, correct and useful, within the limits
+
+== 48f6358e
+Respond, retrieve (find information), calculate, call an API
+
+== 707e59a8
+Legal moves (the moves that the rules allow)
+
+== d26c0156
+The current state, or the history of observations
+
+== c42718ed
+The correct design depends on the type of world where the agent operates. Can the agent see everything that is important? If it can get all of the state that is relevant for its decision, the environment is <b>fully observable</b>. If its observations are not complete or have noise, the environment is <b>partially observable</b>. The environment is <b>deterministic</b> when the state and the action set the next state. It is <b>stochastic</b> when more than one outcome is possible. In an <b>episodic</b> task, one decision has no effect on later cases. In a <b>sequential</b> task, the current action changes the choices in the future. Environments can also be static or dynamic, discrete or continuous, known or unknown at the start, and single-agent or multi-agent.
+
+== 0071ef42
+Chess is fully observable and discrete, but it is adversarial (an opponent works against the agent) and sequential. Driving is difficult in almost all of the dimensions: it is partially observable, stochastic, continuous, dynamic and multi-agent. People often treat document classification as episodic and static. An LLM agent that works on a live software repository is sequential and partially observable. A file can change between two observations, tools can fail, and another developer can change the same code. When we know these properties, we do not use a solution for a clean puzzle in a world that is not clean and that changes.
+
+== f53f693d
+A language model changes a context into probable tokens. An agentic system puts such a model in a loop with memory, tools, an action policy, observations and stop conditions. The model can propose an action. The system around the model checks the action and executes it. A call to an API is not intelligent by itself. It increases what the system can change. Thus, the system needs more permissions, monitoring and methods to recover.
+
+== e1a8af36
+<a href="https://aima.cs.berkeley.edu/" target="_blank" rel="noopener">Russell and Norvig, Artificial Intelligence: A Modern Approach, 4th ed., Chapter 2</a> explains the agent framework, PEAS and these classifications of environments.
+
+== 3f31ee21
+Two more distinctions help to prevent confusion later. First, memory and replanning do different tasks. For example, the robot sees a closed gate and turns away. Memory keeps a record that the gate was closed when the robot last saw it. Replanning uses this record and the map to find a different route. (The record can become old and incorrect.) Second, the word “stochastic” can describe two things. It can describe an <em>environment</em>, where the same state and action can cause different outcomes. Or it can describe a <em>policy</em>, where the agent selects among the actions at random, with given probabilities.
+
+== 27d7ddec
+How must an agent change what it perceives into what it does? A <b>simple reflex agent</b> follows condition–action rules: if the temperature is low, turn on the heating. It is fast, but it fails when the current observation does not show everything that is important. A <b>model-based agent</b> keeps an internal state, for example an estimate of where the robot is. It updates this state when new observations come. A <b>goal-based agent</b> judges actions by whether they reach a wanted state. It often uses search or planning for this. A <b>utility-based agent</b> compares the trade-offs between outcomes, for example speed, safety, energy and comfort. A <b>learning agent</b> changes its behaviour from data or experience. Real systems combine these ideas. Few real systems fit in only one class.
 
 == b48d5c5e
 Keep the light on if a person came in and did not go out, also when the person does not move.
+
+== 62b3f1bf
+Whether an action reaches a goal
 
 == 451e1ccd
 Open the blinds or turn on the lamp, so that there is sufficient light to read.
@@ -77,23 +128,23 @@ Which outcome is better
 == c74039c5
 If the two options both give sufficient light, compare the glare and the quantity of electricity that they use.
 
-== 867ec4c5
-Learning can make each of these architectures better. For example, a controller can learn how much a motion sensor that detects no motion tells about whether the room is empty. When an agent only follows a fixed rule after a new observation, this is not learning.
+== 9acde4ee
+The figure shows that learning can make each of the four architectures better. For example, the lighting controller can learn how much a motion sensor that detects no motion really tells about whether the room is empty. But when an agent only follows a fixed rule after a new observation, this alone is not learning.
 
-== 1ae243ad
-Modern LLM agents often use a repeated <b>plan–act–observe</b> cycle. The model gets a goal and the current context. It proposes a tool call. It gets the result of the tool. It continues until it gives an answer or until a stop rule applies. Useful components are a tool registry, working memory, longer-term retrieval, a planner and an evaluator. Reliability comes from good engineering of the full loop: typed tool interfaces, least-privilege permissions, limits on time and cost, validation of outputs, logging, and human approval for important actions.
+== bd6424b3
+Modern LLM agents often use a repeated <b>plan–act–observe</b> cycle. The model gets a goal and the current context. It proposes a tool call, and it gets the result back. It continues until it gives an answer or until a stop rule applies. Useful components are a tool registry, working memory, longer-term retrieval, a planner and an evaluator. Where does reliability come from? It comes from good engineering of the full loop: typed tool interfaces, least-privilege permissions, limits on time and cost, validation of outputs, logging, and human approval for actions that have important results.
 
-== d9dfe1d6
-An LLM has a finite context window. It does not have a permanent memory of its own history. Thus, agent systems use different types of memory. <b>Working memory</b> keeps the current goal, intermediate results and recent observations. <b>Episodic memory</b> keeps previous trajectories or results of tasks. <b>Semantic memory</b> finds facts and documents, often with embeddings. <b>Procedural memory</b> is in instructions, tools, code or learned policies. More memory is not always better. Retrieved information that is not relevant can distract the model. Old information can disagree with the current environment. Stored material can contain sensitive data.
+== 38049e47
+What does an LLM remember? It has a finite context window. It does not have a permanent memory of its own history. Thus, agent systems add several types of memory. The names of these types come from psychology. <b>Working memory</b> keeps the current goal, intermediate results and recent observations. <b>Episodic memory</b> keeps earlier trajectories or the results of tasks. <b>Semantic memory</b> finds facts and documents, often with embeddings. <b>Procedural memory</b> is the knowledge of how to do things. It is in instructions, tools, code or learned policies. More memory is not always better. Retrieved information that is not relevant can distract the model. Old information can disagree with the current environment. Stored material can contain sensitive data.
 
-== 2b571d3b
-Planning also has different forms. A model can make a full plan before it acts. It can change between one reasoning step and one tool call (the ReAct pattern of Yao et al., 2023). It can make several possible plans and compare them. Or it can use a separate evaluator, which decides if the progress is sufficient. A long plan can become old after the first unexpected observation. But an agent that only reacts can lose the global goal. Effective systems often combine a rough plan with frequent new planning.
+== 5c2b8b70
+Planning also has different forms. A model can write a full plan before it acts. It can do one reasoning step, then one tool call, then one reasoning step again, and so on (the ReAct pattern of Yao et al., 2023). It can make several possible plans and compare them. Or it can let a separate evaluator decide whether its progress is sufficient. The first unexpected event can make a long plan old. But an agent that only reacts can lose its global goal. Systems that work well often combine a rough plan with frequent new planning.
 
-== 98042fd3
-A tool changes a generated symbol into an action outside the model. Thus, the interface of a tool must specify the necessary arguments, the valid types, the possible errors, the side effects and the permissions. To read a calendar and to delete an event must not have the same authority. A robust execution layer validates the arguments. It asks for confirmation when it is difficult to reverse the results. It records what occurred, and it gives back structured observations. The model can write fluently, but the tool layer decides what the system can really change.
+== aa846bac
+The last component is tools. A tool changes generated symbols into an action in the world outside the model. Thus, the interface of a tool must specify the necessary arguments, the valid types, the possible errors, the side effects and the permissions. To read a calendar and to delete an event must not have the same authority. A good execution layer checks the arguments. It asks for confirmation when it is difficult to reverse the results. It records what occurred, and it gives back structured observations. The model can write fluently, but the tool layer decides what the system can really change.
 
-== 4480cdac
-When an agent fails, the cause is often the loop, not only the language generation. The model can select the wrong tool, or use a correct tool with incorrect arguments. It can read a result incorrectly, or repeat an action without end. It can stop before it verifies the success, or continue after it reached the goal. Retrieved documents or web pages can also contain instructions that disagree with the goal of the user. This is a type of prompt injection. The observation is text. Thus, the model possibly cannot see the difference between trusted system instructions and content that is not trusted, unless the architecture makes this difference clear.
+== bb246cd9
+When an agent fails, the cause is often in the loop, not only in the language that the model makes. The model can select the wrong tool, or the correct tool with incorrect arguments. It can read a result incorrectly, or repeat an action without end. It can stop before it checks that it was successful, or continue after it reached the goal. A retrieved document or web page can also contain instructions that disagree with the goal of the user. This is a type of <b>prompt injection</b>. Each observation is text. Thus, the model possibly cannot see the difference between trusted system instructions and content that is not trusted, unless the architecture makes this difference explicit.
 
 == a8f0c977
 Searches when a calculation is necessary
@@ -103,6 +154,9 @@ API arguments with an incorrect format
 
 == 3ce88782
 Sends or deletes with no confirmation
+
+== 6aadf4cf
+Least privilege, and approval gates (a person must approve the action)
 
 == d557c679
 Repeats the same call that fails
@@ -116,197 +170,251 @@ Says that it was successful but does not check the result
 == f47fe4ae
 Web content changes the goal of the agent
 
-== 7ddf8a60
-<b>Research example:</b> <a href="https://arxiv.org/abs/2210.03629" target="_blank" rel="noopener">Yao et al. (2023), ReAct</a>, studies language-model systems that change between reasoning steps and actions. It shows an architecture. It does not make sure that the reasoning is reliable or that the execution is safe.
+== ff6d392c
+Provenance (where the content comes from), isolation and policy checks
 
-== 6d8ec68e
-For an interactive agent, a question, speech or a pointing gesture can be an action: it changes what a person knows or does. The response of the person becomes a new observation. An <b>embodied conversational agent</b> has a body that you can see, virtual or physical, and it can use this body in the interaction. Speech can describe a route, and a gesture can show the direction to turn. An animation that does not change cannot adapt to what the person says or does. Refer to <a href="https://mitpress.mit.edu/9780262032780/embodied-conversational-agents/" target="_blank" rel="noopener">Cassell et al., <i>Embodied Conversational Agents</i> (2000)</a>.
+== 4d6e2068
+The ReAct pattern above comes from <a href="https://arxiv.org/abs/2210.03629" target="_blank" rel="noopener">Yao et al. (2023), ReAct</a>. This paper studies how language-model systems can do reasoning steps and actions in turn. It shows an architecture. It does not make sure that the reasoning is reliable or that the execution is safe.
 
-== bbd52198
-A visitor asks, “Can I get there without stairs?” and turns toward two exhibits near them. The guide interprets the words and the direction of the visitor. It also keeps a record of what it knows (the route must have no steps) and what it does not know yet (which exhibit). It asks which exhibit the visitor means. When the visitor answers, the guide can examine the map. Then it can speak the directions and point toward the next turn at the same time. This example shows four different tasks: interpret the input, update the dialogue state, select an action and coordinate the response.
+== a358e113
+When an agent interacts with a person, a question, speech or a pointing gesture can also be an action. These actions change what the person knows or does. The response of the person becomes a new observation. An <b>embodied conversational agent</b> has a body that you can see, virtual or physical, and it can use this body in the interaction. Speech can describe a route, and a gesture can show the direction to turn. But a body alone is not sufficient: an animation that does not change cannot adapt to what the person says or does. Refer to <a href="https://mitpress.mit.edu/9780262032780/embodied-conversational-agents/" target="_blank" rel="noopener">Cassell et al., <i>Embodied Conversational Agents</i> (2000)</a>.
 
-== e2af191b
-In <a href="https://doi.org/10.1109/VR59515.2025.00063" target="_blank" rel="noopener">Bellucci et al. (2025), <i>Immersive Tailoring of Embodied Agents Using Large Language Models</i></a> (IEEE VR, pp. 392–400), people in a shared virtual environment can speak to an agent to change its role, its personality or its appearance. The prototype connects language-model modules to a speech pipeline and to the VR application. As a design exercise, follow a request such as “Be my tour guide” through the system. Which part interprets the request? Which part makes the change to the configuration? How does the user know what changed? When the configuration of the agent changes during use, this does not mean that the language model is trained again. The paper gives measurements of the response time, and an exploratory study of six weeks with five users. Refer to the <a href="https://researchportal.helsinki.fi/en/publications/immersive-tailoring-of-embodied-agents-using-large-language-model/" target="_blank" rel="noopener">University of Helsinki publication record</a> and the <a href="https://www.youtube.com/watch?v=e9k3anH2JHk" target="_blank" rel="noopener">IEEE VR presentation</a>.
+== a75d5699
+An example: a visitor asks a virtual museum guide, “Can I get there without stairs?” At the same time, the visitor turns toward two exhibits near them. The guide interprets the words and the direction in which the visitor looks. It also keeps a record of what it knows (the route must have no steps) and what it does not know yet (which exhibit). Thus, it asks which exhibit the visitor means. When the visitor answers, the guide can examine the map. Then it can speak the directions and point toward the next turn at the same time. This exchange has four separate tasks: interpret the input, update the dialogue state, select an action and coordinate the response.
 
-== 24424ae7
-The Tailoring prototype shows how a spoken request can change an embodied agent. The wider design question is how the agent coordinates language, the shared environment and the movements of its body. An example request in a museum: “Be my guide, and point to the next exhibit.” This example goes further than the case study. It does not say that the prototype could guide people in a museum.
+== e9222c8e
+This is a real system of this type. In <a href="https://doi.org/10.1109/VR59515.2025.00063" target="_blank" rel="noopener">Bellucci et al. (2025), <i>Immersive Tailoring of Embodied Agents Using Large Language Models</i></a> (IEEE VR, pp. 392–400), people in a shared virtual environment can speak to an agent to change its role, its personality or its appearance. The prototype connects language-model modules to a speech pipeline and to the VR application. As a design exercise, follow a request such as “Be my tour guide” through the system. Which part interprets the request? Which part makes the change to the configuration? How does the user learn what changed? When the configuration of the agent changes during use, this alone does not mean that the language model is trained again. The paper gives measurements of the response latency (the time before the response comes). It also gives an exploratory study of six weeks with five users. Also refer to the <a href="https://researchportal.helsinki.fi/en/publications/immersive-tailoring-of-embodied-agents-using-large-language-model/" target="_blank" rel="noopener">University of Helsinki publication record</a> and the <a href="https://www.youtube.com/watch?v=e9k3anH2JHk" target="_blank" rel="noopener">IEEE VR presentation</a>.
 
-== 96c043fd
-<b>Perceive the request and its context.</b> The agent must have the spoken request and the relevant information about the shared scene, for example the location of the visitor and the exhibits near them. It must not think that it can see what the visitor sees.
+== fc7d7d1f
+The Tailoring prototype shows how a spoken request can change an embodied agent. The wider design question is how an agent coordinates language, the shared environment and what its body does. We go back to the museum, with a request that we invented: “Be my guide, and point to the next exhibit.” This example goes further than the case study. Nobody says that the prototype could guide people in a museum.
 
-== e94e00a9
-<b>Ground references in the shared scene.</b> “The next exhibit” must refer to one specified exhibit. If more than one exhibit is possible, ask a question to make it clear. Do not guess and point at one.
+== 914f7866
+First, perceive the request and its context. The agent needs the spoken request and the relevant facts about the shared scene, for example where the visitor is and which exhibits are near. It must not think that it can see what the visitor sees.
 
-== ef3bd64c
-<b>Turn language into coordinated action.</b> “Be my guide” changes the role of the agent. To point, the virtual body must make a gesture toward the exhibit that the agent identified. A spoken direction and a gesture must agree in time and in meaning. To say “I’m pointing” is not the same as to point.
+== 259d896e
+Next, ground the references in the shared scene (connect the words to things in the scene). “The next exhibit” must refer to one specified exhibit. If more than one exhibit is possible, ask a question to make it clear. Do not guess and point at one.
 
-== 9a36873e
-<b>Make the change visible and correctable.</b> Let the visitor see or hear what changed. If the visitor says “I meant the other exhibit,” update the reference and correct the gesture. The response of the visitor is a new observation in the agent loop.
+== d6741805
+Then change language into coordinated action. “Be my guide” changes the role of the agent. To point, the virtual body must make a gesture toward the exhibit that the agent identified. The spoken direction and the gesture must agree in time and in meaning. To say “I'm pointing” is not the same as to point.
 
-== da4aed6c
-<b>Watch for this in the IEEE VR presentation above:</b> What does the person ask for? What really changes in the virtual agent? How can the person know? In the Tailoring case, the configuration of the agent changes during the interaction. The weights do not change, and there is no reinforcement learning.
+== 8e9248b5
+Last, make the change visible and correctable. The visitor must see or hear what changed. If the visitor says “I meant the other exhibit”, the agent updates the reference and corrects its gesture. The reply of the visitor is only a new observation in the agent loop.
 
-== b1333740
-The agent architectures above explain how a system can select and execute actions. But they do not explain how it learns which actions to select. A controller that a person wrote, or a planner that gets a model, can act without reinforcement learning. We introduce <b>RL</b> when we want to make the behaviour better from the results of interaction. Then we do not have to give the correct action for each situation.
+== 892f3ffa
+When you watch the IEEE VR presentation above, look for three things: what the person asks for, what really changes in the virtual agent, and how the person can know it. In the Tailoring case, the configuration of the agent changes during the interaction. The weights do not change, and there is no reinforcement learning. Reinforcement learning is our next topic.
 
-== 82b4af32
-Look at our delivery robot on the campus. At a junction, it can take a short route with many people or a longer quiet route. Possibly it must also charge its battery before it accepts another delivery. Usually, no labelled example tells which action is best at each moment. Also, the action of the robot changes the situations that it will find later. Thus, the problem is different from the classification of a fixed image. When the robot selects an action, it also changes its future data and opportunities.
+== dcf35200
+The architectures above explain how a system can select and execute actions. But they do not explain how it learns which actions to select. Not all agents must learn. A controller that a person wrote, or a planner that gets a model, can act without reinforcement learning. We use <b>reinforcement learning</b> (RL) when we want the behaviour to become better from the results of interaction. Then we do not have to give the correct action for each situation.
 
-== 64b8c41f
-Because results can come late, <b>credit assignment</b> is important (to find which action caused a result). When the battery of a robot becomes empty, the important mistake was possibly some actions before, when the robot went past a charger. A chess move can change a game where the reward comes only at the end. The learning problem is to connect actions with the results that come after them. It is not sufficient to reward only the last action before a success.
+== 3ae488d2
+Why is this a new type of learning problem? Think of our robot at a junction. It must select between a short route with many people and a longer quiet route. Possibly it must also charge its battery before it accepts another delivery. Usually, no labelled example tells which action is best at each moment. Also, the actions of the robot change the situations that it finds later. This is the difference from the classification of a fixed image: when the robot selects an action, it also changes its future data and opportunities.
 
-== e6b28563
-A delivery robot comes to a junction. Must it take the short path, which can be blocked? Or must it take the longer path, which uses more battery? To compare the routes, we must say what the robot knows at the junction, what it can do, what can occur next, and what the value of each result is. A <b>Markov decision process (MDP)</b> gives us a way to write down this decision problem. We can use it if the robot learns, and also if it does not learn.
+== 2399d1da
+Results can also come late. Thus, <b>credit assignment</b> is important: which action gets the credit, or the blame, for a result? When the battery of a robot becomes empty, the important mistake was possibly some actions earlier, when the robot went past a charger. A chess move can have an effect on a game where the reward comes only at the end. The task is to connect actions with the results that come after them. It is not sufficient to reward only the last action before a success.
 
-== 2f77d99d
-A usual discounted formulation describes the task with <span class="math">(S, A, P, R, \gamma)</span>. It also has a distribution of start states and the rules for the end of an episode. Rewards can be random (stochastic). More generally, the model gives a joint distribution of the next state and the reward. When we write down these elements, the robot does not have to know their probabilities already. The elements describe what the environment does. An algorithm can have access to this model, estimate it, or learn without an explicit representation of it.
+== 08512cd1
+We go back to the junction. Must the robot take the short path, which can be blocked? Or must it take the longer path, which uses more battery? To compare the two paths, we must say what the robot knows at the junction and what it can do. We must also say what can occur next and what the value of each result is. A <b>Markov decision process (MDP)</b> is a way to write down this decision problem. We can use it if the robot learns, and also if it does not learn.
 
-== 9cc9b05f
-The <b>Markov assumption</b> is about the distributions of the next state and of the reward. When we know the current state and action, these distributions do not need the full history. Thus, the definition of the state is important. The location alone is not sufficient if the result of a move also depends on the remaining battery charge. When we add the battery charge to the state, the representation gives more information. Thus, “Markov” does not mean that the past is not important. It means that the state contains a summary of the past information that this prediction needs.
+== 53c83c52
+Which parts of the situation are important to predict what comes next?
 
-== 2a37c395
-<b>The state is not the same as the observation.</b> A camera image can hide a pedestrian behind a door. It possibly does not show how slippery a path is. For these cases, we use a partially observable model, frequently a POMDP. The agent can act with its history of observations, with a learned memory or with a <b>belief state</b>: a distribution over the possible true states. This connects to the material about probabilistic reasoning from earlier weeks. For the first numerical example, we assume on purpose a small state space that the agent can observe.
+== 5184584f
+How can the next state depend on this action?
 
-== 9dc3bcd3
-<b>Reading:</b> Sutton &amp; Barto, <a href="#agents-reading">Reinforcement Learning: An Introduction</a>, Chapter 3, gives the MDP formulation. Russell &amp; Norvig, Chapters 16–17, connect utility and sequential decisions. An MDP is suitable for one decision-maker. You can use it for chess against an opponent with a fixed policy. But when the players adapt to each other (strategic interaction), you need game-theoretic or multi-agent models.
+== 3154c11c
+A busy route can take more time. Movement decreases the battery charge. When the robot waits, a path can become clear.
 
-== 8c4ef441
-When the task is specified, we can state what the agent must learn. A <b>policy</b> specifies how the agent selects actions. In a fully observed MDP, we frequently write it as <span class="math">\pi(a \mid s)</span>. A deterministic policy selects one action for a state. A stochastic policy gives probabilities. The policy is the rule for the behaviour. It is different from the transition model, which describes how the environment responds.
+== beaec834
+Which number does a transition give immediately as feedback?
 
-== c6d306eb
-The objective is the expected <b>return</b>, not only the next reward. For a discounted episode, the return from the time <span class="math">t</span> is
+== 469c7ee6
+A bonus for a delivery, a cost for time or energy, and penalties for events that we do not want.
 
-== a755fb81
-until the episode ends. With <span class="math">\gamma = 0</span>, only the next reward is important. Values nearer to 1 give more weight to later results. Some finite episodic formulations use <span class="math">\gamma = 1</span>. Discounting is a modelling decision. It does not replace safety constraints.
+== e109076f
+How much weight do later rewards get?
 
-== 346cdd92
-<b>Worked comparison:</b> a short route gives the rewards −1 and then +10. A longer route gives −1, −1 and then +10. With <span class="math">\gamma = 0.9</span>, their returns from the start are <span class="math">-1 + 0.9 \times 10 = 8</span> and <span class="math">-1 - 0.9 + 0.9^2 \times 10 = 6.2</span>. With these assumptions, the first route is better. If the first route has a large probability of an expensive failure, the comparison must include this uncertainty. The return makes the comparison explicit. But it does not tell which reward design is ethically acceptable.
+== dc3aecb7
+How the specified objective balances the results that come now and the results that come later.
 
-== 04bb47ec
-<b>Check your understanding:</b> charging costs time now. Why can it be rational for the robot to charge? Because the charge makes later rewards possible that the robot cannot get with its current battery charge. You must think about the state, the transition dynamics and the return together.
+== 1bd33e15
+A usual discounted formulation describes the task with <span class="math">(S, A, P, R, \gamma)</span>. It also has a distribution of start states and the rules for the end of an episode, if there are such rules. Rewards can be stochastic (random). More generally, the model gives a joint distribution of the next state and the reward. Possibly you think that the robot must already know all these probabilities. This is not necessary. The probabilities describe what the environment does. An algorithm can get this model, estimate it, or learn without an explicit representation of it.
 
-== 66490c68
-If the agent knows the transitions and the rewards, it can <b>plan</b>: it calculates the results of the possible actions. Dynamic programming is one family of methods that solve known finite MDPs. If we do not get these transitions and rewards, we can use the experience from trips to learn what works. <b>Model-based RL</b> estimates a model and uses it to plan. <b>Model-free RL</b> learns values or a policy. It does not first build an explicit transition model.
+== 0628f584
+The <b>Markov assumption</b> is about the distributions of the next state and of the reward. When we know the current state and action, these distributions do not depend on the rest of the earlier history. This is why the selection of the state is important. If the result of a move also depends on the remaining battery charge, the location alone is not sufficient. When we add the battery level to the state, the state gives more information. Thus, “Markov” does not mean that the past is not important. It means that the state gives a summary of the past information that is important for this prediction.
 
-== a6c88553
-This distinction prevents a usual confusion: when we use an MDP, we do not have to use model-based RL. Q-learning can work in an MDP, and it learns directly from sampled transitions. Also, a system can solve a given MDP with planning, without learning from new interaction. Thus, the search methods from earlier weeks and RL are related tools. They are not two names for the same thing.
+== 105eeb81
+But a state is not the same as an observation. A camera possibly does not show the pedestrian behind a door, or how slippery a path is. For these cases, we need a partially observable model, often a POMDP. The agent can then act with its history of observations, with a learned memory or with a <b>belief state</b>: a probability distribution over the possible true states. This connects to the probabilistic reasoning of Weeks 2 and 3. For the first numerical example, we assume on purpose a small state space that the agent can observe.
 
-== 86c6decc
-It is expensive to compare all possible future routes from the start. A <b>value function</b> gives a summary: the expected return from a state when the agent follows a policy. The action-value function <span class="math">Q_\pi(s, a)</span> gives the return that we expect if the agent takes the action <span class="math">a</span> in the state <span class="math">s</span> and then follows <span class="math">\pi</span>. The optimal action-value function <span class="math">Q^*(s, a)</span> assumes that the agent continues optimally. Always know which policy you evaluate. A good state can have a low value if the policy after it is bad.
+== 2060954d
+Chapter 3 of Sutton &amp; Barto, <a href="#agents-reading">Reinforcement Learning: An Introduction</a>, gives the MDP formulation. Chapters 16–17 of Russell &amp; Norvig connect utility with sequential decisions. One warning: an MDP describes one decision-maker. You can use an MDP for chess against an opponent with a fixed policy, because the opponent is then only a part of the environment. But when the players adapt to each other (strategic interaction), you need game-theoretic or multi-agent models.
 
-== a00122c7
-The <b>Bellman principle</b> divides the long-term value into two parts: the immediate reward and the discounted value of what comes after. For example, for a policy,
+== 2cafe1c4
+When the task is written down, we can say what the agent must learn: a <b>policy</b>. The policy is the rule of the agent for selecting actions. In a fully observed MDP, we often write it as <span class="math">\pi(a \mid s)</span>. A deterministic policy selects one action in each state. A stochastic policy gives probabilities. The policy describes the behaviour of the agent. It is different from the transition model, which describes how the environment responds.
 
-== 0783abfb
-The expectation includes the action that <span class="math">\pi</span> selects and the uncertain transition. This recursive relation is useful, because it connects decisions that are next to each other. We do not have to look at each full trajectory as a separate object.
+== b79b2956
+What must the policy try to get? Not necessarily the next reward, but the expected <b>return</b>. For a discounted episode, the return from the time <span class="math">t</span> is
 
-== d352a06b
-Think again about the junction. Nobody told the robot how frequently the short path is blocked. The robot can still keep an estimate for each selection and change it after each trip. <b>Q-learning</b> is one way to change the estimate: it uses the reward that the robot just got and the current estimate of what the robot can get from the next state.
+== 356cccd5
+where the sum stops when the episode ends. With <span class="math">\gamma = 0</span>, only the next reward is important. Values nearer to 1 give more weight to later results. Some finite episodic formulations use <span class="math">\gamma = 1</span>. Discounting is a modelling decision. It does not replace safety constraints.
 
-== 58db00c5
-For a small discrete task, keep one estimate for each state–action pair in a Q-table. After the agent takes the action <span class="math">a</span> in the state <span class="math">s</span>, it observes the reward <span class="math">r</span> and the next state <span class="math">s'</span>. Calculate the target <span class="math">r + \gamma \max_{a'} Q(s', a')</span>, and move the old estimate toward it:
+== fdbae500
+We now use some numbers. The short route gives the rewards −1 and then +10. The longer route gives −1, −1 and then +10. With <span class="math">\gamma = 0.9</span>, their returns from the start are <span class="math">-1 + 0.9 \times 10 = 8</span> and <span class="math">-1 - 0.9 + 0.9^2 \times 10 = 6.2</span>. Thus, with these assumptions, the short route is better. If the short route has a large probability of an expensive failure, the comparison must include this uncertainty. The return makes the comparison explicit. But it cannot tell us which reward design is ethically acceptable.
 
-== fed6d70d
-The term in brackets is the <b>temporal-difference (TD) error</b>. The learning rate <span class="math">\alpha</span> controls the size of the update. <span class="math">\gamma</span> controls the weight of later rewards. They have different functions. At a terminal state, for example a delivery that is complete, the trip is finished. Thus, there is no value of what comes after to add. If the trip continues, the update includes an estimate of the rewards that will come. (When a time limit stops a trip, the trip did not get to a terminal state. Thus, implementations must keep these two cases separate.)
+== 264153ff
+This is a small puzzle. Charging takes time, and time costs reward. Why does a rational robot stop to charge? Because the robot cannot get some rewards with its current battery charge. The charging gives a benefit later. We see this only when we think about the state, the transition dynamics and the return together.
 
-== dbc369f8
-In a state next to the goal, a move to the right gives the reward 10, and the episode ends. If the old Q-value is 2 and <span class="math">\alpha = 0.5</span>, the target is 10, and the new estimate is <span class="math">2 + 0.5\,(10 - 2) = 6</span>. Now look at the state before it. There, a move to the right gives the reward 0 and goes to the state whose best estimate is 6. With <span class="math">\gamma = 0.9</span>, the target is 5.4. If the old estimate is 1, the update gives <span class="math">1 + 0.5\,(5.4 - 1) = 3.2</span>.
+== e26f7bf8
+If the agent knows the transitions and the rewards, it can <b>plan</b>: it calculates the results of the possible actions before it acts. Dynamic programming is one family of methods that solve known finite MDPs in this way. If nobody gives us the transitions and the rewards, the robot must learn what works from the experience of its trips. <b>Model-based RL</b> estimates a model and uses it to plan. <b>Model-free RL</b> learns values or a policy. It does not first build an explicit transition model.
 
-== d180de8b
-This is how information about a later goal can change the estimate for an earlier action. The intermediate estimate 6 is not the true terminal reward. It is the current estimate after one update, and more experience can change it. The convergence guarantees for tabular Q-learning need assumptions, for example sufficient exploration and suitable learning rates. They are not automatically true for all neural-network approximations.
+== 1e3e6369
+This distinction prevents a usual confusion. When we write a problem as an MDP, we do not have to use model-based RL. Q-learning works in an MDP, and it learns directly from sampled transitions. Also, a system can solve a given MDP with planning only, without learning from new interaction. Thus, the search of Week 1 and RL are related tools. They are not two names for the same thing.
 
-== 793733bc
-The agent starts at the bottom left. The goal gives +10 and the pit gives −10. Both end the episode. All other moves give 0. Each move updates one Q-value with the rule above. The learning rate starts at 0.5 and the discount at 0.9, as in the worked example. With the probability ε, the agent selects a random action. Otherwise it selects the best known action. Look at how the information about the goal moves back, one transition at a time.
+== 4bd47879
+It is expensive to compare all possible future routes from the start. A <b>value function</b> gives a summary of the future in one number: the expected return from a state when the agent follows a policy. The action-value function <span class="math">Q_\pi(s, a)</span> gives the return that we expect if the agent takes the action <span class="math">a</span> in the state <span class="math">s</span> and then follows <span class="math">\pi</span>. The optimal action-value function <span class="math">Q^*(s, a)</span> assumes that the agent continues optimally. It is important to know which policy we evaluate. A good state can have a low value if the policy after it is bad.
 
-== 73f35a47
-<b>Primary reference:</b> Watkins &amp; Dayan (1992), <a href="https://doi.org/10.1007/BF00992698" target="_blank" rel="noopener">Q-learning</a>. For a textbook explanation with examples, see Sutton &amp; Barto, Chapter 6.
+== 232a6cd8
+The <b>Bellman principle</b> divides the long-term value into two parts: the immediate reward and the discounted value of what comes next. For example, for a policy,
 
-== c8b87030
-The robot cannot learn which route is better if it always takes the route that looks best at the start. <b>Exploitation</b> uses the current knowledge. <b>Exploration</b> collects information that can make future decisions better. An <span class="math">\varepsilon</span>-greedy behaviour rule usually selects an action that is best now. But with the probability <span class="math">\varepsilon</span>, it selects a random action to explore. Exploration is a property of the data collection. It is not an extra reward label.
+== 5423498e
+In words: the value of a state is the expected next reward plus the discounted value of the next state. We take the average over the action that <span class="math">\pi</span> selects and over the uncertain transition. This recursion is useful, because it connects decisions that are next to each other. Thus, we can think about the problem one step at a time.
 
-== c59710ec
-Random exploration is acceptable in a small simulator. But near people or expensive equipment, it can be dangerous. Then you can need constrained actions, simulation, demonstrations and human oversight. Also examine the reward. If the reward is for the distance that the robot travels, not for successful deliveries, the robot can learn to move without a purpose. A reward with a precise specification can still contain the wrong goal. For concrete problems with reward design and safe exploration, see <a href="https://arxiv.org/abs/1606.06565" target="_blank" rel="noopener">Amodei et al. (2016)</a>.
+== a6df7a28
+Think again about the junction. Nobody told the robot how frequently the short path is blocked. The robot can still keep an estimate for each selection, and change it after each trip. <b>Q-learning</b> is one way to change the estimate. It combines the reward that the robot just observed with the current estimate of what the robot can get from the next state.
 
-== fbfb18c5
-Q-learning is a starting point. It is not the only method to learn actions. The next table puts the methods into groups, by what they represent and update. These groups overlap. For example, an actor–critic method can use a learned model, and a value-based method can use a neural network.
+== 71acea68
+For a small discrete task, we keep one estimate for each state–action pair in a Q-table. After the agent takes the action <span class="math">a</span> in the state <span class="math">s</span>, it observes the reward <span class="math">r</span> and the next state <span class="math">s'</span>. Then it calculates the target <span class="math">r + \gamma \max_{a'} Q(s', a')</span>. The target is the reward plus the discounted current estimate for the best next action. The agent moves the old estimate toward this target:
 
-== 89a1483c
-<b>On-policy and off-policy</b> is a different distinction. On-policy methods learn about the policy that makes their data. Off-policy methods can learn about a different target policy. The update of Q-learning uses a greedy continuation, also when an exploratory action made the transition. Thus, the agent can use past experience again. But this does not make all logged datasets sufficient for reliable learning.
+== 72ea13ea
+The term in brackets is the <b>temporal-difference (TD) error</b>: the difference between the target and the old estimate. The learning rate <span class="math">\alpha</span> sets the size of each update. <span class="math">\gamma</span> sets how much later rewards count. The two have very different functions. When a trip gets to a terminal state, for example a completed delivery, there is no value of what comes after to add. If the trip continues, the update includes an estimate of the rewards that will come. (When a time limit stops a trip, the trip did not get to a terminal state. Thus, implementations must keep these two cases separate.)
 
-== 06f4a756
-<b>Deep RL</b> uses a neural network to approximate a value function, a policy or a model, when a table is not practical. The ideas of representation learning from Weeks 4–5 now support actions, not only classification or generation. Training is still difficult. Observations that follow each other are correlated. The estimated targets change during learning. One parameter update can change many states. Replay buffers and target networks help in methods such as DQN. They are methods for specific algorithms. Not all RL needs them.
+== 9355b778
+We now see this rule in use. In the state next to the goal, a move to the right gives the reward 10 and ends the episode. If the old Q-value is 2 and <span class="math">\alpha = 0.5</span>, the target is 10. The new estimate is <span class="math">2 + 0.5\,(10 - 2) = 6</span>. Now go back one state. From there, a move to the right gives the reward 0 and goes to the state whose best estimate is now 6. With <span class="math">\gamma = 0.9</span>, the target is <span class="math">0 + 0.9 \times 6 = 5.4</span>. If the old estimate in that state is 1, the update gives <span class="math">1 + 0.5\,(5.4 - 1) = 3.2</span>.
 
-== 548257c7
-<b>Further reading:</b> <a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro.html" target="_blank" rel="noopener">Spinning Up: key concepts</a> and <a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro2.html" target="_blank" rel="noopener">the taxonomy of RL algorithms</a>; Mnih et al. (2015), <a href="https://doi.org/10.1038/nature14236" target="_blank" rel="noopener">Human-level control through deep reinforcement learning</a>. The details of algorithms other than the Q-learning example are optional.
+== a5cbec49
+This is how the information about a later goal moves back to an earlier action. Note that the 6 is not the true terminal reward of 10. It is the current estimate after one update, and more experience can change it. The convergence guarantees for tabular Q-learning need assumptions, for example sufficient exploration and suitable learning rates. They are not automatically true for neural-network approximations.
 
-== 64150453
-Week 5 introduced pretrained and adapted language models. A model that learned to predict text does not automatically try to be helpful or follow the intent of a user. Human feedback can give another training signal. People compare outputs, a model learns to predict these preferences, and then we can optimize a policy with this learned reward. This is one family of methods, usually with the name RL from human feedback (RLHF).
+== 7790db60
+The agent starts at the bottom left. When it gets to the goal, it gets +10. When it falls into the pit, it gets −10. Both end the episode. All other moves give 0. Each move updates one Q-value with the rule above. The learning rate starts at 0.5 and the discount at 0.9, as in the worked example. With the probability ε, the agent selects a random action. Otherwise, it selects the best action that it knows. Look at how the information about the goal moves back, one transition at a time.
 
-== b5852fe4
-Training with feedback is different from acting as an agent after deployment. A language model can get RL training and later answer without tools. An agent that uses tools can do a plan–act–observe loop, but it does not change its weights during this interaction. Also, preference optimization includes methods that do not use an online RL algorithm. Keep the training method and the deployed architecture separate. Then you do not think that each LLM agent is an RL learner.
+== da2dc8c8
+The primary reference (the original source) is Watkins &amp; Dayan (1992), <a href="https://doi.org/10.1007/BF00992698" target="_blank" rel="noopener">Q-learning</a>. For a textbook explanation with worked examples, see Chapter 6 of Sutton &amp; Barto.
 
-== 0dd5fe08
-Feedback is also incomplete, and it depends on the social situation. A reward model can show human judgments incorrectly. When we optimize its score, the policy can use these errors. A better match with the preferences does not tell whose preferences are important, or which actions are legitimate. These questions lead to <a href="../week7/#safety-alignment">alignment</a> and to the ethics material later in the course.
+== 20ce0d06
+Can the robot learn which route is better if it always takes the route that looks best until now? No, it cannot. When the robot uses its current knowledge, this is <b>exploitation</b>. When it collects information that can make future decisions better, this is <b>exploration</b>. An <span class="math">\varepsilon</span>-greedy behaviour rule usually selects an action that is best now. But with the probability <span class="math">\varepsilon</span>, it selects a random action to explore. Exploration is about how we collect the data. It is not an extra reward.
 
-== 5bcadbd2
-Until now, we assumed that the transition rules and the reward rules of the environment do not change. When other decision-makers also adapt, the result of an action depends on their decisions and on their learning. Thus, we need a multi-agent view. The delivery robot must negotiate with pedestrians and other robots. It cannot think of them only as fixed obstacles.
+== f4cbb7ea
+Random exploration is acceptable in a small simulator. But near people or expensive equipment, it is dangerous. For example, a robot must not try the stairs only to see what occurs. Then you can need constrained actions, simulation, demonstrations and human oversight. Also examine the reward. If the reward is for the distance that the robot travels, not for successful deliveries, the robot can learn to drive around without a purpose. A reward with a precise specification can still contain the wrong goal. For concrete problems with reward design and safe exploration, see <a href="https://arxiv.org/abs/1606.06565" target="_blank" rel="noopener">Amodei et al. (2016)</a>.
 
-== 3a536e02
-When several agents share an environment, the result for each agent depends on the other agents. The interactions can be cooperative, competitive or mixed. People in traffic coordinate without explicit agreement. Bidders in an auction compete. A team of robots can divide the tasks. From the view of one learner, the environment is non-stationary (it changes over time), because the other agents also change their policies.
+== 04f63ae3
+Q-learning is a good method to start with. But it is not the only method to learn how to act. The table puts the main families into groups, by what they represent and update. The groups overlap. For example, an actor–critic method can use a learned model, and a value-based method can use a neural network.
 
-== 60f0f383
-Game theory gives concepts such as best response and equilibrium. Multi-agent RL studies how agents can learn policies through interaction. Communication can help agents to coordinate. But messages can be incomplete, strategic or deceptive. When each agent is capable alone, the system of agents is not automatically effective together. Problems can occur: congestion, free riding (an agent gets the benefit but does not do its part), duplicated work, and chains of incorrect assumptions. Thus, the evaluation must examine the results of the full system: fairness, robustness, use of resources and how failures spread. The score of each agent is not sufficient.
+== 637b8550
+Compare the possible actions by their predicted return, as in Q-learning.
 
-== c37a9564
-In a <b>cooperative</b> task, agents share a team reward. But it is still difficult to give credit: the action of which agent caused the success? In a <b>competitive</b> task, when one agent improves, the challenge for the other agents changes. Mixed settings have both. An example is traffic: all drivers want to prevent collisions, but they compete for space and time. Centralized training can use information about all agents. Decentralized execution gives each agent only its local observations.
+== 083c6cea
+It can be difficult to find the maximum over many continuous actions.
 
-== f98a8c0d
-Communication is an action that has costs and results. Agents must decide what to communicate, to which agent and when. A message can decrease uncertainty, coordinate roles that complete each other, or make common knowledge. But it can also use bandwidth or show the strategy to others. In teams of LLM agents, you can give the roles “researcher”, “critic” and “writer”. This can help the team to cover more of the task. But it can also cause duplicated work. It can also make the same incorrect idea stronger, when all agents use similar models and sources.
+== b3dbbdac
+The parameters of a policy that selects actions
 
-== 8639c98c
-<b>Emergence</b> means that patterns of the full system come from local interactions. Nobody programmed these patterns as a global plan. Flocking can come from simple rules of separation, alignment and cohesion. Congestion can occur when each driver tries to make the travel time as short as possible. Emergence is not automatically intelligent or good. Thus, multi-agent evaluation needs counterfactual tests, groups with different compositions, failures of communication, and measurement of the results of the group, not only the results of each agent.
+== aad4b378
+Optimize the behaviour directly. This also works for stochastic (random) or continuous actions.
 
-== a2b54b3f
-Craig Reynolds' boids (1987): each boid sees only its neighbours in the view radius. It combines three rules: separation, alignment and cohesion. No rule tells the group to make a flock. Set a rule to 0 to see what that rule adds. Polarization is the length of the average heading vector. It is 1 when all boids fly in the same direction. It is near 0 when their directions are random.
+== 4949415c
+Gradient estimates from samples can have a high variance.
 
-== dbc6f4a5
-<b>Reading:</b> <a href="https://aima.cs.berkeley.edu/" target="_blank" rel="noopener">Russell and Norvig, 4th ed., Chapter 18</a>. This chapter introduces decision making with many agents, cooperation and competition.
+== 85a6cbb7
+The critic gives a learning signal to the actor.
 
-== 6cc11091
-Robotics brings the ideas above into the physical world. Before the robot can plan or learn a policy, it needs a useful estimate of the state. When a policy selects an action, a controller must still execute it. Thus, we now separate perception, planning and control. We do not think of the agent as one neural network.
+== c3b24c4d
+Errors in the critic can send the policy update in a wrong direction.
 
-== b33feaa8
-A robot closes the agent loop in the physical world. Sensors change light, force, sound, distance or joint position into measurements. Actuators make motion. Perception estimates the state that is relevant. Planning selects a route or a sequence of actions. Control changes that plan into motor commands. All of these stages have uncertainty. A wheel slips, something blocks a camera, an object moves, or the environment is different from the training environment.
+== f30b6200
+The dynamics, and possibly the reward. Planning uses them.
 
-== 69534063
-Because the robot has a physical body, there are some gaps. The <b>reality gap</b> is between simulation and physical deployment. The <b>semantic gap</b> is between sensor values and objects and situations that have a meaning. The <b>control gap</b> is between a planned motion and what the hardware, which is not perfect, really does. A robust robot does these steps again and again: it estimates, it acts, it measures the result and it corrects. Thus, autonomy usually has layers. Low-level controllers keep the motion stable. Planners select actions. People give goals, supervise exceptions or share the control.
+== 30f786de
+Use a model to predict the results of actions and to use experience again.
 
-== c0442507
-Six robots get the same perfect commands: drive one side, then turn left by 20°. They do this eighteen times for each lap, so after each lap they must come back to the red start. But each side is a little too long or too short (the wheels slip), and each turn has a small error. Without feedback, a robot knows only the commands that it gave. Thus, each error in the heading turns all the sides after it, and the errors add up, lap after lap. With a position fix (from a landmark, a beacon or a camera), the robot measures where it really is. Then it moves to the corner where it must be. This is the estimate–act–measure–correct loop of the text.
+== 747344de
+A planner can exploit (use to its advantage) the errors in its model.
 
-== 36bdbf44
-Raw sensors do not give a symbolic world that is ready to use. A camera gives arrays of intensity values. Lidar gives distances. An inertial measurement unit gives accelerations and rates of rotation. Perception detects objects, surfaces, people and free space. <b>State estimation</b> combines measurements that have uncertainty over time. For a mobile robot, localization estimates where the robot is, and mapping estimates the environment. <b>Simultaneous localization and mapping</b> (SLAM) does the two tasks together.
+== a10a34f3
+A different distinction goes across all rows of the table. <b>On-policy</b> methods learn about the policy that makes their data. <b>Off-policy</b> methods can learn about a different target policy. Q-learning is off-policy. Its update assumes a greedy continuation, also when an exploratory action made the transition. Thus, Q-learning can use past experience again. But this does not make each logged dataset sufficient for reliable learning.
 
-== 6f079e0f
-When you combine sensors, the estimates can become more robust. GPS can drift, or it can stop indoors. Cameras can fail in darkness. Wheel odometry collects more and more error when the wheels slip. Sensor fusion uses the fact that different measurements have different types of errors. The result is still an estimate with uncertainty. It is not the real truth. A planner must behave differently when the localization is precise and when several locations are still possible.
+== f14d1640
+When a table is not practical, <b>deep RL</b> uses a neural network to approximate a value function, a policy or a model. The representation learning of Weeks 4–5 now helps actions, not only classification or generation. Training is still difficult. Observations that follow each other are correlated. The targets change when the estimates change. One parameter update can change many states. Replay buffers and target networks help in methods such as DQN. But they are methods for specific algorithms. RL in general does not need them.
 
-== de7a6d8f
-Planning occurs at more than one level. A task planner can decide to get a parcel before it goes to the recipient. A motion planner finds a trajectory through configuration space with no collisions. A local planner reacts to obstacles that are near. A controller continuously changes a wanted trajectory into motor commands and corrects deviations. These layers operate at different timescales. Strategic plans can update every few seconds. Balance control can update hundreds of times each second.
+== 8a064fe7
+All the material after the Q-learning example is optional, for more depth. For more information, see the pages <a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro.html" target="_blank" rel="noopener">key concepts</a> and <a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro2.html" target="_blank" rel="noopener">the taxonomy of RL algorithms</a> of Spinning Up. Also see Mnih et al. (2015), <a href="https://doi.org/10.1038/nature14236" target="_blank" rel="noopener">Human-level control through deep reinforcement learning</a>, which describes DQN.
 
-== 3eb71842
-Classical search is still important here. A* can plan paths on a map. Sampling-based methods, for example rapidly exploring random trees, can work with robot configurations that have many dimensions. Model-predictive control optimizes a short future horizon again and again, and it plans again after new measurements. Learned components can improve perception, predict dynamics or propose actions. But geometric constraints and feedback control still give a useful structure.
+== 20518bd7
+RL is also part of the training of the pretrained and adapted language models of Week 5. A model that learned to predict text does not automatically try to be helpful or follow the intent of a user. Human feedback can give another training signal. People compare outputs, and a model learns to predict their preferences. Then we can optimize a policy with this learned reward. The usual name of this family of methods is RL from human feedback (RLHF).
 
-== 9148b12d
-Physical interaction is slow and expensive, and sometimes it is dangerous. Thus, robots often learn or get tests in simulation. But a policy can use details of the simulator that are not true in the real world. <b>Domain randomization</b> changes textures, lighting, friction, mass, delays and sensor noise during training. Thus, the policy cannot depend on the details of one simulated world. If the policy works in many variations, the real world is possibly only one more variation. <b>System identification</b> is a different method: it tries to make the simulator the same as the physical system. Fine-tuning in the real world and careful validation are still necessary.
+== 5c17dc24
+But be careful: keep training and deployment separate. A language model can get RL training and later answer without tools. An agent that uses tools can do a plan–act–observe loop, and not change its weights during the interaction. Also, some methods of preference optimization do not use an online RL algorithm. When we keep the training method and the deployed architecture separate, we do not think that each LLM agent is an RL learner.
 
-== 1ff6d992
-Full autonomy is not always the most useful objective. In <b>shared autonomy</b>, a person gives the intention and the robot helps to do the task. A wheelchair can find which doorway the user wants, and the user keeps the authority. A surgical training system can guide a movement, but the learner still does the action. If the help is too weak, it gives little benefit. If the help is too strong, it can hide errors and stop the development of skills. Thus, the design question is not only “human or robot?”. It is this: how must we divide initiative, information and control over time?
+== 309393b0
+Human feedback is also not complete. It comes from specific people in specific situations. A reward model can show their judgements incorrectly. When we optimize its score, the policy can use these errors. A better match with the preferences does not tell whose preferences must count, or which actions are legitimate. These questions lead to <a href="../week7/#safety-alignment">alignment</a> and to the ethics material of Week 7.
 
-== d0bbce87
-Robots also make the risks real and immediate. You can check an incorrect sentence from an LLM before you use it. An incorrect movement of a robot can cause harm immediately. Safe deployment needs redundant sensors, careful operating limits, collision avoidance, emergency stops, tests and a clear division of responsibility. Human supervision must be able to act: if a supervisor cannot understand or stop the system, the supervision has no real meaning.
+== b77338ee
+The primary readings (the original sources) are <a href="https://arxiv.org/abs/1706.03741" target="_blank" rel="noopener">Christiano et al. (2017), Deep Reinforcement Learning from Human Preferences</a> and <a href="https://arxiv.org/abs/2203.02155" target="_blank" rel="noopener">Ouyang et al. (2022), Training Language Models to Follow Instructions with Human Feedback</a>.
 
-== d9d80389
-<b>Further reading:</b> <a href="https://www.roboticsbook.org/" target="_blank" rel="noopener">Dellaert and Hutchinson, Introduction to Robotics and Perception</a>. This book connects the parts of the pipeline: perception, estimation, planning and control. Also see Russell and Norvig, Chapter 26.
+== d750768c
+Until now, we assumed that the transition rules and the reward rules of the environment do not change. But other decision-makers can also adapt. Then the result of an action depends on their decisions and on their learning. Thus, we need a multi-agent view. The delivery robot must negotiate with pedestrians and other robots. It cannot treat them as fixed obstacles.
+
+== ec489954
+When several agents share an environment, the outcome for each agent depends on the other agents. The interactions can be cooperative, competitive or mixed. Drivers coordinate without words. Bidders in an auction compete. A team of robots can divide the tasks. From the view of one learner, the environment is now non-stationary: its rules change all the time, because the other agents also change their policies.
+
+== 34b6f03a
+Game theory gives concepts such as best response and equilibrium. Multi-agent RL studies how agents can learn policies through interaction. Communication can help agents to coordinate. But messages can be incomplete, strategic or deceptive. When each agent is capable alone, the agents are not automatically effective as a group. These problems can occur: congestion, free riding (an agent gets the benefit but does not do its part), duplicated work, and chains of incorrect assumptions. Thus, the evaluation must examine the results of the full system. Examples are fairness, the use of resources, how well the system continues to work when there are disturbances, and how failures spread. The score of each agent is not sufficient.
+
+== fd566f25
+In a <b>cooperative</b> task, the agents share a team reward. But the problem of credit assignment comes back: the action of which agent caused the success? In a <b>competitive</b> task, each improvement of one agent changes the challenge for the other agents. Mixed settings have both. In traffic, all drivers want to prevent collisions, but they compete for space and time. Centralized training can use information about all the agents. Decentralized execution gives each agent only its local observations.
+
+== 4234e5e1
+Communication is also an action, and it has costs and results. An agent must decide what to say, to which agent and when. A message can decrease uncertainty, coordinate roles that complete each other, or make common knowledge. But it can also use bandwidth or show a strategy to others. In teams of LLM agents, roles such as “researcher”, “critic” and “writer” can help the team to cover more of the task. But they can also cause duplicated work. They can also make the same incorrect idea stronger, when all the agents use similar models and sources.
+
+== b88a1376
+<b>Emergence</b> occurs when patterns of the full system come from local interactions. Nobody programmed these patterns as a global plan. In the boids below, a flock turns together, but nobody gives orders. Three simple rules are sufficient: separation, alignment and cohesion. Congestion can also emerge, even when each driver tries to make the travel time as short as possible. Thus, emergence is not automatically intelligent or good. To evaluate a multi-agent system, we need counterfactual tests (tests that ask what occurs when we change one condition). We also need groups with different compositions, and tests with failures of communication. We must measure the results of the group, and also the results of each agent.
+
+== f54e19a6
+These are the boids of Craig Reynolds (1987). Each boid sees only the neighbours in its view radius. It combines three rules: separation, alignment and cohesion. No rule tells the group to make a flock. Set a rule to 0 to see what that rule adds. The polarization is the length of the average heading vector. It is 1 when all the boids fly in the same direction. It is near 0 when their directions are random.
+
+== 4bb8143d
+For more information about decision making with many agents, cooperation and competition, see <a href="https://aima.cs.berkeley.edu/" target="_blank" rel="noopener">Russell and Norvig, 4th ed., Chapter 18</a>.
+
+== c6903295
+Robotics brings the ideas of this week into the physical world. A robot closes the agent loop with real hardware. Sensors change light, force, sound, distance or joint positions into measurements. Actuators make motion. Before the robot can plan or learn a policy, it needs a useful estimate of its state. When a policy selects an action, a controller must still execute it. This is why we now separate three tasks. We do not treat the agent as one neural network. Perception estimates the relevant state. Planning selects a route or a sequence of actions. Control changes the plan into motor commands. All stages have uncertainty. Wheels slip, something blocks the view of a camera, objects move, and the world is different from the world where the robot was trained.
+
+== bc630128
+Because the robot has a body, there are three gaps. The <b>reality gap</b> is between simulation and physical deployment. The <b>semantic gap</b> is between sensor values and objects and situations that have a meaning. The <b>control gap</b> is between a planned motion and what the hardware really does, because hardware is not perfect. A robot that works well with these gaps does the same loop again and again: it estimates, it acts, it measures the result and it corrects. This is also why autonomy usually has layers. Low-level controllers keep the motion stable. Planners select actions. People give goals, supervise exceptions or share the control.
+
+== 830fe2c6
+Six robots get the same perfect commands: drive one side, then turn left by 20°. They do this eighteen times for each lap. Thus, after each lap, they must come back to the red start. But each side is a little too long or too short (the wheels slip), and each turn has a small error. Without feedback, a robot knows only the commands that it gave. Thus, each error in the heading turns all the sides after it, and the errors add up, lap after lap. With a position fix (from a landmark, a beacon or a camera), the robot measures where it really is. Then it moves toward the corner where it must be. This is the estimate–act–measure–correct loop of the text.
+
+== b762571d
+Raw sensors do not give a symbolic world that is ready to use. A camera gives arrays of intensity values. A lidar gives distances. An inertial measurement unit gives accelerations and rates of rotation. From these numbers, perception detects objects, surfaces, people and free space. <b>State estimation</b> combines measurements that have uncertainty over time. For a mobile robot, localization estimates where the robot is, and mapping estimates the environment around it. <b>Simultaneous localization and mapping</b> (SLAM) does the two tasks at the same time. This is difficult, because each task needs the result of the other task.
+
+== cbf1b5a3
+When we combine sensors, the estimate can become more reliable. GPS can drift, or it can stop indoors. Cameras can fail in darkness. Wheel odometry collects more and more error when the wheels slip. Sensor fusion uses the fact that the sensors have different types of errors. The result is still an estimate with uncertainty. It is not the ground truth (the real state). A planner must behave differently when the localization is precise and when several locations are still possible.
+
+== ab023336
+Planning occurs at several levels at the same time. A task planner can decide to get a parcel before it goes to the recipient. A motion planner finds a trajectory with no collisions through configuration space. Each point of this space sets the position of all parts of the robot. A local planner reacts to obstacles that are near. A controller continuously changes the wanted trajectory into motor commands, and it corrects deviations. The layers operate at different speeds. Strategic plans can update every few seconds. Balance control can update hundreds of times each second.
+
+== a38164d6
+Classical search, from Week 1, is still important here. A* can plan paths on a map. Sampling-based methods, for example rapidly exploring random trees, can work with robots whose configurations have many dimensions. Model-predictive control optimizes over a short horizon, acts, and plans again after each new measurement. Learned components can make perception better, predict dynamics or propose actions. But geometric constraints and feedback control still give a useful structure.
+
+== 90834634
+Interaction in the real world is slow and expensive, and sometimes it is dangerous. Thus, robots often learn in simulation, and we often test them in simulation. But a policy can use details of the simulator that are not true in reality. <b>Domain randomization</b> changes textures, lighting, friction, mass, delays and sensor noise during training. Thus, the policy cannot depend on the details of one simulated world. If the policy works in many variations, the real world can be only one more variation for it. <b>System identification</b> is a different method: it tries to make the simulator the same as the physical system. Fine-tuning in the real world and careful validation are still necessary.
+
+== 1835d255
+Full autonomy is also not always the most useful goal. In <b>shared autonomy</b>, a person gives the intention, and the robot helps to do the task. A wheelchair can infer which doorway its user wants to go to, and the user keeps the control. A surgical training system can guide the movements of a trainee, but it does not take the control. Too little help is not useful. Too much help can hide errors and stop the development of skills. Thus, the real design question is not only “human or robot?”. It is this: how must we divide initiative, information and control over time?
+
+== ef811bd6
+Robots also make the risks concrete. You can check an incorrect sentence from an LLM before you use it. An incorrect movement of a robot can cause harm immediately. Safe deployment needs redundant sensors, conservative operating envelopes (careful limits for operation), collision avoidance, emergency stops, tests and a clear division of responsibility. Human oversight must also be able to act. If a supervisor cannot understand the system and cannot stop it, the supervision has no real meaning.
+
+== 779bcfb9
+To learn the full pipeline of perception, estimation, planning and control, read <a href="https://www.roboticsbook.org/" target="_blank" rel="noopener">Dellaert and Hutchinson, Introduction to Robotics and Perception</a>. Chapter 26 of Russell and Norvig is also about robotics.
 
 == a925f74e
 The board, or the history of observations
@@ -317,44 +425,44 @@ A map and sensors with noise
 == a441dd68
 Move, stop, manipulate objects
 
-== 3975f139
-The same words (environment, observation, action, policy, objective and feedback) connect all three. But their engineering requirements are different, because tools, other agents and physical bodies cause different types of results. When you analyse an agent, ask these questions: What can it observe? What can it change? Which objective does it really optimize? How does it learn or plan? Where can uncertainty come in? Who can intervene? These questions give more information than the question whether the system is “autonomous”.
+== 37e53547
+The same words describe all three: environment, observation, action, policy, objective and feedback. But their engineering requirements are different, because tools, other agents and physical bodies cause different types of results. When you see a new agent, ask these questions. What can it observe? What can it change? Which objective does it really optimize? How does it learn or plan? Where can uncertainty come in? Who can intervene? The answers give much more information than the question whether the system is “autonomous”.
 
-== d2cb29ed
-Agency is a relation between a system and an environment. Reinforcement learning is one method to improve actions from their results. Agentic frameworks connect models to tools and memory. Robotics puts the loop in the physical world, which has uncertainty. The capability depends on the full loop. Safe and intended behaviour depends on objectives, constraints, monitoring and human authority.
+== 1f4466ce
+Agency is a relation between a system and its environment. Reinforcement learning is one method to make actions better from their results. Agentic frameworks connect models to tools and memory. Robotics puts the loop in the physical world, which has uncertainty. What an agent can do depends on the full loop. Whether it behaves safely and as we intend depends on objectives, constraints, monitoring and human authority.
 
-== 490766c9
-Start with the introductory readings below. The research papers are optional examples of how researchers develop and test these ideas. When you read, look for the answer to the question that we give. You do not have to learn every algorithm completely.
+== 655c5948
+Start with the introductory readings at the top of the list. The research papers are optional examples of how researchers develop and test these ideas. When you read each one, look for the answer to the question that it suggests. You do not have to learn every algorithm completely.
 
-== 5cebb91e
-<b>Agent design and the wider picture:</b> Russell, S. and Norvig, P. (2021), <a href="https://aima.cs.berkeley.edu/" target="_blank" rel="noopener">Artificial Intelligence: A Modern Approach, 4th edition</a>. Chapter 2 is about agents, Chapters 16–17 about decision making, Chapter 18 about multi-agent systems, Chapter 22 about RL and Chapter 26 about robotics. Ask: how do the assumptions about observations and objectives change the design?
+== ef30ab59
+Russell, S. and Norvig, P. (2021), <a href="https://aima.cs.berkeley.edu/" target="_blank" rel="noopener">Artificial Intelligence: A Modern Approach, 4th edition</a>, for the design of agents and the wider picture. Chapter 2 is about agents, Chapters 16–17 about decision making, Chapter 18 about multi-agent systems, Chapter 22 about RL and Chapter 26 about robotics. Ask: how do the assumptions about observations and objectives change the design?
 
-== 93fdb3f2
-<b>MDPs and RL foundations:</b> Sutton, R. S. and Barto, A. G. (2018), <a href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/" target="_blank" rel="noopener">Reinforcement Learning: An Introduction, 2nd edition</a> (<a href="http://incompleteideas.net/book/the-book-2nd.html" target="_blank" rel="noopener">authors' book resources</a>). Read Chapter 3 for states, rewards, policies and return. Read Chapter 4 for planning with a known model, Chapter 6 for temporal-difference learning and Q-learning, and Chapter 13 for policy gradients.
+== 43e77728
+Sutton, R. S. and Barto, A. G. (2018), <a href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/" target="_blank" rel="noopener">Reinforcement Learning: An Introduction, 2nd edition</a> (<a href="http://incompleteideas.net/book/the-book-2nd.html" target="_blank" rel="noopener">authors' book resources</a>), for the foundations of MDPs and RL. Read Chapter 3 for states, rewards, policies and return. Read Chapter 4 for planning with a known model, Chapter 6 for temporal-difference learning and Q-learning, and Chapter 13 for policy gradients.
 
-== 543b9493
-<b>Accessible mathematical overview:</b> OpenAI, <a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro.html" target="_blank" rel="noopener">Spinning Up: Key Concepts in RL</a> and <a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro2.html" target="_blank" rel="noopener">Kinds of RL Algorithms</a>. Use them to connect the notation with the decision to learn values, policies or a world model.
+== 57a65116
+OpenAI, <a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro.html" target="_blank" rel="noopener">Spinning Up: Key Concepts in RL</a> and <a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro2.html" target="_blank" rel="noopener">Kinds of RL Algorithms</a>, a mathematical overview that is easy to read. Use them to connect the notation with the decision to learn values, policies or a world model.
 
-== ac523a07
-<b>The original result of Q-learning:</b> Watkins, C. J. C. H. and Dayan, P. (1992), <a href="https://doi.org/10.1007/BF00992698" target="_blank" rel="noopener">Q-learning</a>. Keep its convergence assumptions for tables separate from the more difficult case of neural networks.
+== 35e9c157
+Watkins, C. J. C. H. and Dayan, P. (1992), <a href="https://doi.org/10.1007/BF00992698" target="_blank" rel="noopener">Q-learning</a>, for the original result of the method. Keep its convergence assumptions for tables separate from the more difficult case of neural networks.
 
-== e7248d18
-<b>Deep RL example:</b> Mnih et al. (2015), <a href="https://doi.org/10.1038/nature14236" target="_blank" rel="noopener">Human-level control through deep reinforcement learning</a>. Examine how a neural network, a replay memory and a target network extend value learning to Atari observations.
+== 9c0806f1
+Mnih et al. (2015), <a href="https://doi.org/10.1038/nature14236" target="_blank" rel="noopener">Human-level control through deep reinforcement learning</a>, an example of deep RL. Examine how a neural network, a replay memory and a target network extend value learning to Atari observations.
 
-== f223b0ad
-<b>Evaluating learning claims:</b> Henderson et al. (2018), <a href="https://arxiv.org/abs/1709.06560" target="_blank" rel="noopener">Deep Reinforcement Learning That Matters</a>. When you compare methods, why are random seeds, hyperparameters and the reporting decisions important?
+== 1b79e430
+Henderson et al. (2018), <a href="https://arxiv.org/abs/1709.06560" target="_blank" rel="noopener">Deep Reinforcement Learning That Matters</a>, about how to evaluate claims about learning. When we compare methods, why are random seeds, hyperparameters and the decisions about reporting important?
 
-== cf26ff25
-<b>Language-model agents:</b> Yao et al. (2023), <a href="https://arxiv.org/abs/2210.03629" target="_blank" rel="noopener">ReAct: Synergizing Reasoning and Acting in Language Models</a>. Find the observations, the actions and the feedback in the loop. Tool use is not the same as online RL.
+== af98ca9a
+Yao et al. (2023), <a href="https://arxiv.org/abs/2210.03629" target="_blank" rel="noopener">ReAct: Synergizing Reasoning and Acting in Language Models</a>, about language-model agents. Find the observations, the actions and the feedback in the loop. Tool use is not the same as online RL.
 
-== 0b832282
-<b>Reward design and safety:</b> Amodei et al. (2016), <a href="https://arxiv.org/abs/1606.06565" target="_blank" rel="noopener">Concrete Problems in AI Safety</a>. Connect reward hacking, safe exploration and distribution shift to the delivery example.
+== 6b3ed258
+Amodei et al. (2016), <a href="https://arxiv.org/abs/1606.06565" target="_blank" rel="noopener">Concrete Problems in AI Safety</a>, about reward design and safety. Connect reward hacking, safe exploration and distribution shift to our delivery robot.
 
-== 39e3ffa7
-<b>Human feedback:</b> Christiano et al. (2017), <a href="https://arxiv.org/abs/1706.03741" target="_blank" rel="noopener">Deep Reinforcement Learning from Human Preferences</a>; Ouyang et al. (2022), <a href="https://arxiv.org/abs/2203.02155" target="_blank" rel="noopener">Training Language Models to Follow Instructions with Human Feedback</a>. Keep these four things separate: the feedback, a learned reward model, the policy training and the deployment.
+== fec454ed
+Christiano et al. (2017), <a href="https://arxiv.org/abs/1706.03741" target="_blank" rel="noopener">Deep Reinforcement Learning from Human Preferences</a>, and Ouyang et al. (2022), <a href="https://arxiv.org/abs/2203.02155" target="_blank" rel="noopener">Training Language Models to Follow Instructions with Human Feedback</a>, about human feedback. Keep these four things separate: the feedback, a learned reward model, the policy training and the deployment.
 
-== 3edfd2d3
-<b>Robotics:</b> Dellaert, F. and Hutchinson, S., <a href="https://www.roboticsbook.org/" target="_blank" rel="noopener">Introduction to Robotics and Perception</a>. This open textbook connects sensing, probabilistic state estimation, planning and control. Connect each component to the loop of an agent with a body.
+== fc05d690
+Dellaert, F. and Hutchinson, S., <a href="https://www.roboticsbook.org/" target="_blank" rel="noopener">Introduction to Robotics and Perception</a>. This open textbook about robotics connects sensing, probabilistic state estimation, planning and control. Connect each component to the loop of an agent with a body.
 
 == 317ae90d
 Before we can build an agent, we must describe its job precisely. The classic method of Russell and Norvig is <b>PEAS</b>: <b>P</b>erformance measure (what is a good result), <b>E</b>nvironment (the world where the agent operates), <b>A</b>ctuators (how the agent acts on the world) and <b>S</b>ensors (how the agent perceives the world).
@@ -410,6 +518,111 @@ A customer-service chatbot that answers questions on the website of a shop.
 == 8e93767e
 <i>Bonus (no extra points, only for fun):</i> select a job or a hobby of your own and write its PEAS description. Is it more difficult or easier to specify than you expected?
 
+== 05681de7
+Your descriptions can be different from these descriptions, because PEAS is a design decision. It is important that you are specific, and that you give a reason for each classification.
+
+== d34693c0
+Parcels that arrive on time, the battery charge or fuel that the drone uses, no violations of the airspace rules, no collisions
+
+== d200b58a
+City airspace: buildings, other drones, weather, no-fly zones (areas where drones must not fly), delivery addresses
+
+== 9203da75
+Rotors (for altitude, direction and speed), a mechanism that releases the parcel
+
+== 99d381bf
+GPS, camera, altimeter (it measures the altitude), sensors that detect obstacles near the drone, wind sensor
+
+== 0be72e79
+It cannot see behind buildings. It also cannot know what other drones and people will do next.
+
+== 7980d573
+Because of wind, GPS drift and other traffic, the same command can have different results.
+
+== e7e23564
+The route that the drone selects now changes the battery charge that remains for later deliveries.
+
+== c6ff1b98
+Weather and traffic change while the drone decides and flies.
+
+== 13551e3a
+Position, altitude and speed can have any value. This is different from the grid of the vacuum world.
+
+== 23e4164f
+The money that the agent expects to win over many hands (not the result of one hand with good luck)
+
+== c2a706ec
+The table, the cards and the other players. The agent can see the actions of the other players and how many chips each player has.
+
+== ac4cd3b1
+The agent cannot see the hole cards of the opponents (the cards that only their owner can see). This is the main idea of the game.
+
+== 2aa6b11d
+The dealer gives the cards at random. Also, the opponents can mix their play (change at random how they play).
+
+== ecb344b6
+The history of the bets in a hand is important. Also, the chips that a player has at the end of a hand stay for the later hands.
+
+== d01efd41
+The game waits for the move of the agent. If there is a time limit, the clock continues to run. Thus, you can also say that the environment is (semi-)dynamic.
+
+== d52cd93d
+The deck is finite. In most formats of the game, the set of bet sizes is also finite.
+
+== 836844c8
+The opponents try to win the same chips. They adapt to how the agent plays.
+
+== 29aa74bd
+How many of the questions the chatbot solves correctly, customer satisfaction, no promises or refunds that are against the policy of the company
+
+== 5cea18e6
+The chat on the website, the customers, the knowledge base and the database of orders
+
+== fe7e9bbf
+Replies in text, and possibly actions, for example to give a refund
+
+== 88a644fc
+The messages that the customer types, and the data of the account and of the orders
+
+== 13b70f95
+The chatbot sees the words of the customer. It does not see the real intention or situation of the customer.
+
+== 4cd109c7
+Customers write their questions and react in ways that the chatbot cannot predict.
+
+== ee015057
+Mostly episodic from one ticket to the next, but sequential in one conversation
+
+== 7c646925
+The ticket of one customer has no effect on the next ticket. But earlier messages in the same chat are important.
+
+== d26247a1
+This is the view of the chatbot itself. It is also acceptable to model the customer as another agent with their own goals.
+
+== 518e783c
+<b>Why these classifications are important.</b> Each property tells you something about the agent that you must build:
+
+== b75c88b4
+<b>Partially observable:</b> the agent needs memory, or an estimate of what it cannot see, for example the cards that the opponents probably have.
+
+== 1565f5e2
+<b>Stochastic:</b> it must select actions by their expected outcome, and check what really occurred.
+
+== 63d28872
+<b>Sequential:</b> it must think about the future. It must not only select what looks best now.
+
+== 485fd6f9
+<b>Dynamic:</b> it must decide within a time limit, and it must be ready to plan again.
+
+== 427e7cce
+<b>Continuous:</b> it needs control methods or a good discretisation (a division of the continuous values into steps), not only a table of moves.
+
+== 4dc4f51f
+<b>Multi-agent:</b> it must model what the other agents will probably do.
+
+== daf6e7aa
+<b>Check your own answer:</b> can you really measure the performance measure? Do the actuators act on things in the environment? Do the sensors give what the agent needs? Did you give a reason for each of the six classifications, and not only state it?
+
 == db5f5dba
 A <b>learning agent</b> improves its behaviour from experience. It does not only follow a fixed rule. We will train a real learning agent. You do not have to derive the theory: the algorithm is already correctly implemented for you. Follow the official <a href="https://gymnasium.farama.org/introduction/train_agent/" target="_blank" rel="noopener">"Training an Agent"</a> tutorial of Gymnasium (the Blackjack environment).
 
@@ -434,6 +647,39 @@ Write 4–5 sentences: what did you see at the two extremes of the learning rate
 == 0cd78a9c
 It uses the Q-learning update rule. It changes the estimated value of the (state, action) pair that you just did. It uses the reward that you got plus the best value that you think you can get from this point. You do not have to derive this rule for this exercise. Only look at how the behaviour of the agent changes when you change the parameters. These parameters control how quickly or how carefully it learns and explores.
 
+== be95ff51
+Only the hyperparameters in the training setup block of the tutorial change, for example:
+
+== 772d9864
+<b>What the agent does.</b> The state is what the player can see: the sum of their own cards, the card of the dealer that they can see, and whether they have a usable ace. The actions are <i>stick</i> (take no more cards) and <i>hit</i> (take one more card). The tutorial uses an <span class="math">\varepsilon</span>-greedy rule. <span class="math">\varepsilon</span> starts at 1.0 (all play is random) and decreases to 0.1. The tutorial calculates <code>epsilon_decay</code> from <code>n_episodes</code>. Thus, <span class="math">\varepsilon</span> gets to 0.1 a short time before the middle of the training, for all lengths of training.
+
+== 61a5d05b
+Here, <span class="math">\alpha</span> is <code>learning_rate</code>, and <span class="math">\gamma</span> is the discount factor (0.95 in the tutorial). When a game ends, the future term is 0. Thus, the estimate moves toward +1, 0 or −1. This makes it easy to understand <span class="math">\alpha</span>: it is the part of the old estimate that the newest experience replaces. Approximately, an estimate “remembers” the last <span class="math">1/\alpha</span> updates of that state–action pair.
+
+== 8c92ec11
+<b>Our results.</b> We trained the agent of the tutorial three times with each setting. We tested each learned policy on 50,000 games without exploration (+1 for a win, −1 for a loss, 0 for a draw). The table shows the averages:
+
+== c404fc77
+Over a long time, no player can win against Blackjack. Even the best possible strategy loses about 0.05 for each game on average (−0.047 for this version of the game; we calculated this with dynamic programming). Thus, the settings of the tutorial are near the best possible play. The results of the three training runs of a setting had a difference of at most about 0.03. Your own numbers will have more noise. With the 1,000 test games of the tutorial, the uncertainty is about ±0.03. Thus, in one run, 0.01 and 0.001 can easily come in the opposite order, and 0.5 can look as good as 0.001.
+
+== 1a98fb83
+<b>0.001: slow but steady.</b> Each update moves an estimate only 0.1% of the distance toward the new target. After 100 updates, an estimate that started at 0 has moved only about 10% of the distance. With 100,000 episodes, the states that the agent visits frequently get good estimates in the end. Thus, the final policy is almost as good.
+
+== 80b84a48
+<b>0.5: too jumpy.</b> The values change too suddenly. One game moves the estimate half of the distance to the new result. The cards are random. Thus, the same hand with the same action sometimes wins and sometimes loses. The values change suddenly all the time. After one game with good or bad luck, the preferred action can change from stick to hit, or from hit to stick. Of the three learning rates, this one gave the worst policy.
+
+== 5c119059
+<b>1,000 episodes: too little data.</b> This gave the worst result of all. The agent learns something. But there are only about 1,300 updates for several hundred state–action pairs. The agent sees many pairs only a few times, or never. In a state that it never visited, both values are still 0, and the agent only sticks. Thus, the agent learns a policy that is much better than random play, but clearly worse than after 100,000 episodes.
+
+== ac8b0821
+<b>How to read the plots.</b> The reward curve shows play <i>with</i> exploration. Thus, it is worse than the final policy. In our runs of 100,000 episodes, the curve increased from about −0.35, when the agent still explored much, to about −0.1, after <span class="math">\varepsilon</span> got to 0.1. The reward curves of the three learning rates looked very similar. The differences between the final policies are only a few hundredths. This is less than the small random movements of a moving average over 500 games. You need the test games to see these differences.
+
+== b31636aa
+The training error is the temporal-difference error (the term in brackets in the update rule). The plot shows its moving average. The error of one hand stays large, also for a good agent (about 0.6 on average near the end of our runs). The reason is that the hand ends in a win or a loss, but the estimate is an average. Positive and negative errors cancel each other. Thus, the moving average can become stable near zero. This plot shows the effect of the learning rates most clearly. All estimates start at 0, and the agent loses most hands at the start. Thus, the average error is negative at the start. With 0.5, the estimates become correct after a few visits, and the curve is near zero almost from the start. With 0.01, the curve gets near zero in the first half of the training. With 0.001, it stays below zero much longer, and it is still a little negative at the end. With 1,000 episodes, it never gets near zero.
+
+== 0231e128
+<b>Example answer to question 4.</b> A larger learning rate did not mean faster or better learning. With 0.001, the agent learned slowly, but it still got a good policy after 100,000 games. With 0.5, the policy was the worst of the three learning rates. The reason: each random outcome replaced half of what the agent learned before. The 0.01 of the tutorial worked best. This is the same trade-off as in gradient descent for logistic regression. A step that is too small makes slow progress. A step that is too large goes too far and oscillates (moves from one side to the other). Here, the random cards make large steps even more harmful.
+
 == d3c9ab81
 We discussed agentic frameworks as concepts. Now we build one that you can run. <code>smolagents</code> is a small agent library from Hugging Face. (It calls itself "a barebones library for agents".) You need only four lines to run your first agent:
 
@@ -455,35 +701,74 @@ Ask the agent a question that needs your tool, and a question that does not need
 == 0aa58048
 Write 3–4 sentences: describe in your own words the loop of the agent. How did it decide when to use your tool and when to answer directly?
 
-== df41b558
-We can think of robotics as a Grand Challenge in AI. It needs almost all parts of AI, for example
+== 7bbc5eae
+The traces below come from the run of the original course. That run used the older model Qwen2.5-Coder-3B-Instruct on a CPU (each step took 15–60&nbsp;s). Its first agent also had the base tools of smolagents, but it did not use them. Qwen3.5-2B is a different model. Also, the output of a model changes from one run to the next. Thus, the details of your traces will be different. But you look for the same things: which tools the generated code calls, and whether the agent ends with <code>final_answer</code>.
+
+== 686b6e62
+<b>How the parts work together:</b>
+
+== af7d28f2
+<code>@tool</code> changes a usual function into a tool. The model does not read the body of the function. It gets the name of the function, the types of its arguments and of its return value, and the docstring. The model uses a clear docstring, with the <code>Args</code> section, to know when the tool is useful.
+
+== ea8e9e87
+A <code>CodeAgent</code> acts when it writes short pieces of Python code. Your tools are functions that this code can call.
+
+== 9556f5ca
+<code>max_steps</code> is a budget (a limit). It stops the loop if the model does not finish.
+
+== febb27c0
+Step 1: it wrote its own loop, <code>fibonacci(118)</code>, and then it called <code>final_answer(...)</code>
+
+== b559e316
+2 046 711 111 473 984 623 691 759 (correct, when the sequence starts with F(1) = F(2) = 1)
+
+== 5dc5bfa1
+It did <b>not</b> call the temperature tool. Steps 1–4 tried <code>web_search</code>, <code>wikipedia_search</code> and <code>import requests</code>, and all of them failed. Step 5 printed “Helsinki”, but it did not call <code>final_answer</code>. Thus, the agent stopped at <code>max_steps</code> and gave a final answer as a summary.
+
+== 26f8ccd2
+<b>Fibonacci.</b> No special tool is necessary. Code is good at loops, and a loop is much more reliable than a language model that guesses the digits. If you count 0 as the first number of the sequence, the 118th number is F(117) = 1 264 937 032 042 997 393 488 322. This is also a valid answer.
+
+== 88b5b4a8
+<b>Temperature.</b> The question agrees with the description of the tool. Thus, the model calls the tool (<span class="math">24 \times 9 / 5 + 32 = 75.2</span>).
+
+== 1eedd840
+<b>Capital of Finland.</b> The temperature tool is not relevant. Thus, the model correctly does not use it. The search tools that the model tried do not exist for this agent. <code>import requests</code> fails, because smolagents lets the generated code import only the modules on an approved list. This restriction is a safety measure. But it is not a complete sandbox, as the safety note above says.
+
+== e351433f
+<b>Not finishing.</b> The model printed the correct answer, but it did not call <code>final_answer</code>. Thus, the loop did not know that the task was complete. Small local models often do this. It is one of the failures in <a href="#agent-loop-failures">Why agentic loops fail</a>. It is also the reason why we need a step budget (a limit on the number of steps).
+
+== a016d60a
+<b>The loop (example answer).</b> The agent gets the task, together with a list of its tools and their descriptions. In each step, the model writes a thought and a short piece of Python code. The code runs. Its output or error comes back as an observation, and the model reads it before the next step. This repeats until the code calls <code>final_answer</code>, or until the agent gets to <code>max_steps</code>. The model used our tool only when the question agreed with the description of the tool. For the question about the capital, it never called the tool. It did not find a search tool, and then it used its own knowledge.
+
+== 5926f23b
+You can think of robotics as a Grand Challenge for AI. To build a good robot, you must work on almost all parts of AI, for example
 
 == 07b36a3b
 reasoning (logical and probabilistic)
 
-== cb265c37
-And of course, machine learning, deep learning and other techniques to develop the items above are also important to make better robots for more general purposes.
+== a58adfe4
+Machine learning, deep learning and the other techniques that develop these parts also help. They make robots better and more general-purpose (useful for more types of tasks).
 
-== ab1853ff
-We do not go deeper into robotics in this course. We think that to learn robotics, you must really do robotics. In the same way, it is useless to learn programming if you do not really program.
+== 92f73b28
+We do not go deeper into robotics in this course. The reason is simple: to learn robotics, you must really do robotics. In the same way, it is useless to learn programming if you do not really program.
 
-== 21834b7c
-We want to tell you some things that we think are important about robotics. First, many robots are already in daily use. Our favourite example is the dishwasher. The first models were invented in approximately 1850. A dishwasher is a robot, because it has sensors that sense its real-world environment (the temperature and the flow of the water, how many dishes there are and how dirty they are, etc.). It also has actuators that let it change its environment (it heats the water, releases the detergent, splashes the water, etc.). With this definition, a radiator thermostat is also a robot, and we agree with that!
+== 849d495a
+But some things about robotics are important to know. The first thing is that many robots are already in daily use. An example is the dishwasher. People invented the first models in approximately 1850. A dishwasher is a robot in this sense: it has sensors that tell it about its real-world environment. They measure the temperature and the flow of the water, how many dishes there are, how dirty they are, and so on. It also has actuators that let it change this environment (it heats the water, it releases the detergent, it splashes the water around). With this definition, a radiator thermostat is also a robot, and we agree with that.
 
-== 1092c7d4
-There is one more thing to know about robotics. It is more difficult to explain in words, and it is the reason why we do not try to go deeper into robotics in this course. In short: it is very difficult to operate in the real world. Sensors are never perfect, and they fail frequently. Thus, it is very difficult to know the state of the system, for example where the robot is in relation to the objects around it. The actuators, for example the motors that move the robot, are also not perfect. When the robot tries to move its hand, or to roll forward on its wheels, by exactly 10 cm, it really moves 9 or 11 cm.
+== 2f3782ac
+The second thing is more difficult to explain in words. It is the reason why we do not try to go deeper into robotics in this course. In short: it is very difficult to operate in the real world. Sensors are never perfect, and they fail frequently. Thus, it is very difficult to know the state of the system, for example where the robot is in relation to the objects around it. The actuators, for example the motors that move the robot, are also not perfect. When the robot tries to move its hand, or to roll forward on its wheels, by exactly 10 cm, it really moves 9 or 11 cm. (The figure above shows where this leads: the robots drift away from their path.)
 
-== 13ec9d9d
-Because of this second problem, robust robotics solutions often need work at a very different level. This level is often “lower” in some sense than in other types of AI applications. Those applications only have to work with simulated environments or static data, not with the real world, which is not clean or predictable.
+== 3149fdb2
+Thus, robotics solutions that work in practice often need work at a very different level. In some sense, this level is “lower” than the level of AI applications that work only with simulated environments or static data. Those applications never work with the real world. The real world is not clean or predictable.
 
-== c78bea6d
-If you can work with real robots, we recommend that you do it. In earlier versions of the course, we did robotics with LEGO Mindstorms robots. But our robots are now so old technically that it is very difficult and frustrating to program them. But you can program new LEGO hubs, for example the hubs in the SPIKE Prime and MINDSTORMS Robot Inventor sets, in Python, for example with the open-source <a href="https://pybricks.com/">Pybricks</a> firmware. <a href="https://www.raspberrypi.org/">Raspberry Pi</a> also looks like a good alternative. If you can try one of these, and build and program robots, we think that you will understand what we try to say here!
+== a754360e
+If you can work with real robots, we recommend that you do it. In earlier versions of this course, we did robotics with LEGO Mindstorms robots. But the robots that we have are now so old that it is very difficult and frustrating to program them. But you can program new LEGO hubs, for example the hubs in the SPIKE Prime and MINDSTORMS Robot Inventor sets, in Python. For example, you can use the open-source <a href="https://pybricks.com/">Pybricks</a> firmware. The <a href="https://www.raspberrypi.org/">Raspberry Pi</a> also looks like a good alternative. Build and program a robot with one of these, and you will soon understand what we mean.
 
-== 64fd584c
+== d88aa06b
 Now we go to the last main topics of the course: <a href="../week7/">AI Safety and Ethics</a> in Week 7.
 
-== cefa4130
-The next three exercises (Calling Bullshit, The Great AI Debate, and EU AI Act: Case Study) use the <a href="../week7/#ethics-of-ai">Ethics of AI</a> part of the Week 7 material. Read that part before you start. We discuss these exercises at the exercise session of Week 7, together with the agent exercises above.
+== 77879c5c
+The next three exercises (Calling Bullshit, The Great AI Debate, and EU AI Act: Case Study) use the <a href="../week7/#ethics-of-ai">Ethics of AI</a> part of the Week 7 material. Thus, read that part before you start them. We discuss them at the exercise session of Week 7, together with the agent exercises above.
 
 == bd0d17b1
 Sayash Kapoor and Arvind Narayanan wrote the blog post <a href="https://aisnakeoil.substack.com/p/eighteen-pitfalls-to-beware-of-in">Eighteen pitfalls to beware of in AI journalism</a>. In it, they show problems that occur again and again when the press writes about AI. You can find a list of these problems (pitfalls) <a href="https://www.cs.princeton.edu/~sayashk/ai-hype/ai-reporting-pitfalls.pdf">here</a>.
@@ -493,6 +778,123 @@ Find three examples of news stories about AI. Try to find stories that have as m
 
 == 55966146
 For each story, propose how to correct it as well as possible.
+
+== 3d374f9e
+You select your own stories. Thus, your answer will be different. For each story, name the pitfalls that it has. Quote or describe the part of the story that shows each pitfall, and propose a concrete correction. Kapoor and Narayanan put their 18 pitfalls into four families. Here are some usual pitfalls from each family. We invented the example phrases.
+
+== 550a0e2b
+Flawed human–AI comparison (an incorrect comparison of humans and AI)
+
+== b7cffa98
+Attributing agency to AI, as if the AI acts by itself (1)
+
+== 1002dbb7
+It hides the people who decided to use the system. These people are responsible for it.
+
+== 448fb36c
+Suggestive imagery: pictures that give a wrong idea (2)
+
+== d604d8b7
+A photo of a humanoid robot (a robot with a human shape) for a story about a statistics model
+
+== 0daa62c3
+It makes readers think of a machine with a body that thinks
+
+== 88321a51
+Show the real product, or the people that it affects
+
+== 65c535f9
+The story shows a narrow task as if it is the full job
+
+== dba0800a
+Say which narrow task the researchers tested, and how they tested it
+
+== e8c126b7
+Hyperbolic (exaggerated), incorrect or non-falsifiable (impossible to test) claims
+
+== 52dc239b
+Hyperbole, or exaggeration (5)
+
+== 72eaed7e
+State what the researchers really measured
+
+== f9b072e7
+Claims about future progress with no justification (7)
+
+== aa7d356c
+Readers think that a speculation (a guess) is a forecast
+
+== 6eacc043
+Uncritically platforming those with self-interest (the story gives a voice to people who get a benefit from it, and does not question them)
+
+== c5561fa2
+The story treats people who speak for the company as neutral (11)
+
+== 8a33a00c
+Only quotes from the CEO of the vendor (the company that sells the system)
+
+== bc1710ee
+The source gets a benefit from a positive story
+
+== 3500312a
+Limitations not addressed (the story does not discuss the limits)
+
+== ca7e35bf
+The story does not discuss possible limitations (13)
+
+== 3ec78981
+The story shows a result from a laboratory as if it is ready for use
+
+== 8c734e78
+Performance numbers without uncertainty or caveats (warnings about their limits) (17)
+
+== 63144d1a
+If you do not know how somebody measured the number, it means little
+
+== 91a73230
+Give the baseline, the dataset, the types of errors and the uncertainty
+
+== 12d055d2
+<b>Why “99% accurate” can have no meaning.</b> For example, think of a group of skin spots where 1 in 100 is cancerous. A program that always answers “no cancer” is 99% accurate, but it misses all cases of cancer. To judge a system, you must know how many true cases it finds and how many false alarms it gives.
+
+== baa2075a
+<b>Worked example (a story that we invented).</b> A headline says: <i>“Revolutionary AI diagnoses skin cancer better than doctors”</i>. The article has a photo of a robot with a stethoscope. It says: <i>“The system is 99% accurate, says the company's CEO, and will soon replace dermatologists.”</i>
+
+== 2c48e396
+Remove the word, and report the result
+
+== 982210b1
+Say that it sorted photographs. This is only one part of a diagnosis.
+
+== 37a79cc0
+Show the real app and the type of photo that it analyses
+
+== 4e5aa82b
+Numbers without caveats (warnings about their limits) (17)
+
+== dbd35cc3
+Report the cancers that it missed, the false alarms, who was in the test data and the uncertainty
+
+== 0991f37d
+The story quotes only the CEO
+
+== 3624bfc1
+The story treats a person who speaks for the company as neutral (11)
+
+== 09c98f09
+Ask dermatologists and researchers who have no interest in the company
+
+== a3d2010c
+A claim about the future with no justification (7)
+
+== ca61868f
+Remove it, or say clearly that it is the hope of the company
+
+== ca044832
+For example, say whether somebody tested it in clinics and on different skin tones
+
+== eab1f02c
+<b>A fairer version:</b> “The developer of a program did a test. The program sorts photographs of skin spots. In the test images, it found most of the cancers, but it also gave false alarms. Nobody has tested it in clinics yet, and independent researchers have not tested it. Nobody knows how well it works for different skin tones. Dermatologists say that it can possibly help to decide who must have an examination first. But it cannot replace an examination.”
 
 == f9bc6984
 Ethics is not only a set of standards of right and wrong. It is also the process that people use to discuss and improve these standards, usually in a dialogue between the stakeholders (<a href="https://www.scu.edu/ethics/ethics-resources/ethical-decision-making/what-is-ethics/">see here</a>).
@@ -533,6 +935,69 @@ Thus, you and your opponent each make a minimum of five points. (And no, an insu
 == b07d8c58
 <i>Hint 2:</i> If you do not have an opponent in real life, you can try social media, for example X (its old name is Twitter)... But remember the first hint.
 
+== 1b2200d9
+Here is one example for topic 1. Your arguments will be different. Note that each turn answers the turn before it. It does not only repeat a position.
+
+== f8444cfe
+The user who wrote the prompt must be the owner of the image. The user had the idea and made the decisions.
+
+== 73ab3d5d
+It starts with a claim and a reason
+
+== 52a2af71
+A prompt is like an order to a painter. The client does not become the author. Copyright protects creative expression by humans, and here the expression comes from the model.
+
+== b414caa8
+It argues against the claim with an analogy (a comparison with a similar case)
+
+== 98399daa
+Users often try hundreds of prompts, one after the other, and edit the result. This selection and editing is creative work. It is much more than an order.
+
+== d7a0f305
+It shows where the analogy is not correct
+
+== 029de468
+Then protect the edits, not the generated parts. The US Copyright Office has this position: prompts alone are usually not sufficient, but copyright can protect the parts that a human made.
+
+== 75b315f4
+It accepts a part of the point and makes it narrower
+
+== 3037ae47
+Without protection, nobody can reliably sell or license work that was made with the help of AI. This causes harm to new artists who use these tools.
+
+== c4b42394
+It adds a practical result
+
+== d1b9bfad
+The developers trained the models on millions of artworks without permission. If some people must get rights or payment, it is those artists.
+
+== b26392b9
+It adds a stakeholder (a person with an interest in the result) who was missing
+
+== 298b867b
+Humans also learn from the work of other people. To learn a style is not to copy.
+
+== 3752ae38
+It defends the training with an analogy
+
+== ba6335e3
+A model can copy the style of a living artist in seconds, at a very large scale, and compete directly with the artist. That is different from one person who learns.
+
+== 4ee30600
+It argues against the analogy: scale and competition
+
+== fa970597
+Then the solution is licensing, or an opt-out for training data (artists can say no). The solution is not to refuse rights to all work that was made with the help of AI.
+
+== 7dc12dbc
+I agree that training data needs consent or payment. Until that exists, images that are only generated must stay in the public domain (nobody owns them).
+
+== c4488b16
+It accepts a part of it and adds a condition
+
+== cd9f9dcb
+<b>The result of the debate.</b> Now both sides agree on two points. We must ask or pay the people whose work was used for training. Also, human editing must get protection. The two sides still do not agree about images that a model generates with little human contribution. This is what the exercise means by “doing ethics”: the positions become more precise through dialogue, also without full agreement. The main values in the debate are credit for creative work, consent and incentives to create. There is also the question of who gets the harm when a new technology competes with the people that it learned from. Note that copyright law is different in different countries. Thus, the legal answer is not the same in all countries.
+
 == c784a0d9
 Look at the case of the US drugstore chain “Rite Aid”. This is a summary in simple words of what the FTC says (FTC US, 2023). Rite Aid used facial recognition technology that is based on artificial intelligence. Its purpose was to identify customers who possibly stole from the shop (shoplifting) or did other problematic things. But the complaint says that the company did not do sufficient things to prevent harm to customers. Thus, employees accused customers of wrong actions, but the customers had done nothing wrong. The reason was that the facial recognition technology incorrectly flagged these customers as a match for a person who was identified earlier as a shoplifter or other troublemaker. The company did not tell the customers that it used the technology in its shops, and it told employees not to give this information. The complaint says that the employees acted on these false positive alerts. They followed customers in the shops, searched them, told them to leave, called the police to confront or remove them, and accused them in public of shoplifting or other wrong actions, sometimes in front of friends or family. Also, the FTC says that the actions of Rite Aid had a larger effect on people of color than on other people.
 
@@ -542,98 +1007,131 @@ The Guardian writes this (summary in simple words): Rite Aid had a contract with
 == 0a70ed28
 How can the obligations of the EU AI Act for high-risk systems possibly prevent this problem? Write an essay of 1 page that describes the solution.
 
+== 18c575f4
+<b>Is this a high-risk system?</b> The system of Rite Aid compared the faces of shoppers with a database of “persons of interest”, to identify the shoppers. This is <i>remote biometric identification</i>. The AI Act puts it on its list of <b>high-risk</b> systems (Annex III, point 1(a)). Thus, two parties have duties. The <i>provider</i> develops the system and puts it on the market (here, the vendors). The <i>deployer</i> uses the system (Rite Aid). We can connect each failure in the case to one of these duties.
+
+== d693eeb4
+<b>Many false matches, and more of them for people of colour than for other people.</b> The provider must use training, validation and test data that are relevant and representative. It must examine these data for bias (data governance, Art. 10). The system must have a suitable level of accuracy and robustness. The instructions for use must state the accuracy (Art. 15). With these rules, the provider could find unequal error rates before the system got to a shop. Also, Rite Aid would know which error rates to expect.
+
+== e90b1765
+<b>Bad images in the database.</b> The pictures were often CCTV frames and phone photos of low quality. Risk management (Art. 9) tells the provider to identify and decrease the risks that it can foresee (expect), over the full life of the system. This includes misuse that it can foresee, for example when somebody gives the system bad images. The deployer must make sure that the input data that it controls are relevant and sufficiently representative for the intended purpose (Art. 26(4)). A database of pictures that are not sharp does not satisfy this standard.
+
+== 4c1ca8e1
+<b>Employees acted on alerts and did not check them.</b> Human oversight (Art. 14) means that trained people must understand the limits of the system. They must be able to overrule it (decide against it). They must also know about <i>automation bias</i>: people tend to trust a machine too much. For remote biometric identification, the rule is stricter. Nobody can act on a match before a minimum of two competent, trained and authorised persons have verified it separately (Art. 14(5)). With this rule, employees could not search or accuse a person only because of an alert.
+
+== ed3ebe27
+<b>Nobody told the customers, and the company tried to stop employees from telling them.</b> Deployers must tell people when a high-risk system makes decisions about them, or helps to make these decisions (Art. 26(11)). Then people can ask about a match and contest it (say that it is wrong). Also, the GDPR already applies. Biometric data that identifies people is a special category of personal data. It is permitted to process such data only in a few exceptional cases, for example with explicit consent.
+
+== ef839203
+<b>The harm continued, and nobody saw it.</b> The system must keep logs (Art. 12). For this type of system, the logs include when somebody used it, which database it searched, which input caused a match and who verified the result. The deployer must keep the logs that it controls for a minimum of six months. It must monitor the system and report problems to the provider (Art. 26). The provider must do post-market monitoring (monitoring after the system is on the market) and report serious incidents (Art. 72–73). Before use, the system also needs a conformity assessment and a registration in an EU database (Art. 43 and 49). With these rules, it is much more difficult not to see a pattern of false accusations.
+
+== 393e1983
+<b>What the Act would not do.</b> It would not forbid such a system in shops. The bans in Art. 5 are about other practices. Examples are real-time identification in public places for law enforcement, or face databases that somebody makes by untargeted collection of images from the internet or CCTV. Also, rules help only if people obey them and authorities enforce them. Two people who confirm each alert, but do not really look, would add little. Also, no rule can make the number of false matches zero.
+
+== 385a71d3
+<b>Conclusion.</b> With the AI Act, the provider would have to test for bias and accuracy before deployment. Humans would have to really verify a match before anybody acts on it. The company would have to inform customers and monitor the system during use. Together, these rules would probably have prevented most of the false accusations. They would also have made the other false accusations visible, and people could challenge them.
+
+== 8e65ff1f
+<b>About the dates.</b> The case occurred in the United States. Thus, this essay is a “what if”: it is about a similar system in the EU. The obligations for this type of high-risk system apply from 2 December 2027. An amendment of 2026 (the “Digital Omnibus on AI”) moved them to this later date from August 2026. The GDPR already applies.
+
 == 6b56bd30
 We use your feedback to develop this course.
 
 == dafbfb83
 Send the feedback anonymously through Norppa, the feedback system of the university.
 
-== ae1bb67c
-This section is optional extra material for interested readers. It is outside the course: it is <b>not part of the course requirements</b>, and you do not need it for the exercises or the exam. It continues from the agent loop of this page and from the Ollama exercise of Week 5. All of this runs on your own computer, and you are responsible for the risk. Thus, read the security checklist before you give tools to an agent.
+== 5fb54938
+This section is for interested readers. It is outside the course, and it is not part of the course requirements. Thus, you do not need it for the exercises or the exam. It continues from the agent loop of this page and from the Ollama exercise of Week 5. All of this runs on your own computer, and you are responsible for the risk. Thus, read the security checklist before you give tools to an agent.
 
-== 6bee0752
-A multi-agent LLM system is a set of model calls that have different roles, instructions or tools. These calls give work to each other. The Anthropic guide <i>Building effective agents</i> (2024) describes the usual patterns, from fixed workflows to open-ended agents:
+== fddd9b58
+What is a multi-agent LLM system? Basically, it is a set of model calls that have different roles, instructions or tools. These calls give work to each other. The guide <i>Building effective agents</i> of Anthropic (2024) describes the usual patterns, from fixed workflows to open-ended agents:
 
-== 0e19e864
-<b>Prompt chaining</b>: a fixed sequence of calls. Code does checks between the calls (make an outline, check the outline, write).
+== e709a638
+<b>Prompt chaining</b> does a fixed sequence of calls. Code does checks between the calls (make an outline, check the outline, write).
 
-== 6a651436
-<b>Routing</b>: the first call classifies the request. Then it sends the request to a specialized prompt, or to a smaller or larger model.
+== 564f1b12
+<b>Routing</b> starts with a call that classifies the request. Then this call sends the request to a specialized prompt, or to a smaller or larger model.
 
-== bd9c2423
-<b>Parallelization</b>: independent parts run at the same time. Or several attempts do the same task, and then they vote.
+== 773df74d
+<b>Parallelization</b> runs independent parts at the same time. Or it makes several attempts at the same task, and then it uses a vote to select the result.
 
-== 84746386
-<b>Orchestrator–workers</b>: one model divides the task at run time. It gives the parts to workers and combines their results.
+== fb9f25e9
+In <b>orchestrator–workers</b>, one model divides the task at run time. It gives the parts to workers and combines their results.
 
-== ab8d2184
-<b>Evaluator–optimizer</b>: one model writes. Another model gives a critique against clear criteria. The loop repeats until the critic approves (see the second listing below).
+== 3b2056b3
+In <b>evaluator–optimizer</b>, one model writes. Another model gives a critique of the result against clear criteria. The loop repeats until the critic approves (see the second listing below).
 
-== ba7aa850
-In <b>multi-agent debate</b> (Du et al., ICML 2024), several copies of a model answer the same question. They read the answers of the other copies and change their own answers, for a few rounds. On the benchmarks of the authors, this improved both reasoning and factual accuracy, in comparison with one model.
+== 3abe0b9c
+Another pattern is <b>multi-agent debate</b> (Du et al., ICML 2024). Several copies of a model answer the same question. They read the answers of the other copies and change their own answers, for a few rounds. On the benchmarks of the authors, this made both reasoning and factual accuracy better than with one model.
 
-== 9ad5e70e
-But more agents also mean more calls, more cost and more possible failures. Cemri et al. (2025) annotated execution traces of popular multi-agent frameworks. They found 14 failure modes in three groups. The first group is errors in the system design (agents ignore their role or the task). The second group is misalignment between agents (they keep information from other agents, ignore the input of other agents or move away from the task). The third group is weak verification (they stop too early or check nothing). Also, the text above tells you that agents that use the same model have the same blind spots. A good rule is this: start with one agent and good tools. Add agents only when a measurement shows that they help.
+== 5597e753
+But more agents also mean more calls, more cost and more possible failures. Cemri et al. (2025) annotated execution traces of popular multi-agent frameworks. They found 14 failure modes in three groups. Some are errors in the system design: agents ignore their role or the task. Some are misalignment between agents: the agents keep information from other agents, ignore the input of other agents or move away from the task. Some are weak verification: the agents stop too early or check nothing. The text above also gives a warning: agents that use the same model also have the same blind spots (errors that they cannot see). Thus, a good rule is this: start with one agent and good tools. Add agents only when a measurement shows that they help.
 
-== 46175673
-Two open protocols connect the parts. The <b>Model Context Protocol</b> (MCP, Anthropic, 2024) gives a standard method for an application to give tools and data to a model. For example, an MCP server makes a calendar or a database available, and each agent that uses MCP can use it. <b>Agent2Agent</b> (A2A, Google, 2025) lets agents from different vendors give tasks to each other. Both are now open projects of the Linux Foundation.
+== 25286fe9
+How do all these parts connect? Two open protocols do this. The <b>Model Context Protocol</b> (MCP, Anthropic, 2024) gives a standard method for an application to give tools and data to a model. For example, an MCP server makes a calendar or a database available, and each agent that uses MCP can use it. <b>Agent2Agent</b> (A2A, Google, 2025) lets agents from different vendors give tasks to each other. Both are now open projects of the Linux Foundation.
 
-== cdd80335
-The memory for the weights of a model is approximately the number of parameters, multiplied by the bits for each weight, divided by eight. An example: a model with 8 billion parameters needs approximately 16&nbsp;GB at 16 bits. At the 4-bit quantization that Ollama uses by default, it needs only approximately 5&nbsp;GB. Long conversations also need the KV cache (see the bonus of Week 5). For a model with the shape of Llama&nbsp;3&nbsp;8B, this is 128&nbsp;KiB for each token, thus 1&nbsp;GiB for 8192 tokens. If all of this fits in the memory of a GPU, or in the unified memory of a Mac with Apple silicon, the model answers quickly. If it does not fit, the model runs on the CPU, more slowly.
+== 30546d92
+How large a model can you run at home? The memory for the weights of a model is approximately the number of parameters, multiplied by the bits for each weight, divided by eight. Thus, a model with 8 billion parameters needs about 16&nbsp;GB at 16 bits. At the 4-bit quantization that Ollama uses by default, it needs only about 5&nbsp;GB. This is a little more than the rule gives, because the format also keeps scale factors and keeps some weights at a higher precision. Long conversations also need the KV cache (see the bonus of Week 5). For a model with the shape of Llama&nbsp;3&nbsp;8B, this is 128&nbsp;KiB for each token, thus 1&nbsp;GiB for 8192 tokens. If all of this fits in the memory of a GPU, or in the unified memory of a Mac with Apple silicon, the model answers quickly. If it does not fit, the model runs on the CPU, more slowly.
 
-== 1afd9510
-The Ollama server that you installed in Week 5 also gives an API at <code>http://localhost:11434</code>. It has an endpoint under <code>/v1</code> that is compatible with OpenAI. The <code>llama-server</code> of llama.cpp and LM Studio give the same type of endpoint. Code that uses this interface works in the same way when the model runs on your laptop or in the cloud. For agents, select a model that was trained for tool calling (the model library of Ollama marks these models with the tag <i>tools</i>), for example <code>ollama pull qwen3.5:9b</code> (approximately 6.6&nbsp;GB, which includes 0.9&nbsp;GB to read images). Small models with 1 to 4 billion parameters can call simple tools, but they make more mistakes in tasks with many steps. A tip for the exercise above with the agent that uses tools: smolagents can also use a model that Ollama serves, through this endpoint. First, do <code>uv add "smolagents[openai]"</code> and <code>ollama pull qwen3.5:2b</code>. Then give <code>OpenAIModel(model_id="qwen3.5:2b", api_base="http://localhost:11434/v1", api_key="ollama", reasoning_effort="none")</code> to the agent as its model. This is the model of the exercise with 8-bit weights (2.7&nbsp;GB, not 4.5&nbsp;GB). Thus, it needs less memory, and on a laptop it usually answers more quickly. Ollama lets Qwen3.5 think before it answers. <code>reasoning_effort="none"</code> stops this, as in the exercise. The reason: the 2B model can get stuck in its thinking.
+== 2a5947a7
+The Ollama server that you installed in Week 5 also gives an API at <code>http://localhost:11434</code>. It has an endpoint under <code>/v1</code> that is compatible with OpenAI. The <code>llama-server</code> of llama.cpp and LM Studio give the same type of endpoint. Code that uses this interface works in the same way when the model runs on your laptop or in the cloud. For agents, select a model that was trained for tool calling (the model library of Ollama marks these models with the tag <i>tools</i>). An example is <code>ollama pull qwen3.5:9b</code> (about 6.6&nbsp;GB, of which 0.9&nbsp;GB is to read images). Small models with 1 to 4 billion parameters can call simple tools, but they make more mistakes in tasks with many steps. A tip for the exercise above with the agent that uses tools: smolagents can also use a model that Ollama serves, through this endpoint. First, do <code>uv add "smolagents[openai]"</code> and <code>ollama pull qwen3.5:2b</code>. Then give <code>OpenAIModel(model_id="qwen3.5:2b", api_base="http://localhost:11434/v1", api_key="ollama", reasoning_effort="none")</code> to the agent as its model. This is the model of the exercise with 8-bit weights (2.7&nbsp;GB, not 4.5&nbsp;GB). Thus, it needs less memory, and on a laptop it usually answers more quickly. Ollama lets Qwen3.5 think before it answers. <code>reasoning_effort="none"</code> stops this, as in the exercise. The reason: the 2B model can continue to think without end.
 
-== 6cfa4036
-Frameworks hide the loop of the tool-agent diagram on this page. Here you see the full loop: the model proposes tool calls, and the code validates and executes them. This agent can read the Markdown notes in one folder and nothing more. Add the client to your course folder with <code>uv add openai</code>, pull a model, put some <code>.md</code> files in a folder with the name <code>notes</code>, and run the script with <code>uv run python</code>.
+== 98c8a5f9
+Frameworks hide the loop of the tool-agent diagram on this page. Here you see the full loop. The model proposes tool calls, and the code validates and executes them. This agent can read the Markdown notes in one folder and nothing more. To try it, add the client to your course folder with <code>uv add openai</code>, and pull a model. Put some <code>.md</code> files in a folder with the name <code>notes</code>, and run the script with <code>uv run python</code>.
 
-== 274ca10e
-All the defences of the text are in this script. The tool layer decides what can occur, not the model: <code>read_note</code> resolves the path and refuses all paths outside the folder, also tricks with <code>../</code> and symbolic links. Unknown tools and incorrect arguments become error messages that the model can read and correct. The step budget stops an agent that repeats without end. We did a test against a scripted server that asked for <code>../secret.md</code>, for a tool with the name <code>delete_everything</code>, and with arguments that were not JSON. The script refused all three.
+== 6484324b
+All the defences of the text are in this script. The tool layer decides what can occur, not the model. <code>read_note</code> resolves the path and refuses all paths outside the folder. This includes tricks with <code>../</code> and symbolic links that point outside the folder. Unknown tools and arguments with an incorrect format become error messages that the model can read and correct. The step budget stops an agent that repeats without end. We did a test against a scripted server. The server asked for <code>../secret.md</code>, called a tool with the name <code>delete_everything</code> and sent arguments that were not JSON. The script refused all three requests.
 
-== 238e63ab
+== cbfa07ed
 A second role changes this into the evaluator–optimizer pattern. Add this to the same file:
 
-== 3f7a9b91
-The writer and the critic are the same model with different instructions. Thus, they have the same blind spots. A stronger setup gives the critic a different model. Or, where it is possible, it replaces the critic with a check in code, for example a run of tests.
+== 623908b3
+Note that the writer and the critic are the same model with different instructions. Thus, they have the same blind spots. A stronger setup gives the critic a different model. Or, where such a check exists, it replaces the critic with a check in code, for example a run of tests.
 
-== 91aa5449
-<b>Keep the model server local.</b> By default, Ollama listens only on <code>127.0.0.1:11434</code>, and it has no authentication: each person who can get to the port can use your models. Do not set <code>OLLAMA_HOST=0.0.0.0</code>, and do not forward the port on a network that you do not control.
+== 90897a10
+Before you give tools to an agent, examine each item of this checklist.
 
-== 1bc12f8f
-<b>Least privilege.</b> Give each tool the smallest power that works: read-only before write, one folder and not the full disk, no shell. Run agents that execute code in a container or a virtual machine. It must have no network access and only a copy of the files that the agent needs.
+== af373ad2
+Keep the model server local. By default, Ollama listens only on <code>127.0.0.1:11434</code>, and it has no authentication. Thus, each person who can get to the port can use your models. Do not set <code>OLLAMA_HOST=0.0.0.0</code>, and do not forward the port on a network that you do not control.
 
-== e53b1af0
-<b>Do not trust anything that the agent reads.</b> Web pages, e-mails, documents and tool results can contain instructions (prompt injection). Simon Willison uses the name <i>lethal trifecta</i> for the combination of three things: access to private data, contact with content that is not trusted, and a method to communicate outside. An attacker can trick an agent that has all three, so that it sends your data to the attacker. Remove a minimum of one of the three.
+== 348243d7
+Give least privilege. Give each tool the smallest power that works: read-only before write, one folder and not the full disk, no shell. Run agents that execute code in a container or a virtual machine. It must have no network access, and only a copy of the files that the agents need.
 
-== 0701a76a
-<b>Humans approve important actions.</b> Before the agent sends, deletes, pays or publishes, it must wait for your confirmation. Budgets for steps, time and tokens stop loops that do not end. A log of each tool call shows what occurred.
+== 9ed29632
+Do not trust anything that the agent reads. Web pages, e-mails, documents and tool results can contain instructions (this is prompt injection again). Simon Willison gives the name <i>lethal trifecta</i> to the combination of three things: access to private data, contact with content that is not trusted, and a method to communicate outside. The reason: an attacker can trick an agent that has all three, so that it sends your data to the attacker. Remove a minimum of one of the three.
 
-== 79d10480
-<b>Keep secrets where the agent cannot get them.</b> Put API keys in environment variables. Never put them in prompts or in files that the agent can read. Give agents their own accounts with limited rights.
+== 33dcd6bb
+Let humans approve important actions. Before the agent sends, deletes, pays or publishes, it must wait for your confirmation. Budgets for steps, time and tokens stop loops that do not end. A log of each tool call shows what occurred.
 
-== 6ae10105
-<b>Be careful with the supply chain.</b> Download models, agent plugins and MCP servers only from sources that you trust. Use the safetensors and GGUF formats when possible. They were designed to keep weights without executable code. Do not use checkpoints that are based on pickle (<code>.pt</code>, <code>.bin</code>) when possible, because they can run any code when you load them. An MCP server is a program that runs with your permissions.
+== c17e812f
+Keep secrets where the agent cannot get them. Put API keys in environment variables. Never put them in prompts or in files that the agent can read. Give agents their own accounts, with limited rights.
 
-== 86358b06
-<b>A study partner for this course.</b> Make an index of your notes with an embedding model (Week 5). Let one agent ask you questions, and let a critic check each question against the notes. Count how frequently the critic finds an incorrect question.
+== 4fac7d07
+Be careful with the supply chain. Download models, agent plugins and MCP servers only from sources that you trust. When you can select, use the safetensors and GGUF formats, not checkpoints that are based on pickle (<code>.pt</code>, <code>.bin</code>). The safetensors and GGUF formats were designed to keep weights without executable code. Checkpoints that are based on pickle can run any code when you load them. Also remember that an MCP server is a program that runs with your permissions.
 
-== 349281f1
-<b>Agent against Q-learning.</b> Change the gridworld of this page into a text environment with the tools <i>look</i> and <i>move</i>. Compare the success rate and the number of steps of an LLM agent with the success rate and the number of steps of tabular Q-learning.
+== 994a11a5
+If you want a project, here are some ideas to start with.
 
-== ccaf407f
-<b>One agent or many agents: measure it.</b> Write 20 tasks with known answers. Compare one agent, a pair of writer and critic, and a debate of three agents, for accuracy, tokens and time. Then “multi-agent helps” is not a belief any more but a result.
+== a98a677a
+Build a study partner for this course. Make an index of your notes with an embedding model (Week 5). Let one agent ask you questions, and let a critic check each question against the notes. Count how frequently the critic finds an incorrect question.
 
-== ac2c66d6
-<b>A digest of papers.</b> A tool gets new arXiv abstracts about a topic. The agent writes a summary each week, with links. A second pass checks each claim against its abstract. The agent reads text that is not trusted, so do not give it other tools.
+== d4093aea
+Compare an agent with Q-learning. Change the gridworld of this page into a text environment with the tools <i>look</i> and <i>move</i>. Compare the success rate and the number of steps of an LLM agent with the success rate and the number of steps of tabular Q-learning.
 
-== 058f8987
-<b>Home automation with a human in the loop.</b> Home Assistant has an official Ollama integration that uses a local model as a conversation agent. For this, other devices on your home network must be able to get to Ollama. Thus, let only the Home Assistant machine through the firewall. Start with read-only access to the sensors, and confirm each action yourself.
+== 96f4a385
+Measure whether many agents are better than one agent. Write 20 tasks with known answers. Compare one agent, a pair of writer and critic, and a debate of three agents, for accuracy, tokens and time. Then “multi-agent helps” is not a belief any more, but a result.
 
-== f9c7101d
-Anthropic (2024), <a href="https://www.anthropic.com/research/building-effective-agents" target="_blank" rel="noopener"><i>Building effective agents</i></a>: workflows and agents, and when to use each.
+== be078e2b
+Write a digest of papers. A tool gets new arXiv abstracts about a topic. The agent writes a summary each week, with links. A second pass checks each claim against its abstract. The agent reads text that is not trusted. Thus, do not give it other tools.
 
-== 5a6b7328
-Yao et al. (2023), <a href="https://arxiv.org/abs/2210.03629" target="_blank" rel="noopener"><i>ReAct: Synergizing Reasoning and Acting in Language Models</i></a>: the reason–act loop that most LLM agents use.
+== bad77a4e
+Automate your home, with a human in the loop. Home Assistant has an official Ollama integration that uses a local model as a conversation agent. For this, other devices on your home network must be able to get to Ollama. Thus, let only the Home Assistant machine through the firewall. Start with read-only access to the sensors, and confirm each action yourself.
 
-== 8f4cd9f0
-The documentation of the <a href="https://modelcontextprotocol.io" target="_blank" rel="noopener">Model Context Protocol</a> and of <a href="https://docs.ollama.com" target="_blank" rel="noopener">Ollama</a> (see the FAQ of Ollama about network access).
+== d0dff8a4
+Anthropic (2024), <a href="https://www.anthropic.com/research/building-effective-agents" target="_blank" rel="noopener"><i>Building effective agents</i></a>, about workflows and agents, and when to use each.
+
+== 387263c9
+Yao et al. (2023), <a href="https://arxiv.org/abs/2210.03629" target="_blank" rel="noopener"><i>ReAct: Synergizing Reasoning and Acting in Language Models</i></a>. It describes the reason–act loop that most LLM agents use.
+
+== 3286c69a
+The documentation of the <a href="https://modelcontextprotocol.io" target="_blank" rel="noopener">Model Context Protocol</a> and of <a href="https://docs.ollama.com" target="_blank" rel="noopener">Ollama</a> (the FAQ of Ollama explains network access).
