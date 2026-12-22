@@ -5,8 +5,8 @@
 // change during training. From all 0 only c moves: it is what lifts the flat line. The mathematics is in
 // init-core.js.
 import {
-  CLASS_COLORS, COLORS, button, clamp, createCanvas, createLoop, createRandom, dot, el, fmt, frame, legend,
-  lineChart, playButton, prefersReducedMotion, segmented, stat,
+  CLASS_COLORS, COLORS, button, clamp, createAnimator, createCanvas, createLoop, createRandom, dot, el, fmt, frame, isDark,
+  legend, lineChart, playButton, prefersReducedMotion, segmented, stat,
 } from './lib';
 import { POINTS, UNITS, createNetwork, identicalUnits, lossAndGradient, predict, step } from './init-core';
 
@@ -19,6 +19,8 @@ const KEYS = ['w', 'b', 'v'];
 const UNIT_INDICES = [...Array(UNITS).keys()];
 
 const MEAN_TARGET = POINTS.reduce((sum, { y }) => sum + y, 0) / POINTS.length;
+const DASHED = [6, 5];
+const SOLID = [];
 
 // Read when drawn, so that the colours follow the colour theme.
 const unitColor = j => CLASS_COLORS[j];
@@ -51,6 +53,12 @@ export default function mountInit(figure) {
   let owed = 0;
   let shown = 'v';
   let history;
+  // The network as drawn: after a new start it morphs from the old parameters to the new ones (a path through
+  // the networks in between, so every frame shows a real network), while training it is the network itself.
+  const drawn = { w: new Float64Array(UNITS), b: new Float64Array(UNITS), v: new Float64Array(UNITS), c: 0 };
+  const from = { w: new Float64Array(UNITS), b: new Float64Array(UNITS), v: new Float64Array(UNITS), c: 0 };
+  let animator = null;
+  let morph = null;
 
   const stage = el('div', { class: 'vz-stage' });
   const plot = createCanvas(stage, {
@@ -58,8 +66,11 @@ export default function mountInit(figure) {
     minHeight: 190,
     maxHeight: 340,
     label: 'The five training points of y = |x|, the function that the network computes, and the part that each of the three hidden units adds to it.',
-    onResize: () => draw(),
+    onResize: () => drawPlot(),
   });
+
+  animator = createAnimator(figure, drawPlot);
+  morph = animator.spring(1, { rate: 12 });
 
   // The parameters with their gradients: one row per hidden unit, and the output bias c below them.
   const cells = UNIT_INDICES.map(() => Object.fromEntries(KEYS.map(key => [key, parameterCell()])));
@@ -88,13 +99,18 @@ export default function mountInit(figure) {
   });
 
   const loop = createLoop(figure, dt => {
+    const before = steps;
+
     owed += prefersReducedMotion() ? MAX_STEPS : (dt * STEPS_PER_SECOND) / 1000;
 
     for (; owed >= 1 && steps < MAX_STEPS; owed -= 1) {
       advance();
     }
 
-    draw();
+    // Frames between two steps (40 a second on a faster screen) have nothing new to draw.
+    if (steps !== before) {
+      draw();
+    }
 
     return steps < MAX_STEPS;
   });
@@ -163,10 +179,24 @@ export default function mountInit(figure) {
   );
 
   function reset() {
+    const previous = net;
+
     net = createNetwork(start, createRandom(seed));
     steps = 0;
     owed = 0;
-    history = { xs: [0], w: [[...net.w]], b: [[...net.b]], v: [[...net.v]], c: [net.c] };
+    // One array per line of the chart, for each choice of parameter, extended by every step (the chart reads
+    // them as they are: nothing is copied in a frame).
+    history = { xs: [0], c: [net.c] };
+    KEYS.forEach(key => { history[key] = [...UNIT_INDICES.map(j => [net[key][j]]), history.c]; });
+
+    if (previous) {
+      KEYS.forEach(key => from[key].set(drawn[key]));
+      from.c = drawn.c;
+      morph.jump(0).set(1);
+    } else {
+      morph.jump(1);
+    }
+
     draw();
   }
 
@@ -174,7 +204,7 @@ export default function mountInit(figure) {
     step(net, RATE);
     steps += 1;
     history.xs.push(steps);
-    KEYS.forEach(key => history[key].push([...net[key]]));
+    KEYS.forEach(key => UNIT_INDICES.forEach(j => history[key][j].push(net[key][j])));
     history.c.push(net.c);
   }
 
@@ -215,6 +245,20 @@ export default function mountInit(figure) {
   function drawPlot() {
     const { ctx, width, height } = plot;
 
+    if (!width || !net) {
+      return;
+    }
+
+    // The parameters drawn: on their way from the old start, or the network's own.
+    const t = morph.value;
+
+    KEYS.forEach(key => {
+      for (let j = 0; j < UNITS; j++) {
+        drawn[key][j] = t < 1 ? from[key][j] + (net[key][j] - from[key][j]) * t : net[key][j];
+      }
+    });
+    drawn.c = t < 1 ? from.c + (net.c - from.c) * t : net.c;
+
     ctx.clearRect(0, 0, width, height);
     ctx.font = '11px "Inter Variable", system-ui, sans-serif';
     ctx.lineWidth = 1;
@@ -248,11 +292,15 @@ export default function mountInit(figure) {
     }
 
     // In the order of the chart: when the units are copies, the line of the last unit is the one on top in both.
-    UNIT_INDICES.forEach(j => {
-      curve(ctx, x => net.v[j] * Math.max(0, net.w[j] * x + net.b[j]), unitColor(j), 2, [6, 5]);
-    });
+    for (let j = 0; j < UNITS; j++) {
+      curve(ctx, x => drawn.v[j] * Math.max(0, drawn.w[j] * x + drawn.b[j]), unitColor(j), 2, DASHED);
+    }
 
-    curve(ctx, x => predict(net, x), COLORS.violet, 3, []);
+    // The output with a soft glow under it.
+    ctx.globalAlpha = isDark() ? 0.24 : 0.14;
+    curve(ctx, x => predict(drawn, x), COLORS.violet, 9, SOLID);
+    ctx.globalAlpha = 1;
+    curve(ctx, x => predict(drawn, x), COLORS.violet, 3, SOLID);
     POINTS.forEach(({ x, y }) => dot(ctx, sx(x), sy(y), 4.5, COLORS.ink));
   }
 
@@ -285,15 +333,15 @@ export default function mountInit(figure) {
   }
 
   function drawChart() {
-    chart.setData(history.xs, [...UNIT_INDICES.map(j => history[shown].map(values => values[j])), history.c]);
+    chart.setData(history.xs, history[shown]);
   }
 
   function draw() {
-    if (!plot.width || !net) {
+    if (!net) {
       return;
     }
 
-    drawPlot();
+    animator.run();
     drawNumbers();
     drawChart();
   }
