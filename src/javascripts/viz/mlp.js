@@ -1,68 +1,26 @@
-import { accuracy, adamStep, createNetwork, forward, lossAndGradient } from './mlp-core';
+// The figure of Week 4 that trains a network with one hidden layer. In 3D (viz/gl/scenes/mlp.js) the network's
+// output is a surface over the input plane that bends into shape as it trains, trained and drawn in the worker of
+// the 3D figures; this module keeps the controls and the read-outs. Where WebGL 2 is missing, the same figure is
+// drawn in 2D on the page (draw() below).
+import { RATE, accuracy, createTrainer, forward } from './mlp-core';
 import {
-  CLASS_COLORS, COLORS, button, checkbox, createCanvas, createLoop, createRandom, el, fmt, frame, legend,
-  lineChart, marker, playButton, rgbOf, segmented, select, slider, stat, withAlpha,
+  CLASS_COLORS, COLORS, button, checkbox, createCanvas, createLoop, el, fmt, frame, legend, lineChart, marker, playButton,
+  rgbOf, segmented, select, slider, stat, withAlpha,
 } from './lib';
+import { mountScene, proxyLoop, remoteLoop } from './gl/mount';
 
 const RANGE = 1.15;
-const EPOCHS_PER_FRAME = 4;
-const MAX_EPOCHS = 4000;
-const RATE = 0.03;
-
-function makeData(kind, seed) {
-  const random = createRandom(seed);
-  const points = [];
-
-  if (kind === 'xor') {
-    [[-0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 1], [0.5, -0.5, 1]].forEach(([cx, cy, label]) => {
-      for (let i = 0; i < 25; i++) {
-        points.push({ x: cx + 0.18 * random.normal(), y: cy + 0.18 * random.normal(), label });
-      }
-    });
-  } else if (kind === 'circle') {
-    for (let i = 0; i < 100; i++) {
-      const inner = i % 2 === 0;
-      const r = inner ? 0.35 * Math.sqrt(random()) : 0.62 + 0.3 * random();
-      const a = 2 * Math.PI * random();
-
-      points.push({ x: r * Math.cos(a), y: r * Math.sin(a), label: inner ? 1 : 0 });
-    }
-  } else {
-    // Two interleaved half-moons.
-    for (let i = 0; i < 100; i++) {
-      const upper = i % 2 === 0;
-      const a = Math.PI * random();
-      const x = upper ? Math.cos(a) - 0.5 : 0.5 - Math.cos(a);
-      const y = upper ? Math.sin(a) - 0.25 : 0.25 - Math.sin(a);
-
-      points.push({ x: 0.8 * x + 0.06 * random.normal(), y: 0.8 * y + 0.06 * random.normal(), label: upper ? 1 : 0 });
-    }
-  }
-
-  return points;
-}
 
 export default function mountMlp(figure) {
   const { body } = frame(figure, 'Training a small neural network');
-  let kind = 'xor';
-  let hidden = 4;
-  let activation = 'tanh';
+  // The 2D drawing's own training; in 3D the scene trains its copy and sends its numbers.
+  const trainer = createTrainer();
+  const history = { xs: [], ys: [] };
   let showUnits = false;
-  let seed = 1;
-  let points = makeData(kind, 3);
-  let net;
-  let epoch = 0;
-  let history;
+  let scene = null;
+  let view = null;
 
   const stage = el('div', { class: 'vz-stage' });
-  const view = createCanvas(stage, {
-    aspect: 0.62,
-    minHeight: 200,
-    maxHeight: 400,
-    label: 'Training points of two classes and the predicted probability of the network over the plane.',
-    onResize: () => draw(),
-  });
-
   const stats = { epoch: stat('Epochs'), loss: stat('Training loss'), accuracy: stat('Training accuracy') };
   const chart = lineChart(null, {
     series: [{ name: 'cross-entropy loss', color: COLORS.violet }],
@@ -71,24 +29,33 @@ export default function mountMlp(figure) {
     yMin: 0,
     label: 'Line chart of the training loss against the number of epochs.',
   });
+  const loop = proxyLoop();
+  const config = () => ({ kind: trainer.kind, hidden: trainer.hidden, activation: trainer.activation });
 
-  const loop = createLoop(figure, () => {
-    for (let i = 0; i < EPOCHS_PER_FRAME; i++) {
-      train();
+  // A new network: in the scene, or here.
+  function restart() {
+    loop.stop();
+
+    if (scene) {
+      scene.send({ type: 'config', ...config() });
+    } else {
+      trainer.reset();
+      draw();
     }
-
-    draw();
-    return epoch < MAX_EPOCHS;
-  });
+  }
 
   const hiddenControl = slider({
     label: 'Hidden units',
     min: 1,
     max: 8,
-    value: hidden,
-    onInput: v => { hidden = v; reset(); },
+    value: trainer.hidden,
+    onInput: v => { trainer.hidden = v; restart(); },
     width: '6rem',
   });
+  const statsNode = el('div', { class: 'vz-stats', style: 'margin-top:0' }, Object.values(stats).map(s => s.node));
+  const note = el('p', { class: 'vz-note' },
+    `Each epoch is a forward pass over all points, the cross-entropy loss, backpropagation and one Adam step (learning rate ${RATE}).`);
+  const layout = el('div');
 
   body.append(
     el('div', { class: 'vz-controls' },
@@ -97,61 +64,118 @@ export default function mountMlp(figure) {
           { value: 'xor', label: 'XOR' },
           { value: 'circle', label: 'Circle' },
           { value: 'moons', label: 'Two moons' },
-        ], kind, value => { kind = value; points = makeData(kind, 3); reset(); }, 'Data set')),
+        ], trainer.kind, value => {
+          if (scene) {
+            trainer.kind = value;
+          } else {
+            trainer.setData(value);
+          }
+
+          restart();
+        }, 'Data set')),
       hiddenControl.node,
       segmented([
         { value: 'relu', label: 'ReLU' },
         { value: 'tanh', label: 'tanh' },
         { value: 'sigmoid', label: 'sigmoid' },
-      ], activation, value => { activation = value; reset(); }, 'Activation function').node),
-    el('div', { class: 'vz-split' },
+      ], trainer.activation, value => { trainer.activation = value; restart(); }, 'Activation function').node),
+    layout,
+    el('div', { class: 'vz-controls' },
+      el('div', { class: 'vz-group' },
+        playButton(loop, { play: 'Train', pause: 'Pause' }),
+        button('New initial weights', () => {
+          loop.stop();
+          trainer.seed += 1;
+
+          if (scene) {
+            scene.send({ type: 'reseed' });
+          } else {
+            trainer.reset();
+            draw();
+          }
+        })),
+      checkbox('Show the line of each hidden unit', showUnits, value => {
+        showUnits = value;
+
+        if (scene) {
+          scene.send({ type: 'units', on: value });
+        } else {
+          draw();
+        }
+      }).node)
+  );
+
+  function describe(epoch, loss, share) {
+    stats.epoch.set(String(epoch));
+    stats.loss.set(fmt(loss, 3));
+    stats.accuracy.set(`${fmt(100 * share, 0)}%`);
+    chart.setData(history.xs, [history.ys]);
+  }
+
+  // --- 3D ------------------------------------------------------------------------------------------------------------
+
+  function receive(message) {
+    if (message.type === 'running') {
+      remote.sync(message.running);
+      return;
+    }
+
+    if (message.type !== 'progress') {
+      return;
+    }
+
+    if (message.cleared) {
+      history.xs.length = 0;
+      history.ys.length = 0;
+    }
+
+    message.xs.forEach((x, i) => {
+      history.xs.push(x);
+      history.ys.push(message.ys[i]);
+    });
+    describe(message.epoch, message.loss, message.accuracy);
+  }
+
+  // --- 2D (no WebGL 2) -----------------------------------------------------------------------------------------------
+
+  const shade = document.createElement('canvas');
+
+  function flat() {
+    scene = null;
+    stage.replaceChildren();
+    layout.replaceChildren(el('div', { class: 'vz-split' },
       el('div', {}, stage,
         legend([
           { color: CLASS_COLORS[0], label: 'Class 0 (circles)' },
           { color: CLASS_COLORS[1], label: 'Class 1 (squares)' },
           { style: `background:linear-gradient(90deg, ${CLASS_COLORS[0]}66, ${COLORS.neutral}, ${CLASS_COLORS[1]}66)`, label: 'Predicted p' },
         ])),
-      el('div', {},
-        el('div', { class: 'vz-stats', style: 'margin-top:0' }, Object.values(stats).map(s => s.node)),
-        chart.node,
-        el('p', { class: 'vz-note' },
-          `Each epoch is a forward pass over all points, the cross-entropy loss, backpropagation and one Adam step (learning rate ${RATE}).`))),
-    el('div', { class: 'vz-controls' },
-      el('div', { class: 'vz-group' },
-        playButton(loop, { play: 'Train', pause: 'Pause' }),
-        button('New initial weights', () => { loop.stop(); seed += 1; reset(); })),
-      checkbox('Show the line of each hidden unit', showUnits, value => { showUnits = value; draw(); }).node)
-  );
+      el('div', {}, statsNode, chart.node, note)));
+    view = createCanvas(stage, {
+      aspect: 0.62,
+      minHeight: 200,
+      maxHeight: 400,
+      label: 'Training points of two classes and the predicted probability of the network over the plane.',
+      onResize: () => draw(),
+    });
+    loop.use(createLoop(figure, dt => {
+      const going = trainer.advance(dt);
 
-  function reset() {
-    loop.stop();
-    net = createNetwork(hidden, activation, createRandom(1000 + seed * 31 + hidden));
-    epoch = 0;
-    history = { xs: [0], ys: [lossAndGradient(net, points).loss] };
+      draw();
+      return going;
+    }));
     draw();
-  }
-
-  function train() {
-    const { grad } = lossAndGradient(net, points);
-
-    adamStep(net, grad, RATE);
-    epoch += 1;
-
-    if (epoch % 10 === 0) {
-      history.xs.push(epoch);
-      history.ys.push(lossAndGradient(net, points).loss);
-    }
   }
 
   const scale = () => view.height / 2 / RANGE;
   const sx = x => view.width / 2 + x * scale();
   const sy = y => view.height / 2 - y * scale();
-  const shade = document.createElement('canvas');
 
   function draw() {
     const { ctx, width, height } = view;
+    const { net, points } = trainer;
 
-    if (!width || !net) {
+    if (!width) {
       return;
     }
 
@@ -191,6 +215,8 @@ export default function mountMlp(figure) {
     ctx.drawImage(shade, 0, 0, width, height);
 
     if (showUnits) {
+      const { hidden } = net;
+
       // Hidden unit j changes sign along W1[j] · x + b1[j] = 0.
       ctx.strokeStyle = withAlpha(COLORS.ink, 0.45);
       ctx.lineWidth = 1;
@@ -217,11 +243,47 @@ export default function mountMlp(figure) {
 
     points.forEach(point => marker(ctx, point.label, sx(point.x), sy(point.y), 4, CLASS_COLORS[point.label]));
 
-    stats.epoch.set(String(epoch));
-    stats.loss.set(fmt(history.ys[history.ys.length - 1], 3));
-    stats.accuracy.set(`${fmt(100 * accuracy(net, points), 0)}%`);
-    chart.setData(history.xs, [history.ys]);
+    history.xs = trainer.history.xs;
+    history.ys = trainer.history.ys;
+    describe(trainer.epoch, trainer.history.ys[trainer.history.ys.length - 1], accuracy(net, points));
   }
 
-  reset();
+  // --- Start ---------------------------------------------------------------------------------------------------------
+
+  scene = mountScene(stage, {
+    scene: 'mlp',
+    label: 'The network\'s predicted probability of class 1 as a surface over the input plane: its height is p, from 0 to 1, '
+      + 'coloured blue towards class 0 and orange towards class 1, and the bright line on it is the decision boundary, where p '
+      + 'crosses one half. Class 0 points (spheres) stand on the plane and class 1 points (cubes) on stems at height 1. Drag, '
+      + 'or use the arrow keys, to turn the view; + and − zoom, 0 resets.',
+    aspect: 0.62,
+    minHeight: 260,
+    maxHeight: 500,
+    init: { config: config(), running: false },
+    onMessage: receive,
+    onFallback: flat,
+  });
+
+  const remote = scene ? remoteLoop(scene.send) : null;
+
+  if (scene) {
+    layout.replaceChildren(
+      stage,
+      legend([
+        { color: CLASS_COLORS[0], label: 'Class 0 (spheres, on the plane)' },
+        { color: CLASS_COLORS[1], label: 'Class 1 (cubes, at height 1)' },
+        { style: () => `background:linear-gradient(90deg, ${CLASS_COLORS[0]}, ${COLORS.neutral}, ${CLASS_COLORS[1]})`, label: 'Predicted p (the height)' },
+        { color: COLORS.ink, label: 'Decision boundary (p = 0.5)' },
+      ]),
+      el('p', { class: 'vz-note' }, 'Drag to turn the surface (Ctrl + scroll or a pinch zooms). Points the network gets wrong '
+        + 'sit far from the surface; those it hides show faintly through it.'),
+      el('div', { class: 'vz-split vz-split--even', style: 'margin-top:.85rem' }, el('div', {}, statsNode, note), chart.node)
+    );
+    loop.use(remote);
+    history.xs.push(0);
+    history.ys.push(trainer.history.ys[0]);
+    describe(0, trainer.history.ys[0], accuracy(trainer.net, trainer.points));
+  } else {
+    flat();
+  }
 }

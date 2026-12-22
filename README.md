@@ -47,7 +47,9 @@ Compared with the original material:
   week, from search algorithms and alpha-beta pruning to attention and Q-learning. The figures run the
   algorithms described in the text, in the browser; their code is in `src/javascripts/viz/`. A figure is
   built when it comes near the screen or when the browser is idle (`mountAll` in `viz/lib.js`), so it does
-  not hold up the loading of the page, and its animation runs only while it is on screen.
+  not hold up the loading of the page, and its animation runs only while it is on screen. Three of them are
+  real-time 3D scenes drawn in a worker (see "The 3D figures" below): Q-learning and the boids of Week 6 and
+  the multilayer perceptron of Week 4.
 - **Practice quiz:** `quiz/` has 20 multiple-choice questions for each week and 11 from the 2025 sample
   exam, each with an explanation.
 - **Extra sections on cost and performance:** Weeks 4 and 5 end with optional sections on time and memory
@@ -96,6 +98,126 @@ Compared with the original material:
   searches the sections and exercises of the front page and weeks 1–7, and goes to the chosen one.
 - **Zen mode:** the material without the navigation bar, page header, lecture and deadline boxes and footer
   (the lotus button or the Z key; Z or Esc leaves it).
+
+## The 3D figures
+
+Three figures are drawn in 3D, where their ideas are spatial: Q-learning (Week 6) as a board of columns, one for
+each cell, each as high as the value of its best action, so that the value of the goal spreads back over the board
+like a landscape filling in; the boids (Week 6) as a flock of 3000 birds (1400 on a narrow screen) in a box of space,
+whose shadow moves over the floor below; and the multilayer perceptron (Week 4) as the network's output over the
+input plane, a surface that bends into shape while the network trains, with the decision boundary where it crosses
+one half. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
+fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
+without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`.
+
+**Where each part runs.**
+
+- *The page* keeps the figure's controls and read-outs (ordinary DOM controls, reachable by keyboard) and the
+  canvas. `viz/gl/mount.js`, in the week's bundle, loads `javascripts/gl/host.js` when the first 3D figure of a
+  page is about to be built; host.js forwards the reader's pointer, wheel, touch and keys, the canvas's size and
+  pixel ratio (at most 2), whether it is on screen and the tab shown, the colour theme and the reduced-motion
+  setting as messages, and passes the scene's read-outs back to the figure.
+- *A module worker* (`javascripts/gl/worker.js`), one for all the 3D figures of a page, gets each figure's canvas
+  (`transferControlToOffscreen`) with a WebGL 2 context of its own, and runs everything else: the scene, its
+  simulation (the Q-learning and the training of the network with the same code as their 2D figures,
+  `qlearning-core.js` and `mlp-core.js`; the flock with the rules and constants of its 2D figure in three
+  dimensions, `boids-core.js`), the camera and the drawing, so the figures keep moving and answering whatever the
+  page is busy with. Each scene is a module of its
+  own (`javascripts/gl/chunks/`), loaded when its figure is built. The worker is terminated when the page view
+  ends.
+- *The GPU* draws everything, in a few instanced calls: the board's columns are one mesh drawn once for every
+  cell, stretched to its height and with its top coloured from its four Q-values in the fragment shader; the birds
+  are instances of one mesh whose wings flap and roll into the turns in the vertex shader; and the network of Week 4
+  is evaluated from its parameters in the shaders themselves, for the surface's height in the vertex shader and,
+  with its exact gradient, for its normal, colour and lines in every pixel.
+- *The compositor* only shows the canvas, and fades it in when its first frame is ready.
+
+**The frame.** The scene is drawn into a multisampled HDR target (RGBA16F, 4 samples) with a physically based
+material for diagrams: a GGX specular lobe on a soft diffuse. It is lit by a key light with soft shadows (a
+1024 x 1024 shadow map with percentage-closer soft shadows, drawn again only when something in it has moved), up to
+four point lights (the glow of the goal, the pit and the agent), and a studio environment of five spherical
+Gaussians, whose specular light has closed forms for any roughness (the split-sum approximation without a cubemap)
+and whose diffuse light is projected once onto nine spherical harmonics. The floor is the colour of the figure's
+stage, so the scene stands on the page: the tone curve is run backwards on the CPU to find the light that comes
+out as exactly that colour, which only shadows darken. Then bloom (a chain of 13-tap downsamples, the first with
+Karis's weights, and tent upsamples), AgX tone mapping and dithering. Labels and numbers are drawn from a
+signed-distance-field atlas that the worker makes from the site's Inter (loaded with `FontFace`), so they stay
+sharp at any size and angle. The light theme is a high-key white studio with soft grey shadows and little glow;
+the dark theme a low-key one with a blue rim light, a pool of light on the floor and glowing emissive parts.
+
+**What keeps frames cheap.** A frame is drawn only when something changed (the camera moves or sways, a
+simulation runs, the size or the theme changed), never sooner than 9.2 ms after the last one (the header's rule:
+every frame of a screen of up to 100 Hz, every second or third of a faster one), and not at all while the figure
+is off screen or the tab hidden. The scene's resolution follows the GPU's time (timer queries where the browser
+has them, frames that come late otherwise), down to half, with at most 2.4 million pixels whatever the canvas.
+Nothing is allocated in a frame: the scenes write into typed arrays made once. The flock's 3000 birds find their
+neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them; when its
+steps take longer than the frames, it slows down rather than falling behind.
+
+**Fallbacks.** Where the browser cannot start the module worker or hand a canvas over, or where the worker gets
+no WebGL 2 context, the same scene is drawn on the page's own thread (`worker.js` imported by host.js, on a new
+canvas). Where the page has no WebGL 2 either, or a shader does not compile, the figure draws its 2D picture.
+Without `EXT_color_buffer_float` the target is RGBA8 and there is no bloom. A lost WebGL context is rebuilt when
+the browser restores it, with the scene's state intact.
+
+**Accessibility and preferences.** Each canvas has an `aria-label` that describes the scene and the keys; it is
+focusable, and the arrow keys turn the view, + and − zoom and 0 or Home go back. The wheel zooms only with Ctrl
+(or a pinch on a touchpad) or once the figure has the focus, so it still scrolls the page; on a touch screen a
+sideways swipe turns the view and a vertical one scrolls the page. The Q-learning board has a hidden grid of its
+cells: moving through it with the arrow keys shows each cell's values in the scene and reads them out, and the
+values are printed on the tops where they are large enough (as in the 2D figure) and in a card for the cell under
+the pointer or a tap. With reduced motion nothing moves by itself: the camera does not sway or glide, the flock
+does not start on its own, and the board's columns and the agent jump instead of moving.
+
+**Writing a 3D figure.** On the page, the figure's module builds its controls as for a 2D figure and calls
+`mountScene(stage, options)` from `viz/gl/mount.js`:
+
+```js
+const scene = mountScene(stage, {
+  scene: 'qlearning',                     // the scene module, src/javascripts/viz/gl/scenes/qlearning.js
+  label: 'What the canvas shows, and its keys',
+  aspect: 0.62, minHeight: 260, maxHeight: 520,
+  init: { params },                       // the scene's starting state
+  onMessage: message => { /* the scene's read-outs */ },
+  onFallback: () => { /* no WebGL 2: build the 2D figure into the stage */ },
+});
+scene.send({ type: 'params', params });  // anything the scene understands
+```
+
+`mountScene` returns null where WebGL 2 does not exist at all; then the figure builds its 2D drawing at once. A
+play button (`playButton` of `viz/lib.js`) takes `remoteLoop(scene.send)`, which tells the scene `run { running }`
+and follows it with `sync(running)` when the scene stops by itself; `proxyLoop()` stands for either loop, so that a
+figure can bind its button before it knows whether it will run in 3D or in 2D. The theme follows by itself.
+
+In the worker, a scene is a module in `src/javascripts/viz/gl/scenes/`, listed in `SCENES` of `worker.js`. It
+exports `camera`, the options of its orbit camera (`target`, `points` that must stay in view, `azimuth`,
+`elevation`, `sway`, …) or a function of the canvas's width that returns them, and by default a function
+`createScene(engine, init)` that returns the scene:
+
+| Member | Called |
+| --- | --- |
+| `gpu()` | to make its GPU resources: at the start and again after a lost context |
+| `message(message)` | with each message of the figure |
+| `update(dt, time)` | before each frame: moves the simulation on; returns true while it needs more frames |
+| `draw(pass)` | to draw, in the pass `'shadow'` (depth only) and then `'color'` |
+| `overlay(width, height)` | optional: draws what is flat on the screen, after tone mapping |
+| `hover(origin, direction)`, `tap(origin, direction)` | optional: the ray under the pointer or a tap |
+| `theme()`, `motion()`, `resize()` | optional: the theme, the reduced-motion setting or the size changed |
+
+`engine` gives the scene the WebGL context (`gl`), the theme (`colors`, `dark`), `still` (reduced motion), the
+`camera`, `send(message)` for read-outs, `redraw()`, `shadowsMoved()`, the point lights (`light(i, …)`,
+`lightCount`), what it stands on (`floor`) and what the shadows must cover (`bounds`), `program({ vertex, fragment,
+shadow })`, which puts the shared GLSL of `shaders.js` in front of the scene's own (the uniforms of the frame, the
+material model `shade()`, the soft shadows `shadowAt()`, and `writeColor()` for the HDR target) and makes the
+variant of the shadow pass, and `text`, batches of labels and numbers. `props.js` draws many copies of a mesh in
+one call (markers, arrows, an agent), `lines.js` lines of a given width in CSS pixels, and `geometry.js` makes
+the meshes.
+
+**Measuring.** With `introai-gl-debug` set to `1` in `localStorage`, each renderer records the intervals between
+its frames, its CPU and GPU times (timer queries) and its draw calls, and `await window.IntroAI.gl.report()`
+returns them; `window.IntroAI.gl.lose()` loses and restores every figure's context, to try the recovery. With
+`introai-gl-mode` set to `page`, the figures are drawn on the page's thread instead of the worker, to compare the
+two under load (for example a long task of 50 ms every 100 ms on the page).
 
 ## Simplified English
 
@@ -535,6 +657,8 @@ What a reader downloads and what the browser does, and how to keep it small:
   instead of 5.1 s.
 - **Figures.** The decision regions of the k-NN figure are computed by the GPU (see "The interactive figures");
   without WebGL 2, without allocations into one `ImageData` (12 times faster than the first version).
+  The 3D figures are drawn in a worker, and their engine is loaded only when one of them is about to be built (see
+  "The 3D figures").
 - **Header and course map.** The network of the header is drawn in a worker (`src/javascripts/hero-render.js`,
   on an OffscreenCanvas that `hero.js` hands over; on the page itself in a browser whose workers cannot draw), so
   that its frames keep coming while the page is busy (a change of page, the intro of a first visit), which it does

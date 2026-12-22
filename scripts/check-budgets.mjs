@@ -51,6 +51,10 @@ const BUDGETS = {
   'stylesheets/math.css': 5 * KB,
   'pages.json': 7 * KB,
   'sw.js': 3.5 * KB,
+  // The engine of the 3D figures, in no first visit: loaded only when a 3D figure is about to be built. host.js on
+  // the page (it starts the worker and forwards the reader's input), worker.js in the worker (the renderer).
+  'javascripts/gl/host.js': 3 * KB,
+  'javascripts/gl/worker.js': 20 * KB,
 };
 // Raised from 13 kB: the decision regions of Week 3's k-NN figure computed by the GPU (viz/knn-field.js with its
 // shaders, 2.6 kB), and the figures that move to each new state instead of jumping (Week 3: 14.2 kB).
@@ -59,6 +63,9 @@ const WEEK = 15.5 * KB;
 // figures drawn in a worker, offscreen.js: 8.7 kB); what they draw and train is in viz-worker.js.
 const WEEK_LIMITS = { 7: 18 * KB };
 const CHUNKS = 12 * KB;
+// The scenes of the 3D figures and the engine's code they share with worker.js (javascripts/gl/chunks/), each loaded
+// in the worker when its figure is built.
+const GL_CHUNKS = 30 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised
@@ -67,8 +74,10 @@ const CHUNKS = 12 * KB;
 // the page and runs it off the main thread; hero.js 0.4 kB), the styles of the front page's course map (0.8 kB),
 // the figures of Week 7's bonus on alignment in practice (8.7 kB in week7.js), the new frame of the figures and
 // their motion, in every week (_viz.scss and viz/lib.js: springs, counting read-outs, markers with soft shadows,
-// 5.9 kB), and Week 3's decision regions on the GPU.
-const FIRST_VISIT = 117 * KB;
+// 5.9 kB), Week 3's decision regions on the GPU, and the 3D figures (viz/gl/mount.js, which loads the engine when
+// a 3D figure is built, and the figures' controls for their scenes: 2 kB; the engine itself, about 40 kB, is never
+// part of a first visit).
+const FIRST_VISIT = 120 * KB;
 
 const problems = [];
 const sizes = new Map();
@@ -99,6 +108,15 @@ for (const chunk of chunks) {
 }
 
 over('javascripts/chunks/*', chunkTotal, CHUNKS);
+
+const glChunks = (await readdir(path.join(root, 'javascripts', 'gl', 'chunks'))).map(name => `javascripts/gl/chunks/${name}`);
+let glTotal = 0;
+
+for (const chunk of glChunks) {
+  glTotal += await gzipped(chunk);
+}
+
+over('javascripts/gl/chunks/*', glTotal, GL_CHUNKS);
 
 for (const week of [1, 2, 3, 4, 5, 6, 7]) {
   over(`javascripts/week${week}.js`, await gzipped(`javascripts/week${week}.js`), WEEK_LIMITS[week] || WEEK);

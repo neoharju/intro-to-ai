@@ -1,9 +1,9 @@
-// Builds javascripts/main.js, the interactive figures of each week (javascripts/week1.js, ...), the
-// formula typesetting (javascripts/math.js, and KaTeX itself in javascripts/katex.js), the practice quiz
-// (javascripts/quiz.js), the course map of the front page (javascripts/home.js), the colour theme and the header
-// animation (javascripts/theme.js and hero.js, loaded in the <head>, hero-render.js, the worker that draws the
-// header and the course map, and hero-2d.js, its 2D network where WebGL 2 is not available), stylesheets/main.css
-// and fonts/vendor/* from src/.
+// Builds javascripts/main.js, the interactive figures of each week (javascripts/week1.js, ...) and the engine of
+// their 3D figures (javascripts/gl/), the formula typesetting (javascripts/math.js, and KaTeX itself in
+// javascripts/katex.js), the practice quiz (javascripts/quiz.js), the course map of the front page
+// (javascripts/home.js), the colour theme and the header animation (javascripts/theme.js and hero.js, loaded in the
+// <head>, hero-render.js, the worker that draws the header and the course map, and hero-2d.js, its 2D network where
+// WebGL 2 is not available), stylesheets/main.css and fonts/vendor/* from src/.
 // The outputs are committed: GitHub Pages serves this branch as-is, without a build step.
 //
 //   npm run build          one-off build
@@ -108,11 +108,27 @@ const modules = {
   chunkNames: 'javascripts/chunks/[name]-[hash]',
 };
 
+// The engine of the 3D figures (src/javascripts/viz/gl/), loaded only when a 3D figure is about to be built: host.js
+// on the page (viz/gl/mount.js imports it), worker.js in the module worker that host.js starts (or on the page,
+// where workers cannot draw), and each scene, in javascripts/gl/chunks/, when its figure needs it. None of it is in
+// what a week loads at first.
+const gl = {
+  ...shared,
+  entryPoints: {
+    'javascripts/gl/host': 'src/javascripts/viz/gl/host.js',
+    'javascripts/gl/worker': 'src/javascripts/viz/gl/worker.js',
+  },
+  format: 'esm',
+  splitting: true,
+  chunkNames: 'javascripts/gl/chunks/[name]-[hash]',
+};
+
 await rm(path.join(root, 'fonts', 'vendor'), { recursive: true, force: true });
 await rm(path.join(root, 'javascripts', 'chunks'), { recursive: true, force: true });
+await rm(path.join(root, 'javascripts', 'gl'), { recursive: true, force: true });
 
 if (watch) {
-  await Promise.all([classic, modules].map(async options => (await esbuild.context(options)).watch()));
+  await Promise.all([classic, modules, gl].map(async options => (await esbuild.context(options)).watch()));
 } else {
-  await Promise.all([classic, modules].map(options => esbuild.build(options)));
+  await Promise.all([classic, modules, gl].map(options => esbuild.build(options)));
 }

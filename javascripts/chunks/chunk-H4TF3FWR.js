@@ -1,1 +1,0 @@
-var a=new URL(/\/chunks\/[^/]*$/.test(new URL(import.meta.url).pathname)?"../":"./",import.meta.url);var n=new Map;function d(e){return n.has(e)||n.set(e,new Promise((o,r)=>{let t=document.createElement("script");t.src=e,t.async=!0,t.onload=o,t.onerror=()=>{n.delete(e),r(new Error(`${e}: not loaded`))},document.head.append(t)})),n.get(e)}export{a,d as b};
