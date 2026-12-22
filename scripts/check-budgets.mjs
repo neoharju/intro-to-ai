@@ -23,9 +23,14 @@ const KB = 1024;
 const BUDGETS = {
   'javascripts/theme.js': 1 * KB,
   // The network of the header: hero.js in the <head> (it puts the canvas in and hands it to a worker), and
-  // hero-render.js, which draws it in the worker (or on the page, where workers cannot draw).
+  // hero-render.js, which draws it in the worker (or on the page, where workers cannot draw). Raised from 2.75 kB:
+  // it is now a WebGL 2 renderer (its shaders, the pipeline of bloom and tone mapping, the eight formations and their
+  // choreographies), all of it run in the worker, never on the page's main thread, fetched in parallel with the page
+  // and kept by the service worker after the first visit. hero-2d.js, the 2D network that it replaces, is loaded only
+  // where WebGL 2 is not available.
   'javascripts/hero.js': 2.25 * KB,
-  'javascripts/hero-render.js': 2.75 * KB,
+  'javascripts/hero-render.js': 26 * KB,
+  'javascripts/hero-2d.js': 3 * KB,
   'javascripts/main.js': 22 * KB,
   // Raised from 1 kB: it keeps displayed formulas inside the column (math-fit.js, breakable text).
   'javascripts/math.js': 2 * KB,
@@ -42,8 +47,10 @@ const CHUNKS = 12 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised
-// from 80 kB: the figure of Week 4 on weight initialization (viz/init.js, 2.6 kB).
-const FIRST_VISIT = 82 * KB;
+// from 80 kB: the figure of Week 4 on weight initialization (viz/init.js, 2.6 kB). Raised from 82 kB: the WebGL 2
+// network of the header (hero-render.js, 19.6 kB more, all of it for the worker, which fetches it in parallel with
+// the page and runs it off the main thread; hero.js 0.4 kB).
+const FIRST_VISIT = 104 * KB;
 
 const problems = [];
 const sizes = new Map();

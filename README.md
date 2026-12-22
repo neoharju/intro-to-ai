@@ -60,6 +60,8 @@ Compared with the original material:
 - **Specification gaming:** the AI Safety chapter of Week 7 (from the original course) has a figure of reward
   hacking: an agent that plans by value iteration for the points it is promised stops finishing a race once a
   bonus beside the track is worth enough (`src/javascripts/viz/specgaming.js`).
+- **Header:** the network behind the title of every page is a 3D scene in WebGL 2, drawn in a worker, that takes a
+  formation of its page's subject and morphs into the next page's as the reader moves on (see "The header").
 - **Colour themes:** light and dark, following the device's setting by default.
 - **Text size:** normal, large or extra large reading text, from the "Aa" menu in the navigation bar.
 - **Search:** the search button at the right of the navigation bar, Ctrl+K (⌘K on a Mac) or the / key
@@ -164,8 +166,9 @@ header with its animated network, the footer and the table-of-contents drawer st
 
 1. **At once**, from `pages.json` (written by `npm run sync`, about 5 kB compressed, fetched when the browser
    is idle after the first page): the text of the header rolls over into the new page's in place (see "The
-   header" below) while a wave of light runs through the network behind it, and the top of the material (the
-   lecture and deadline boxes, the list of exercises, the learning objectives) replaces the old material.
+   header" below) while the network behind it morphs into the new page's formation, in a wave from left to right,
+   and the top of the material (the lecture and deadline boxes, the list of exercises, the learning objectives)
+   replaces the old material.
 2. **As soon as the page has arrived** (usually already in memory, see below): the rest of the material is put
    in below what the reader sees, in slices whose size adapts to the speed of the device, so that the
    network in the header keeps moving; the page's scripts that are not loaded yet are loaded (each only once
@@ -211,14 +214,57 @@ ends. The header starts to change in the frame after the click, whose own frame 
 A "Done" mark rolls the count under the title too.
 
 The first page of a visit opens with an intro (`hero.js`, `hero-text.js`, `_hero.scss`, about 1.5 s): the
-network bursts out of a point of light in a spiral, with a shockwave, and connects as it settles; an aurora of
-the accent colours glows up behind it and a line of light scans the header; then the text decodes and the
-numbers count up. It starts with the first frame, so on a slow connection it is what the reader watches while
-the page arrives. The text is never kept waiting long: the title is the largest text of a week, which browsers
-time as the moment the page is seen (Largest Contentful Paint), so if the page is not ready to bring it in within
-0.65 s of the burst, it fades in at once while the burst goes on (`hero-intro--late`), and after 1.6 s it is shown
-in any case. A click, a key, the wheel or a touch ends the intro at once, and there is none when the reader
-prefers reduced motion, on a reload, when going back or forward, or at an address with a section (`#…`).
+network bursts out of a point of light in spirals, nearest nodes first, with a shockwave that pushes the dust
+aside, and connects as it settles; an aurora of the accent colours glows up behind it and a line of light scans
+the header; then the text decodes and the numbers count up. It starts with the first frame that the network can
+draw, so on a slow connection it is what the reader watches while the page arrives. The text is never kept
+waiting long: the title is the largest text of a week, which browsers time as the moment the page is seen (Largest
+Contentful Paint), so if the page is not ready to bring it in within 0.65 s of the burst, it fades in at once while
+the burst goes on (`hero-intro--late`), and after 1.6 s it is shown in any case. A click, a key, the wheel or a
+touch ends the intro at once, and there is none when the reader prefers reduced motion, on a reload, when going
+back or forward, or at an address with a section (`#…`).
+
+### The network
+
+The network (`src/javascripts/graphics/`) is a 3D scene in WebGL 2, drawn in a worker (see "Performance"). Each page
+has its **formation**, drawn from its subject (`formations.js`):
+
+| Page | Formation |
+|---|---|
+| Front page, quiz, glossary | a constellation of assemblies, each node wired to its nearest neighbours, a few hubs in amber |
+| Week 1 | a game tree, its levels taking turns (MAX, MIN), the principal variation lit in amber, two branches pruned |
+| Week 2 | naive Bayes: a class node and its features on a tilted wheel, each feature with its observed values, the prior |
+| Week 3 | a Bayesian network: a directed acyclic graph of causes and effects, in layers |
+| Week 4 | a neural network: layers, fully connected, the weights blue or amber by their sign |
+| Week 5 | a row of tokens and arcs of attention in three planes, one per head (one head attends to the first token) |
+| Week 6 | a flock (boids), its links coming and going as the birds pass each other |
+| Week 7 | two structures, an intended one (pale) and a learned one, slowly drawn into alignment and never quite there |
+
+A formation stands right of the title, in focus; the other nodes drift behind it, out of focus, with dust in front
+and behind; the eye drifts slowly and follows the pointer a little (parallax), and the formation sways so that its
+depth shows. Signals of light run along its edges as its subject would think (`behaviors.js`): searches down the
+tree, evidence to the class node, causes to effects, forward passes, a key to the query that attends to it, a ripple
+through the flock, corrections from the learned structure to the intended one. When the router changes page, the
+network morphs into the new formation as a wave from left to right, like a forward pass: each place of the new
+formation takes the nearest node, which starts when the front reaches it and carries on with the motion it had; the
+old edges dissolve as the front passes them and the new ones appear as their nodes arrive. Between pages with the
+same formation (the front page, the quiz and the glossary), only the light runs through. The network recedes
+behind the text: `hero.js` measures the lines of the header's text (when the page or the fonts change), and the
+scene is drawn faint behind them, as well as fading towards the left as before.
+
+The scene is drawn with high dynamic range (`shaders.js`, `pipeline.js`): glowing nodes and anti-aliased edges with
+a soft falloff, bokeh-like depth of field (out of focus, a node or a mote of dust widens into a disc with its
+energy kept), streaks behind fast nodes, bloom down and up a chain of half-size targets, AgX tone mapping, a breathing
+atmosphere, film grain and a vignette. In the light theme the same scene is ink on paper instead of light: its
+values are the absorbance of inks, which mix as on paper, so lines darken where they cross and the bloom becomes a
+soft wash of colour. Under reduced motion it is a still picture of the formation (signals stopped on their edges),
+drawn again for a new page, a new size or a new theme.
+
+The next page carries on from the network: when the reader leaves a page, the nodes and their formation are kept
+for the tab (`sessionStorage`), and a page loaded in full (not by the router) starts where they were and morphs
+into its own formation. Where the canvas cannot have WebGL 2 (no WebGL 2, or only a software renderer), the
+network is the 2D one of before (`hero-2d.js`, loaded only then), and in a browser whose workers cannot draw, the
+renderer runs on the page.
 
 ## The navigation bar
 
@@ -399,16 +445,34 @@ What a reader downloads and what the browser does, and how to keep it small:
   come into view. On Lighthouse's mobile profile (slow 4G, a 4 times slower CPU) Week 3's blocking time went from
   3.0 s to 0.35 s and its DOMContentLoaded from 4.2 to 2.6 s; a change of week by the router is set up in 1.0 s
   instead of 5.1 s.
-- **Figures and header.** The decision regions of the k-NN figure are computed without allocations into one
-  `ImageData` (12 times faster). The network in the header is drawn in a worker
-  (`src/javascripts/hero-render.js`, on an OffscreenCanvas that `hero.js` hands over; on the page itself in a
-  browser whose workers cannot draw), with every frame of a screen of up to 100 Hz and every second (third,
-  fourth) frame of a faster one: 60 to 100 times a second, also while the page is busy (the wave of a change of
-  page, the intro of a first visit), which it does not slow down. It moves by time, not by frame (it ran twice as
-  fast on 120 Hz screens), and its lines and nodes are drawn grouped by opacity (some twenty strokes a frame
-  instead of three hundred, nothing allocated per frame), with the fade towards the text drawn into it rather
-  than a CSS mask, which cost a compositing pass every frame (the mask is used only during the intro).
-  `hero.js`, which the `<head>` waits for, is 1.6 kB.
+- **Figures.** The decision regions of the k-NN figure are computed without allocations into one `ImageData` (12
+  times faster).
+- **Header and course map.** The network of the header is drawn in a worker (`src/javascripts/hero-render.js`,
+  on an OffscreenCanvas that `hero.js` hands over; on the page itself in a browser whose workers cannot draw), so
+  that its frames keep coming while the page is busy (a change of page, the intro of a first visit), which it does
+  not slow down. Who does what:
+  - the main thread only forwards: the sizes (measured in a ResizeObserver, where the layout is done anyway), the
+    lines of the header's text, the pointer, the theme, the page, what is on screen; the letters of the title and
+    the fades are transforms and opacity, which the compositor runs;
+  - the worker moves the nodes (a few hundred: their morphs, the flock, the signals) in JavaScript, and hands the
+    GPU at most 18 kB a frame (the nodes as a small texture written into one of two in turn, the alphas of the
+    edges, the links and the signals), into storage allocated once: nothing is allocated per frame. The edges
+    themselves change only with a formation;
+  - the GPU does the rest, with fewer than twenty draw calls a frame: the dust is placed and moved entirely in its
+    vertex shader, every sprite and strip is shaped and anti-aliased per pixel, and bloom, tone mapping, the
+    atmosphere and the grain are passes over the image (the scene in half floats, the bloom chain in
+    R11F_G11F_B10F, half the memory traffic; 8-bit targets with headroom where float targets are missing).
+  What keeps a frame cheap: it is drawn with every frame of a screen of up to 100 Hz and every second (third,
+  fourth) frame of a faster one, 60 to 100 times a second, and moves by time, not by frame; only while it is on
+  screen and the tab is shown;
+  the pixel ratio is at most 2 and a canvas has at most 3.4 million pixels; when frames come late, the scene is drawn
+  at 80, 66 or 50 % of the canvas's resolution, a step at a time, and climbs back when they are on time again
+  (`graphics/loop.js`); the shaders are compiled in the background (KHR_parallel_shader_compile), so that a view
+  never stops the worker while they compile; a lost WebGL context is restored. The frame times of this renderer have
+  not been measured yet: with `sessionStorage` key `introai-graphics-debug` set to `1` (`gpu` adds the GPU time of
+  each frame, from timer queries), the event `introai:graphics-ask` makes each renderer answer with an
+  `introai:graphics-stats` event that holds the intervals between its frames and its work on the CPU.
+  `hero.js`, which the `<head>` waits for, is 2.0 kB.
 - **Changes of page start at once.** A click on a page shows its effect in the next frame (the pill of the bar,
   the wave of the network, the top of the new page): the letters of the header start to roll in the frame after
   it, and the page itself is parsed after that, so the click's own task is short (7 ms on a desktop, 30 ms at a 4
