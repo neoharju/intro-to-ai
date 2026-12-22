@@ -60,13 +60,21 @@ Compared with the original material:
 - **Specification gaming:** the AI Safety chapter of Week 7 (from the original course) has a figure of reward
   hacking: an agent that plans by value iteration for the points it is promised stops finishing a race once a
   bonus beside the track is worth enough (`src/javascripts/viz/specgaming.js`).
-- **Alignment in practice:** a figure for Week 7's bonus section on how language models are trained with human
-  feedback: it computes the KL-regularized optimum of RLHF exactly, in a toy model where answers differ only in length
-  (`src/javascripts/viz/boltzmann.js`, `boltzmann-core.js`). The reference policy is a Beta(4, 7) density, the true
-  value 3ℓ(1 − ℓ), and the reward model the same up to ℓ = 0.42 and its tangent beyond; lowering β on a slider from 10
-  to 0.01 moves π* ∝ π_ref e^{r̂/β} to longer answers, and a small chart follows the reward model's score (which always
-  rises) and the true value (which peaks at β ≈ 0.09, KL ≈ 0.52 nats, and falls) against the KL divergence, on a
-  square-root scale as in Gao et al. (2022). It is drawn in a worker (see "Performance").
+- **Alignment in practice:** two figures for Week 7's bonus section on how language models are trained with human
+  feedback and taught to refuse. The first computes the KL-regularized optimum of RLHF exactly, in a toy model where
+  answers differ only in length (`src/javascripts/viz/boltzmann.js`, `boltzmann-core.js`): the reference policy is
+  a Beta(4, 7) density, the true value 3ℓ(1 − ℓ), and the reward model the same up to ℓ = 0.42 and its tangent beyond;
+  lowering β on a slider from 10 to 0.01 moves π* ∝ π_ref e^{r̂/β} to longer answers, and a small chart follows the
+  reward model's score (which always rises) and the true value (which peaks at β ≈ 0.09, KL ≈ 0.52 nats, and falls)
+  against the KL divergence, on a square-root scale as in Gao et al. (2022). The second trains a network
+  (2 → 24 → 24 → 1, tanh, Adam with a weight decay) on a map of requests to learn where to refuse
+  (`src/javascripts/viz/refusal.js`, `refusal-core.js`): with its first settings it refuses the harmful requests,
+  answers all 27 disguised ones (past tense, role play, another language) and refuses 9 of the 16 borderline ones;
+  the weight of harmlessness λ = 4 refuses 14 of them and λ = 0.25 only 3; training on the borderline examples
+  refuses none (but then λ = 0.25 answers 3 of the 25 harmful requests, and λ = 4 refuses 3 borderline ones); the
+  red-teamers' finds close the past tense and the role play but not the other language. The model of each choice is
+  the network trained from the same seeded start on that data, so these numbers do not depend on the order of the
+  reader's clicks. Both figures are drawn in a worker (see "Performance").
 - **Colour themes:** light and dark, following the device's setting by default.
 - **Text size:** normal, large or extra large reading text, from the "Aa" menu in the navigation bar.
 - **Search:** the search button at the right of the navigation bar, Ctrl+K (⌘K on a Mac) or the / key
@@ -416,18 +424,25 @@ What a reader downloads and what the browser does, and how to keep it small:
   instead of three hundred, nothing allocated per frame), with the fade towards the text drawn into it rather
   than a CSS mask, which cost a compositing pass every frame (the mask is used only during the intro).
   `hero.js`, which the `<head>` waits for, is 1.6 kB.
-- **Figures drawn in a worker.** The figure of the KL-regularized optimum in Week 7's bonus is drawn and animated in
-  a worker (`javascripts/viz-worker.js`, built from `src/javascripts/viz-worker.js`, loaded only when the figure is
-  built), on canvases that the page hands over (OffscreenCanvas, `src/javascripts/viz/offscreen.js`), so that it keeps
-  moving when the page is busy and costs it almost nothing: the page keeps the controls, the read-outs, the tooltips and
-  the labels, which are HTML over the canvases (in the site's type, following the text size and the theme by
-  themselves); it tells the worker the size of each canvas, the colours of the theme, whether the figure is on screen
-  and whether the reader prefers reduced motion. The figure glides to each new β and sweeps β with Play
-  (`boltzmann-render.js`); in a browser whose workers cannot draw, the same script runs on the page. It never draws
-  twice within 9.2 ms (every second frame of a screen faster than 100 Hz), nor at all off screen or in a hidden tab,
-  and allocates nothing per frame. Its frame times have not been measured yet (the machine it was built on was
-  shared); with `window.IntroAIVizDebug = {}` set before the page loads, `await IntroAIVizDebug.figures.boltzmann.stats()`
-  returns the worker's own frame intervals and work.
+- **Figures drawn in a worker.** The two figures of Week 7's bonus on alignment in practice are drawn and animated
+  in a worker (`javascripts/viz-worker.js`, built from `src/javascripts/viz-worker.js`, loaded only when one of them
+  is built), on canvases that the page hands over (OffscreenCanvas, `src/javascripts/viz/offscreen.js`), so that they
+  keep moving when the page is busy and cost it almost nothing: the page keeps the controls, the read-outs, the
+  tooltips and the labels, which are HTML over the canvases (in the site's type, following the text size and the
+  theme by themselves); it tells the worker the size of each canvas, the colours of the theme, whether the figure is
+  on screen and whether the reader prefers reduced motion. The figure of the KL-regularized optimum glides to each
+  new β and sweeps β with Play (`boltzmann-render.js`). The figure of refusals trains its network in the worker and
+  draws its probability of refusing as a relief map with WebGL 2 (`refusal-field.js`): a first pass evaluates the
+  network on a grid of a point every 4 CSS px into a half-float texture, a second draws every pixel from it (a
+  bicubic sample, the light on the slopes, contour lines and the boundary antialiased at any pixel density); the
+  requests are on a 2-D canvas on top, drawn again only when they change. Without WebGL 2 (or while its context is
+  lost) the surface is drawn in JavaScript instead, on a coarser grid; in a browser whose workers cannot draw, the
+  same script runs on the page. Neither draws twice within 9.2 ms (every second frame of a screen faster than
+  100 Hz), nor at all off screen or in a hidden tab, and the relief map drops to 3/4 and then 1/2 of the pixel
+  density while frames come late. Nothing is allocated per frame in the worker. Their frame times have not been
+  measured yet (the machine they were built on was shared); with `window.IntroAIVizDebug = {}` set before the page
+  loads, `await IntroAIVizDebug.figures.refusal.stats()` (or `.boltzmann`) returns the worker's own frame intervals
+  and work, and on GPUs with `EXT_disjoint_timer_query_webgl2` the GPU time of the relief map.
 - **Changes of page start at once.** A click on a page shows its effect in the next frame (the pill of the bar,
   the wave of the network, the top of the new page): the letters of the header start to roll in the frame after
   it, and the page itself is parsed after that, so the click's own task is short (7 ms on a desktop, 30 ms at a 4

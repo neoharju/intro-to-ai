@@ -1,5 +1,5 @@
-// Drawing helpers for the renderers of javascripts/viz-worker.js (boltzmann-render.js), which run in a worker
-// or on the page: nothing here may touch the DOM or lib.js (which reads the page's CSS when it loads).
+// Drawing helpers for the renderers of javascripts/viz-worker.js (boltzmann-render.js, refusal-render.js), which run
+// in a worker or on the page: nothing here may touch the DOM or lib.js (which reads the page's CSS when it loads).
 
 // "#rrggbb" → [r, g, b].
 export function rgb(hex) {

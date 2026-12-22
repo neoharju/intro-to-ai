@@ -1,7 +1,7 @@
-// Figures whose canvases are drawn off the page (Week 7: boltzmann.js). Their renderers are in
+// Figures whose canvases are drawn off the page (Week 7: boltzmann.js, refusal.js). Their renderers are in
 // javascripts/viz-worker.js, which runs in a worker that this module hands the canvases to (OffscreenCanvas), so
-// that a figure keeps moving at the screen's rate whatever the page itself is busy with, and its drawing costs the
-// page nothing. In a browser whose workers cannot draw, the same script runs on
+// that a figure keeps moving at the screen's rate whatever the page itself is busy with, and its drawing (and the
+// training of refusal.js) costs the page nothing. In a browser whose workers cannot draw, the same script runs on
 // the page instead (window.IntroAIVizRenderers), with the same messages, like the header (hero.js).
 //
 // The page keeps everything that needs the DOM: the controls, the labels (in HTML, so that they are set in the

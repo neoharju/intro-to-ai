@@ -3,15 +3,18 @@
 // to it. On the page (a browser whose workers cannot draw), the script only defines the renderers, and
 // offscreen.js calls them directly. The script is loaded only when a figure that needs it is built.
 import boltzmann from './viz/boltzmann-render';
+import refusal from './viz/refusal-render';
 
-const RENDERERS = { boltzmann };
+const RENDERERS = { boltzmann, refusal };
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
+  // Messages without transfers share one empty list: a renderer may post every frame.
+  const none = [];
   let receive = null;
 
   self.onmessage = event => {
     if (!receive) {
-      receive = RENDERERS[event.data.name]((message, transfer) => self.postMessage(message, transfer || []));
+      receive = RENDERERS[event.data.name]((message, transfer) => self.postMessage(message, transfer || none));
     }
 
     receive(event.data);
