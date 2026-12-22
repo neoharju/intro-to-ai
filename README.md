@@ -60,8 +60,10 @@ Compared with the original material:
 - **Specification gaming:** the AI Safety chapter of Week 7 (from the original course) has a figure of reward
   hacking: an agent that plans by value iteration for the points it is promised stops finishing a race once a
   bonus beside the track is worth enough (`src/javascripts/viz/specgaming.js`).
-- **Header:** the network behind the title of every page is a 3D scene in WebGL 2, drawn in a worker, that takes a
-  formation of its page's subject and morphs into the next page's as the reader moves on (see "The header").
+- **Header and course map:** the network behind the title of every page is a 3D scene in WebGL 2, drawn in a worker,
+  that takes a formation of its page's subject and morphs into the next page's as the reader moves on; on the front
+  page, a course map of the seven weeks in the same style replaces the cover picture (see "The header" and "The
+  course map").
 - **Colour themes:** light and dark, following the device's setting by default.
 - **Text size:** normal, large or extra large reading text, from the "Aa" menu in the navigation bar.
 - **Search:** the search button at the right of the navigation bar, Ctrl+K (⌘K on a Mac) or the / key
@@ -266,6 +268,25 @@ into its own formation. Where the canvas cannot have WebGL 2 (no WebGL 2, or onl
 network is the 2D one of before (`hero-2d.js`, loaded only then), and in a browser whose workers cannot draw, the
 renderer runs on the page.
 
+## The course map
+
+Under the header, the front page shows the seven weeks as seven small formations of the network, the same as their
+headers', on a path of light from Week 1 to Week 7 (`src/javascripts/course-map.js`, `graphics/map-view.js`,
+`_course-map.scss`). Each week is a real link, with its number and the title of its header (`npm run sync` writes
+them from the weeks' pages), so the map works with the keyboard and screen readers, and the drawing is decoration
+behind the links: the week that the pointer or the keyboard is on brightens and grows a little, the others dim, and
+the path lights up to it; a click goes to the week (and the header morphs into its formation). From 768 px the
+weeks are in a row, their titles taking turns below and above it; narrower, in a column, the titles beside them. The
+layout is the page's: the script sends the places of the weeks to the drawing whenever they move.
+
+Until the drawing is there, and where it cannot be (no WebGL 2), the map is a plain list of the weeks, their numbers
+on a line, in the same layout, so nothing moves when the drawing fades in over it. Under reduced motion the drawing
+is a still picture that changes step by step with the focus. The map has a worker of its own (creating a WebGL
+context, and destroying one, keeps the browser's GPU process busy, and the header's frames would wait for it), made
+the first time the front page is shown, after the intro of the header: when the reader leaves the front page,
+everything its page view set up ends and the GPU memory of its frames is given back, and when the front page comes
+back, the same canvas goes into the new map and is drawn at once.
+
 ## The navigation bar
 
 The bar (`src/partials/navbar.html`, `_navbar.scss`, `navigation.js`) is sized in px, and fits on one line at
@@ -347,7 +368,9 @@ is left out because browsers ignore it in a `<meta>`.
 `npm run sync` also writes the line under the title of each week (`<ul class="page-hero__meta">`): the
 reading time (about 200 words a minute) and the number of exercises, counted from the page, without the
 parts that are commented out, and how many of them are done (written as none; `progress.js` fills in the
-reader's number). They are in the page itself, so they are there when it is first drawn.
+reader's number). They are in the page itself, so they are there when it is first drawn. It writes the course map
+of the front page too (`<ol class="course-map__weeks">`), a link to every week with the title of its header, so that
+the map never names a week by an old title.
 
 The dates of the course are in `src/schedule.json`. A date in a page or in `src/simple/weekN.txt` is written
 as `<time data-date="lecture-5">We 11/11</time>`; `npm run sync` fills in its text and its `datetime` from the
@@ -450,7 +473,7 @@ What a reader downloads and what the browser does, and how to keep it small:
 - **Header and course map.** The network of the header is drawn in a worker (`src/javascripts/hero-render.js`,
   on an OffscreenCanvas that `hero.js` hands over; on the page itself in a browser whose workers cannot draw), so
   that its frames keep coming while the page is busy (a change of page, the intro of a first visit), which it does
-  not slow down. Who does what:
+  not slow down; the course map of the front page has a worker of its own running the same script. Who does what:
   - the main thread only forwards: the sizes (measured in a ResizeObserver, where the layout is done anyway), the
     lines of the header's text, the pointer, the theme, the page, what is on screen; the letters of the title and
     the fades are transforms and opacity, which the compositor runs;
@@ -464,7 +487,7 @@ What a reader downloads and what the browser does, and how to keep it small:
     R11F_G11F_B10F, half the memory traffic; 8-bit targets with headroom where float targets are missing).
   What keeps a frame cheap: it is drawn with every frame of a screen of up to 100 Hz and every second (third,
   fourth) frame of a faster one, 60 to 100 times a second, and moves by time, not by frame; only while it is on
-  screen and the tab is shown;
+  screen and the tab is shown (the course map is parked, its GPU memory given back, while the reader is elsewhere);
   the pixel ratio is at most 2 and a canvas has at most 3.4 million pixels; when frames come late, the scene is drawn
   at 80, 66 or 50 % of the canvas's resolution, a step at a time, and climbs back when they are on time again
   (`graphics/loop.js`); the shaders are compiled in the background (KHR_parallel_shader_compile), so that a view
