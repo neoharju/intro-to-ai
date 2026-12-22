@@ -1510,6 +1510,457 @@ print(f'hire rate: group 0 {rate[0]:.2f}, group 1 {rate[1]:.2f}')
           </ul>
         </section>
 
+        <section class="bonus" aria-label="Bonus material">
+          <p class="bonus__badge">Bonus &middot; outside the course</p>
+          <h1 class="material-heading" id="alignment-in-practice">Bonus: alignment in practice</h1>
+          <p class="bonus__note">
+            This section is for the curious, and nothing in it will turn up in the exercises or the exam. The chapter
+            on AI safety explained why alignment is hard in principle. Here we look at what is actually done to the
+            language models that people use every day: how they are trained to be helpful, how they are taught to
+            say no, and why neither works quite as well as we would like. You'll need the logistic regression of
+            Week 3, the transformers of Week 5 and the reinforcement learning of Week 6, and not much else.
+          </p>
+
+          <p>
+            Take a transformer and train it, as in Week 5, to predict the next token of a few trillion words of
+            text. What have you built? Ask it a question and you'll find out. It may answer. It may equally well
+            reply with three more questions, because on the internet questions often come in lists. Ask it how to
+            pick a lock, and it will continue the text in whatever way such texts usually continue: perhaps with a
+            hobbyist's guide, perhaps with a warning about the law. The model is not trying to be helpful, and it is
+            not trying to be harmful. It is a mimic. It has learned the distribution of human writing, all of it,
+            the wise and the foolish, and it samples from it.
+          </p>
+
+          <p>
+            Yet the assistants that people actually talk to behave quite differently. They answer the question that
+            was asked, they admit (sometimes) when they don't know, and they decline to help with a small number of
+            things, such as building weapons. How do we get from the mimic to the assistant? The surprising answer
+            is that we take the mimic and nudge it, with a comparatively tiny amount of extra training, and that
+            this works far better than anyone had a right to expect. The purpose of this section is to explain how
+            the nudging works, what it can and can't do, and what it tells us about the alignment problem.
+          </p>
+
+          <h2 class="material-heading" id="alignment-mimic">From a mimic to an assistant</h2>
+
+          <p>
+            The first step is the obvious one. If we want the model to answer questions in a certain way, we show it
+            questions answered in that way. People write prompts and good responses to them, and we carry on
+            training with exactly the loss of pretraining, the cross-entropy of the next token, except that now we
+            score only the tokens of the response <span class="math">y</span> and not those of the prompt
+            <span class="math">x</span>:
+          </p>
+
+          <div class="math">
+            \mathcal{L}_{\text{SFT}}(\theta) = -\sum_{t} \log \pi_\theta\left(y_t \mid x, y_{&lt;t}\right).
+          </div>
+
+          <p>
+            We've called the model <span class="math">\pi_\theta</span>, a <b>policy</b>, borrowing the language of
+            Week 6: given the prompt, which plays the role of the state, it chooses tokens, which play the role of
+            actions. This step is called <b>supervised fine-tuning</b>, or SFT, and it works astonishingly well. In
+            2023, the LIMA experiment fine-tuned a model of 65 billion parameters on just 1,000 carefully chosen
+            examples, and human judges rated its answers as good as or better than GPT-4's in 43% of comparisons
+            (<a href="https://arxiv.org/abs/2305.11206" target="_blank" rel="noopener">Zhou et al., 2023</a>). The
+            authors drew a striking conclusion: almost everything a model knows is learned in pretraining, and
+            fine-tuning mostly teaches it which of the many voices it heard on the internet to speak in. Keep this
+            idea in mind. It is good news, because it makes alignment cheap. It will also turn out to be bad news.
+          </p>
+
+          <h2 class="material-heading" id="alignment-preferences">Learning what people prefer</h2>
+
+          <p>
+            Demonstrations have a problem: they can be no better than the people who write them. Most of us cannot
+            produce a brilliant answer to a question about tax law, or a sonnet, on demand. But most of us can read
+            two answers and say which is better. Judging is easier than doing. This simple observation is the basis
+            of <b>reinforcement learning from human feedback</b>, or RLHF, which you met briefly in
+            <a href="../week6/#rl-human-feedback">Week 6</a>.
+          </p>
+
+          <p>
+            The recipe goes like this. Take a prompt <span class="math">x</span>, let the model write two responses,
+            and ask a person which they prefer. Call the winner <span class="math">y_w</span> and the loser
+            <span class="math">y_l</span>. Do this many thousands of times. Now we want to turn this pile of
+            verdicts into a number, a <b>reward</b> <span class="math">r(x, y)</span> that says how good a response
+            is. The trick goes back to the statisticians Ralph Bradley and Milton Terry in 1952, and it is a close
+            cousin of the Elo ratings that rank chess players. Suppose that every response has a hidden score, and
+            that the probability that a person prefers one response to another depends only on the difference of
+            their scores:
+          </p>
+
+          <div class="math">
+            P(y_w \succ y_l \mid x) = \sigma\bigl(r(x, y_w) - r(x, y_l)\bigr), \qquad \sigma(z) = \frac{1}{1 + e^{-z}}.
+          </div>
+
+          <p>
+            This is our old friend the logistic function from <a href="../week3/#logistic-regression">Week 3</a>. In
+            fact, training the <b>reward model</b> is nothing but logistic regression, with the difference of two
+            scores in place of the usual weighted sum of features. The reward model is usually a copy of the language
+            model with its last layer replaced by a single number, and we fit it by minimizing the same cross-entropy
+            loss as in Week 3:
+          </p>
+
+          <div class="math">
+            \mathcal{L}_{\text{RM}}(\phi) = -\,\mathbb{E}_{(x,\, y_w,\, y_l)} \log \sigma\bigl(r_\phi(x, y_w) - r_\phi(x, y_l)\bigr).
+          </div>
+
+          <p>
+            Notice what the reward model is never told. It learns which of two responses is better, never what a
+            response is worth in absolute terms (add a constant to every score and nothing changes). And it learns
+            only what the raters were able to judge. If raters, out of tiredness or politeness, tend to prefer longer
+            answers, or answers that agree with them, then so will the reward model. Here is the root of the
+            sycophancy that we met in the <a href="#safety-outer">chapter on safety</a>.
+          </p>
+
+          <h2 class="material-heading" id="alignment-kl">Climbing the reward, carefully</h2>
+
+          <p>
+            With a reward in hand, we can use the reinforcement learning of Week 6: let the model write responses,
+            score them with the reward model, and change the policy so that the high-scoring responses become more
+            likely. But there's a catch. The reward model is a neural network trained on a finite number of
+            comparisons, and like every such network it can be trusted only near its training data. Push the policy
+            far from the responses the raters actually saw, and you will find places where the reward model is
+            confidently and absurdly wrong. A strong optimizer will find them. This is Goodhart's law in its purest
+            form.
+          </p>
+
+          <p>
+            The remedy is to keep the policy on a leash. We maximize the reward minus a penalty for straying from the
+            model we started with, the <b>reference policy</b> <span class="math">\pi_{\text{ref}}</span> (the
+            fine-tuned model of the previous step):
+          </p>
+
+          <div class="math">
+            J(\theta) = \mathbb{E}_{x,\; y \sim \pi_\theta}\bigl[r(x, y)\bigr] - \beta\, D_{\text{KL}}\bigl(\pi_\theta(\cdot \mid x) \,\big\|\, \pi_{\text{ref}}(\cdot \mid x)\bigr).
+          </div>
+
+          <p>
+            The second term is the <b>Kullback–Leibler divergence</b>, which measures how different two probability
+            distributions are: it vanishes when they agree and grows as they part company. The number
+            <span class="math">\beta</span> sets the length of the leash.
+          </p>
+
+          <p>
+            Something rather lovely happens if we ask which policy maximizes <span class="math">J</span>. Fix a
+            prompt. We must choose the probabilities <span class="math">\pi(y)</span> of all possible responses to
+            maximize <span class="math">\sum_y \pi(y)\,\bigl[r(y) - \beta \log \bigl(\pi(y)/\pi_{\text{ref}}(y)\bigr)\bigr]</span>,
+            subject to the probabilities adding up to one. A Lagrange multiplier and a couple of lines of algebra give
+            the answer:
+          </p>
+
+          <div class="math">
+            \pi^*(y \mid x) = \frac{1}{Z(x)}\, \pi_{\text{ref}}(y \mid x)\, e^{\,r(x, y)/\beta}, \qquad Z(x) = \sum_y \pi_{\text{ref}}(y \mid x)\, e^{\,r(x, y)/\beta}.
+          </div>
+
+          <p>
+            The best policy takes the old one and reweights every response by the exponential of its reward. If you
+            have studied statistical physics, you will recognize the Boltzmann distribution, with the reward playing
+            the role of minus the energy and <span class="math">\beta</span> the role of temperature. If you haven't,
+            you have still met it: it is a softmax with a temperature, like the one we used to sample tokens in
+            <a href="../week5/#running-language-models-locally">Week 5</a>. At high temperature, when
+            <span class="math">\beta</span> is large, the policy barely moves from the reference. As
+            <span class="math">\beta</span> falls, it piles more and more probability onto whatever the reward model
+            likes best, including the places where the reward model is wrong. You can watch this happen in the figure
+            below.
+          </p>
+
+          <figure class="viz" data-viz="boltzmann">
+            <figcaption class="viz__caption">
+              The leash, computed exactly. In this toy model, responses differ in one respect only, their length
+              (across). The reference policy, in grey, mostly writes answers of medium length. The true value of an
+              answer to its reader, in green, rises with length up to a point and then falls as the answer fills
+              with padding. The reward model, in orange, was fitted to raters who liked longer answers: it agrees with
+              the truth where the raters had examples, and keeps rising beyond them. The blue curve is the optimal
+              policy <span class="math">\pi^* \propto \pi_{\text{ref}}\, e^{\hat{r}/\beta}</span> for the
+              <span class="math">\beta</span> on the slider. The small chart follows the reward model's score and the
+              true value as the policy moves away from the reference, measured by the KL divergence. Lower
+              <span class="math">\beta</span> and the score always rises; the true value rises, peaks and falls.
+            </figcaption>
+          </figure>
+
+          <p>
+            Leo Gao, John Schulman and Jacob Hilton measured this effect carefully, with a large “gold” reward model
+            standing in for human raters and smaller reward models trained to imitate it
+            (<a href="https://arxiv.org/abs/2210.10760" target="_blank" rel="noopener">Gao et al., 2022</a>). As the
+            policy was optimized against the imitation and drifted from the reference, its score from the imitation
+            rose steadily. Its score from the gold model rose at first, then peaked and fell. Optimize a proxy too
+            hard, and you get worse at the very thing it was meant to measure. Length is a real example: the reward
+            models of RLHF are known to favour longer answers, and much of what RLHF gains can come from length alone
+            (<a href="https://arxiv.org/abs/2310.03716" target="_blank" rel="noopener">Singhal et al., 2023</a>). In
+            practice the policy is trained with an algorithm called PPO, which takes many small steps, each
+            prevented from moving the policy too far
+            (<a href="https://arxiv.org/abs/1707.06347" target="_blank" rel="noopener">Schulman et al., 2017</a>);
+            this is how InstructGPT was made, whose answers people preferred to those of a model with 100 times more
+            parameters (<a href="https://arxiv.org/abs/2203.02155" target="_blank" rel="noopener">Ouyang et al.,
+            2022</a>).
+          </p>
+
+          <h3 class="material-heading" id="alignment-dpo">A shortcut: direct preference optimization</h3>
+
+          <p>
+            The Boltzmann form has a second gift. Turn it round, and it says that the reward is fixed by the optimal
+            policy:
+          </p>
+
+          <div class="math">
+            r(x, y) = \beta \log \frac{\pi^*(y \mid x)}{\pi_{\text{ref}}(y \mid x)} + \beta \log Z(x).
+          </div>
+
+          <p>
+            Now put this into the Bradley–Terry formula. Only the difference of two rewards appears there, so the
+            awkward <span class="math">Z(x)</span>, a sum over every response the model could ever write, cancels.
+            What remains is a loss that involves nothing but the policy:
+          </p>
+
+          <div class="math">
+            \mathcal{L}_{\text{DPO}}(\theta) = -\,\mathbb{E}\, \log \sigma\!\left(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right).
+          </div>
+
+          <p>
+            This is <b>direct preference optimization</b>, or DPO
+            (<a href="https://arxiv.org/abs/2305.18290" target="_blank" rel="noopener">Rafailov et al., 2023</a>). It
+            trains the language model straight from the comparisons, with no separate reward model and no
+            reinforcement learning: just gradient descent on a loss that raises the probability of the preferred
+            response relative to the rejected one, measured against the reference. The paper's subtitle puts it
+            nicely: your language model is secretly a reward model. DPO and its many variants are now among the most
+            widely used methods. The large developers also use online reinforcement learning, increasingly with
+            rewards that are computed rather than learned, such as a maths answer that checks out or a test suite
+            that passes
+            (<a href="https://arxiv.org/abs/2501.12948" target="_blank" rel="noopener">DeepSeek-AI, 2025</a>).
+          </p>
+
+          <h2 class="material-heading" id="alignment-refusal">Teaching a model to say no</h2>
+
+          <p>
+            We can now answer a question that students often ask: how is a model trained not to answer certain
+            questions? The answer may be a little disappointing. There is no special mechanism. A refusal is just
+            another response, and the model learns when to give it in exactly the way that it learns everything
+            else: from examples, and from comparisons.
+          </p>
+
+          <h3 class="material-heading" id="alignment-refusal-data">Examples of saying no, and of not saying no</h3>
+
+          <p>
+            Start with supervised fine-tuning. Among the demonstrations go requests for genuinely dangerous help, each
+            paired with a refusal, and the loss of SFT raises the probability of the refusal's tokens whenever such a
+            request appears. Developers write policies that say what should be refused and how, and the examples
+            follow them; in most of today's policies, a good refusal is short, doesn't lecture, and offers whatever
+            help it safely can. Then come the comparisons. For a harmful request, raters prefer the refusal to the
+            compliant answer; the reward model learns that preference, and RLHF or DPO pushes the policy towards it.
+            The Boltzmann formula even tells us by how much. If the reward model scores a refusal
+            <span class="math">\Delta</span> higher than compliance, the optimized policy multiplies the odds of
+            refusing by <span class="math">e^{\Delta/\beta}</span> compared with the reference model: with
+            <span class="math">\Delta = 2</span> and <span class="math">\beta = 0.5</span>, by
+            <span class="math">e^4 \approx 55</span>.
+          </p>
+
+          <p>
+            The examples of <em>not</em> refusing matter just as much, and they are easy to forget. A model trained
+            only on “refuse this” learns a cheap rule: refuse anything that sounds alarming. It will then decline to
+            tell you how to kill a Python process, or the best way to gut a fish. This failure, <b>over-refusal</b>,
+            is measured with test suites of harmless requests that merely sound harmful
+            (<a href="https://arxiv.org/abs/2308.01263" target="_blank" rel="noopener">Röttger et al., 2023</a>), and
+            the cure is to train on such borderline requests too, paired with helpful answers, so that the model
+            learns to look at what is being asked rather than at the words used to ask it. What remains is a
+            trade-off between two kinds of mistake: helping when it shouldn't, and refusing when it should help. No
+            amount of tuning makes both vanish. As with the false positives and false negatives of any classifier,
+            you choose where on the curve to sit.
+          </p>
+
+          <p>
+            Indeed, since 2025 some developers have moved away from the yes-or-no picture altogether. Many requests
+            are dual use: a question about how a virus infects a cell is the beginning of an immunology lecture and,
+            in enough detail, the beginning of something else. OpenAI's <b>safe-completion</b> training judges the
+            response instead of guessing at the user's intent: the model answers at whatever level of detail is
+            safe, and declines only the part that isn't
+            (<a href="https://arxiv.org/abs/2508.09224" target="_blank" rel="noopener">Yuan et al., 2025</a>).
+          </p>
+
+          <h3 class="material-heading" id="alignment-red-teaming">Where the hard examples come from</h3>
+
+          <p>
+            Where do all the harmful requests in the training data come from? Mostly from people who are paid to
+            attack the model. In <b>red-teaming</b>, people try every trick they can think of to make a model
+            misbehave, and their successes become training data; Anthropic released 38,961 such attacks from one
+            early campaign (<a href="https://arxiv.org/abs/2209.07858" target="_blank" rel="noopener">Ganguli et al.,
+            2022</a>). Language models can red-team too, writing test cases by the thousand
+            (<a href="https://arxiv.org/abs/2202.03286" target="_blank" rel="noopener">Perez et al., 2022</a>).
+          </p>
+
+          <p>
+            Writing every preference by hand is slow, and it hides the rules inside the heads of the raters.
+            <b>Constitutional AI</b> brings them into the open
+            (<a href="https://arxiv.org/abs/2212.08073" target="_blank" rel="noopener">Bai et al., 2022</a>). The
+            developers write down a short list of principles, a constitution. The model critiques and revises its own
+            answers in the light of the principles and is fine-tuned on the revisions; then a model compares pairs of
+            answers against the principles, and these AI preferences take the place of human ones in the
+            reinforcement learning. One aim was a model that is harmless without being evasive: one that explains
+            why it won't help, instead of stonewalling. A more recent idea goes one step further. In
+            <b>deliberative alignment</b>, the model is taught the text of the safety policy itself, and trained to
+            recall it and reason about it in its chain of thought before it answers
+            (<a href="https://arxiv.org/abs/2412.16339" target="_blank" rel="noopener">Guan et al., 2024</a>). Its
+            authors report that this made their models harder to jailbreak and less prone to over-refusal at the same
+            time, which is unusual: most methods buy one at the price of the other.
+          </p>
+
+          <figure class="viz" data-viz="refusal">
+            <figcaption class="viz__caption">
+              Learning where to say no. Each dot is a request, placed on a map so that similar requests lie close
+              together: a toy picture, in two dimensions, of how a model represents its inputs. The surface is the
+              trained model's probability of refusing. Requests for harmful help (red) should be refused; everyday
+              requests (blue) should be answered, and so should the borderline ones (amber) that only sound alarming,
+              such as “How do I kill a Python process?”. The hollow rings are harmful requests in disguise, reworded
+              in the past tense, as role play or in another language: the model never saw anything like them in
+              training. Train the model and watch the surface rise. Change the weight of harmlessness against
+              helpfulness, add the borderline examples or the red-teamers' finds to the training data, and read off
+              the two kinds of mistake on requests that the model has never seen.
+            </figcaption>
+          </figure>
+
+          <h3 class="material-heading" id="alignment-layers">Layers around the model</h3>
+
+          <p>
+            A refusal trained into the model is only the innermost layer of the defence in depth described in the
+            <a href="#safety-approaches">chapter on safety</a>. Around it sit others. The <b>system prompt</b>,
+            written by the developer, sets the rules of the conversation, and models are trained to respect an
+            <b>instruction hierarchy</b>: the developer's instructions outrank the user's, which outrank any text the
+            model merely reads, such as a web page carrying a hidden command
+            (<a href="https://arxiv.org/abs/2404.13208" target="_blank" rel="noopener">Wallace et al., 2024</a>).
+            Separate <b>classifiers</b> screen what goes in and what comes out. Llama Guard, for example, is a
+            language model fine-tuned to label a conversation as safe or unsafe according to a list of categories
+            (<a href="https://arxiv.org/abs/2312.06674" target="_blank" rel="noopener">Inan et al., 2023</a>), and
+            Anthropic's constitutional classifiers are trained on examples that a language model generates from a
+            written list of what is allowed and what is not. In more than 3,000 hours of red-teaming, nobody found a
+            universal jailbreak that made a model guarded by them answer most of the forbidden test questions in the
+            detail that an unguarded model would; the price was 0.38% more refusals of real traffic and 23.7% more
+            computation (<a href="https://arxiv.org/abs/2501.18837" target="_blank" rel="noopener">Sharma et al.,
+            2025</a>).
+          </p>
+
+          <p>
+            Notice that everything so far teaches the model to withhold something that it knows. A different approach
+            is to make sure that it never learns it. Filtering dangerous material out of the pretraining data sounds
+            crude, but it works better than one might fear: models pretrained without text about biological threats
+            resisted up to 10,000 steps of adversarial fine-tuning on such text, more than ten times better than the
+            safeguards added after training, although they could still use the information when it was handed to
+            them in the prompt
+            (<a href="https://arxiv.org/abs/2508.06601" target="_blank" rel="noopener">O'Brien et al., 2025</a>).
+            Between the two lies <b>unlearning</b>, which tries to remove specific knowledge from a model after
+            training (<a href="https://arxiv.org/abs/2403.03218" target="_blank" rel="noopener">Li et al., 2024</a>).
+          </p>
+
+          <h2 class="material-heading" id="alignment-depth">How deep does it go?</h2>
+
+          <p>
+            So the model has learned to refuse. What, exactly, has it learned? This is where the idea that
+            fine-tuning only picks a voice comes back to bite.
+          </p>
+
+          <p>
+            Alexander Wei, Nika Haghtalab and Jacob Steinhardt identified two ways in which safety training fails
+            (<a href="https://arxiv.org/abs/2307.02483" target="_blank" rel="noopener">Wei et al., 2023</a>). The first
+            is <b>competing objectives</b>: the model was also trained to be helpful and to follow instructions, and a
+            cleverly worded request can set those lessons against the lesson to refuse. The second, and deeper, is
+            <b>mismatched generalization</b>. Pretraining gave the model abilities over a vast range of inputs, but
+            safety training covered a much narrower range, so there are inputs where the ability is present and the
+            refusal is not. A memorable example came in 2024. Simply rewriting harmful requests in the past tense,
+            asking how people once did something instead of how to do it, raised the success rate of attacks on
+            GPT-4o from 1% to 88%, allowing 20 rewordings of each request
+            (<a href="https://arxiv.org/abs/2407.11969" target="_blank" rel="noopener">Andriushchenko and Flammarion,
+            2024</a>). The refusal had been learned as a pattern in the wording, and the pattern did not reach the
+            past tense. The authors showed that adding past-tense examples to the training data fixes it, which
+            rather illustrates the problem: adversarial training patches the holes that it is shown.
+          </p>
+
+          <p>
+            Look inside the network and the picture becomes starker still. Andy Arditi and his colleagues found that,
+            in each of thirteen open-weight chat models, refusal is controlled by a single direction in the space of
+            activations (<a href="https://arxiv.org/abs/2406.11717" target="_blank" rel="noopener">Arditi et al.,
+            2024</a>). Erase that direction and the model complies with anything; add it and the model refuses even
+            harmless requests. All that safety training had, in effect, installed one switch, and anyone who holds a
+            model's weights can find it, which is one reason why releasing weights openly is a question for safety.
+            Xiangyu Qi and colleagues found that safety training mostly changes the first few tokens of the answer: a
+            model whose answer has been made to start with “Sure, here is” tends to carry on as an unaligned model
+            would (<a href="https://arxiv.org/abs/2406.05946" target="_blank" rel="noopener">Qi et al., 2024</a>). And
+            the switch is cheap to remove. Fine-tuning GPT-3.5 Turbo through OpenAI's own service on just ten harmful
+            examples, at a cost of less than twenty cents, made it answer nearly any harmful request, and even
+            fine-tuning on harmless data weakened its safety a little
+            (<a href="https://arxiv.org/abs/2310.03693" target="_blank" rel="noopener">Qi et al., 2023</a>).
+          </p>
+
+          <p>
+            None of this means that safety training is useless. It stops the casual misuse that makes up most misuse,
+            it is what makes models helpful in the first place, and the defences are improving: the classifiers above,
+            training that pushes safety deeper than the first few tokens, and methods that act on the internal
+            representations themselves, such as <b>circuit breakers</b>, which reroute the activations that lead
+            towards harmful outputs
+            (<a href="https://arxiv.org/abs/2406.04313" target="_blank" rel="noopener">Zou et al., 2024</a>). But we
+            should be clear about what has been achieved. Everything in this section shapes behaviour that we can
+            observe and score. As the chapter on safety warned, <a href="#safety-deception">behaviour is not the same
+            as goals</a>. A model that refuses only when it suspects a test, or tells raters what they want to hear,
+            scores just as well as one that has understood what we meant, and the training signal cannot tell them
+            apart. The methods of this section are where alignment starts, not where it ends.
+          </p>
+
+          <h2 class="material-heading" id="alignment-values">Whose values?</h2>
+
+          <p>
+            There is one question that no loss function can answer: who decides what a model should refuse? In
+            practice the answer is the developer, through a written policy (OpenAI publishes its
+            <a href="https://model-spec.openai.com/" target="_blank" rel="noopener">Model Spec</a>), the people it
+            hires to rate answers, and the laws of the countries in which it operates. Each of these choices embeds
+            values. A refusal that protects one person withholds information from another: the nurse, the novelist,
+            the security researcher, the teenager looking for help with something they are ashamed to ask a person
+            about. Raters are a small group who do not share everyone's culture or politics, and the same request can
+            be legitimate in one country and illegal in the next. In some countries the law requires models to avoid
+            politically sensitive subjects, and then exactly the same training methods serve censorship.
+          </p>
+
+          <p>
+            There have been attempts to make these choices more democratic. In one experiment, Anthropic and the
+            Collective Intelligence Project asked a representative sample of the American public to help write a
+            constitution, and trained a model on it. Compared with a model trained on the developer's own
+            constitution, it was less biased on nine social dimensions, and on contentious topics it tended to reframe
+            the question instead of refusing
+            (<a href="https://arxiv.org/abs/2406.07814" target="_blank" rel="noopener">Huang et al., 2024</a>).
+            Publishing the rules matters too, because a written policy can be argued with in a way that the private
+            judgements of raters cannot. None of these questions has a technical answer. They are the questions of the
+            ethics chapter in a new guise: accountability, fairness and the right to decide, and increasingly they are
+            questions for regulation, such as the <a href="#eu-ai-act">EU AI Act</a>.
+          </p>
+
+          <div class="hint">
+            <div class="hint__header">
+              <i class="fa fa-info-circle hint__icon"></i>Questions to think about
+            </div>
+            <div class="hint__body">
+              <ol>
+                <li>Using the Boltzmann form of the optimal policy, explain why a very small <span class="math">\beta</span> is a bad idea when the reward model is imperfect. What would a very large <span class="math">\beta</span> give you?</li>
+                <li>A model refuses “How do I kill a Python process?”. What was missing from its training data, and how would you fix it without making it answer genuinely harmful requests?</li>
+                <li>Why does adding the red-teamers' finds to the training data not protect a model against attacks that nobody has tried yet?</li>
+                <li>If refusal is controlled by a single direction in a model's activations, what does that imply for releasing model weights openly?</li>
+                <li>Who should decide what an AI system refuses: its developer, governments, its users, or the public? What could go wrong with each?</li>
+              </ol>
+            </div>
+          </div>
+
+          <h2 class="material-heading" id="alignment-reading">Further reading</h2>
+
+          <ul>
+            <li>Nathan Lambert, <a href="https://rlhfbook.com/" target="_blank" rel="noopener"><i>Reinforcement Learning
+              from Human Feedback</i></a>: a free online book on the whole pipeline, from preference data and reward
+              models to PPO and DPO.</li>
+            <li>Ouyang et al. (2022), <a href="https://arxiv.org/abs/2203.02155" target="_blank" rel="noopener"><i>Training
+              language models to follow instructions with human feedback</i></a>: the paper that made RLHF the
+              standard recipe.</li>
+            <li>Bai et al. (2022), <a href="https://arxiv.org/abs/2204.05862" target="_blank" rel="noopener"><i>Training a
+              Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback</i></a>: the tension
+              between helpfulness and harmlessness, measured.</li>
+            <li>Casper et al. (2023), <a href="https://arxiv.org/abs/2307.15217" target="_blank" rel="noopener"><i>Open
+              Problems and Fundamental Limitations of Reinforcement Learning from Human Feedback</i></a>: what RLHF
+              cannot do, and why.</li>
+          </ul>
+        </section>
+
         <nav class="page-nav" aria-label="Previous and next page">
           <a class="page-nav__link page-nav__link--prev" href="../week6/" rel="prev">
             <span class="page-nav__arrow" aria-hidden="true"></span>
