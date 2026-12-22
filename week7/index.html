@@ -1672,7 +1672,8 @@ print(f'hire rate: group 0 {rate[0]:.2f}, group 1 {rate[1]:.2f}')
               the truth where the raters had examples, and keeps rising beyond them. The blue curve is the optimal
               policy <span class="math">\pi^* \propto \pi_{\text{ref}}\, e^{\hat{r}/\beta}</span> for the
               <span class="math">\beta</span> on the slider. The small chart follows the reward model's score and the
-              true value as the policy moves away from the reference, measured by the KL divergence. Lower
+              true value as the policy moves away from the reference, measured by the KL divergence (on a
+              square-root scale). Lower
               <span class="math">\beta</span> and the score always rises; the true value rises, peaks and falls.
             </figcaption>
           </figure>
