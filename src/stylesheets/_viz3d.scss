@@ -1,0 +1,50 @@
+// The 3D figures (src/javascripts/viz/gl/): a canvas that a worker draws into, inside the figure's stage. The scene's
+// floor and background are the colour of the stage (environment.js), so the canvas fades in over an empty stage of
+// the same colour when its first frame is ready.
+.vz-gl {
+  overflow: hidden;
+
+  &__canvas {
+    display: block;
+    width: 100%;
+    opacity: 0;
+    transition: opacity .5s var(--ease);
+    cursor: grab;
+    // A vertical swipe scrolls the page as everywhere else; a sideways one turns the scene.
+    touch-action: pan-y;
+    -webkit-tap-highlight-color: transparent;
+
+    &.is-ready {
+      opacity: 1;
+    }
+
+    &.is-dragging {
+      cursor: grabbing;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: -2px;
+    }
+  }
+
+  // The cells of a board for the keyboard and screen readers: out of sight, but focusable (the scene shows the
+  // focused cell).
+  &__cells {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vz-gl__canvas {
+    transition: none;
+  }
+}

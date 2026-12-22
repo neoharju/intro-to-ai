@@ -36,9 +36,16 @@ const BUDGETS = {
   'stylesheets/math.css': 5 * KB,
   'pages.json': 7 * KB,
   'sw.js': 3.5 * KB,
+  // The engine of the 3D figures, in no first visit: loaded only when a 3D figure is about to be built. host.js on
+  // the page (it starts the worker and forwards the reader's input), worker.js in the worker (the renderer).
+  'javascripts/gl/host.js': 3 * KB,
+  'javascripts/gl/worker.js': 20 * KB,
 };
 const WEEK = 13 * KB;
 const CHUNKS = 12 * KB;
+// The scenes of the 3D figures and the engine's code they share with worker.js (javascripts/gl/chunks/), each loaded
+// in the worker when its figure is built.
+const GL_CHUNKS = 30 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised
@@ -74,6 +81,15 @@ for (const chunk of chunks) {
 }
 
 over('javascripts/chunks/*', chunkTotal, CHUNKS);
+
+const glChunks = (await readdir(path.join(root, 'javascripts', 'gl', 'chunks'))).map(name => `javascripts/gl/chunks/${name}`);
+let glTotal = 0;
+
+for (const chunk of glChunks) {
+  glTotal += await gzipped(chunk);
+}
+
+over('javascripts/gl/chunks/*', glTotal, GL_CHUNKS);
 
 for (const week of [1, 2, 3, 4, 5, 6, 7]) {
   over(`javascripts/week${week}.js`, await gzipped(`javascripts/week${week}.js`), WEEK);
