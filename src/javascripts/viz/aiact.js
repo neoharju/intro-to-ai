@@ -1,4 +1,4 @@
-import { el, frame, svg } from './lib';
+import { el, frame, prefersReducedMotion, svg, uid } from './lib';
 
 // The four risk levels of the EU AI Act as summarised on the page, with status colours (the level is
 // also written on every tier, so the colour never carries the meaning alone).
@@ -55,6 +55,7 @@ const H = 300;
 
 export default function mountAiAct(figure) {
   const { body } = frame(figure, 'The risk levels of the EU AI Act');
+  const sheen = uid('vz-tier-sheen');
   let tier = 'high';
   let example = null;
 
@@ -72,55 +73,86 @@ export default function mountAiAct(figure) {
       'General-purpose AI models have their own obligations (see General Purpose AI above), in addition to the level of the system they are used in.')
   );
 
+  const choose = (id, chosen) => {
+    tier = id;
+    example = chosen;
+    render();
+  };
+
+  // The tiers and the example cards are made once; a choice changes their state, and the CSS transitions
+  // lift the chosen tier.
+  const levels = TIERS.length;
+  const top = 14;
+  const height = (H - top - 6) / levels;
+  const tiers = TIERS.map((t, i) => {
+    // Trapezoid i of a triangle with its apex at the top centre.
+    const y1 = top + i * height + (i ? 3 : 0);
+    const y2 = top + (i + 1) * height;
+    // A truncated pyramid: the top tier is wide enough for its label.
+    const half = y => 78 + ((y - top) / (H - top)) * (W / 2 - 82);
+    const points = [
+      [W / 2 - half(y1), y1], [W / 2 + half(y1), y1], [W / 2 + half(y2), y2], [W / 2 - half(y2), y2],
+    ].map(p => p.join(',')).join(' ');
+    const shape = svg('polygon', { class: 'vz-pyramid__shape', points, fill: t.color });
+    const group = svg('g', {
+      class: 'vz-pyramid__tier',
+      role: 'button',
+      tabindex: 0,
+      'aria-label': `${t.name}: ${t.rule}`,
+      onClick: () => choose(t.id, null),
+      onKeydown: event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          choose(t.id, null);
+        }
+      },
+    },
+    shape,
+    svg('polygon', { points, fill: `url(#${sheen})`, 'pointer-events': 'none' }),
+    svg('text', { x: W / 2, y: (y1 + y2) / 2 - (i ? 8 : 4), fill: t.ink, class: 'vz-pyramid__name' }, t.name),
+    svg('text', { x: W / 2, y: (y1 + y2) / 2 + (i ? 10 : 12), fill: t.ink, class: 'vz-pyramid__rule' }, t.rule));
+
+    return { id: t.id, group };
+  });
+
+  pyramid.append(
+    svg('defs', {}, svg('linearGradient', { id: sheen, x1: 0, y1: 0, x2: 0, y2: 1 },
+      svg('stop', { offset: '0', style: 'stop-color:#fff;stop-opacity:.24' }),
+      svg('stop', { offset: '.6', style: 'stop-color:#fff;stop-opacity:0' }))),
+    // The chosen tier is drawn last, so that its outline is not covered by its neighbours.
+    ...tiers.map(t => t.group));
+
+  const exampleCards = EXAMPLES.map((e, i) => el('button', {
+    type: 'button',
+    class: 'vz-card',
+    onClick: () => choose(e.tier, i),
+  }, e.text));
+
+  cards.append(...exampleCards);
+
+  let shownDetail = null;
+
   function render() {
-    pyramid.replaceChildren();
-
-    const levels = TIERS.length;
-    const top = 14;
-    const height = (H - top - 6) / levels;
-
-    TIERS.forEach((t, i) => {
-      // Trapezoid i of a triangle with its apex at the top centre.
-      const y1 = top + i * height + (i ? 3 : 0);
-      const y2 = top + (i + 1) * height;
-      // A truncated pyramid: the top tier is wide enough for its label.
-      const half = y => 78 + ((y - top) / (H - top)) * (W / 2 - 82);
-      const points = [
-        [W / 2 - half(y1), y1], [W / 2 + half(y1), y1], [W / 2 + half(y2), y2], [W / 2 - half(y2), y2],
-      ].map(p => p.join(',')).join(' ');
+    tiers.forEach(t => {
       const selected = t.id === tier;
-      const group = svg('g', {
-        class: `vz-pyramid__tier${selected ? ' is-selected' : ''}`,
-        role: 'button',
-        tabindex: 0,
-        'aria-pressed': String(selected),
-        'aria-label': `${t.name}: ${t.rule}`,
-        onClick: () => { tier = t.id; example = null; render(); },
-        onKeydown: event => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            tier = t.id;
-            example = null;
-            render();
-          }
-        },
-      });
 
-      group.append(svg('polygon', {
-        points,
-        fill: t.color,
-        opacity: selected ? 1 : 0.72,
-        stroke: selected ? '#0f172a' : '#fff',
-        'stroke-width': selected ? 2.5 : 1,
-        'stroke-linejoin': 'round',
-      }));
-      group.append(svg('text', { x: W / 2, y: (y1 + y2) / 2 - (i ? 8 : 4), fill: t.ink, class: 'vz-pyramid__name' }, t.name));
-      group.append(svg('text', { x: W / 2, y: (y1 + y2) / 2 + (i ? 10 : 12), fill: t.ink, class: 'vz-pyramid__rule' }, t.rule));
-      pyramid.append(group);
+      t.group.classList.toggle('is-selected', selected);
+      t.group.setAttribute('aria-pressed', String(selected));
+
+      if (selected) {
+        pyramid.append(t.group);
+      }
     });
+
+    exampleCards.forEach((card, i) => card.setAttribute('aria-pressed', String(i === example)));
 
     const current = TIERS.find(t => t.id === tier);
     const chosen = example === null ? null : EXAMPLES[example];
+    const key = `${tier}:${example}`;
+
+    if (key === shownDetail) {
+      return;
+    }
 
     detail.replaceChildren(...[
       el('h5', {}, `${current.name}: ${current.rule.toLowerCase()}`),
@@ -128,12 +160,13 @@ export default function mountAiAct(figure) {
       chosen && el('p', { class: 'vz-verdict' }, el('b', {}, chosen.text), ` falls under ${current.name.toLowerCase()}. ${chosen.why}`),
     ].filter(Boolean));
 
-    cards.replaceChildren(...EXAMPLES.map((e, i) => el('button', {
-      type: 'button',
-      class: 'vz-card',
-      'aria-pressed': String(i === example),
-      onClick: () => { example = i; tier = e.tier; render(); },
-    }, e.text)));
+    // The new text rises into place (opacity and a transform, which the compositor runs).
+    if (shownDetail !== null && detail.animate && !prefersReducedMotion()) {
+      detail.animate([{ opacity: 0.2, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    }
+
+    shownDetail = key;
   }
 
   render();

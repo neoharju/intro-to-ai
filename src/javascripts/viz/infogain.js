@@ -1,5 +1,5 @@
 import {
-  CLASS_COLORS, COLORS, button, createCanvas, createRandom, dot, el, fmt, frame, legend, marker,
+  CLASS_COLORS, COLORS, button, createAnimator, createCanvas, createRandom, dot, el, fmt, frame, isDark, legend, marker,
   pointerPosition, withAlpha,
 } from './lib';
 
@@ -64,6 +64,7 @@ export default function mountInfoGain(figure) {
   let seed = 5;
   let points = makeData(seed);
   let t = 4.1;
+  let result = split(points, t);
 
   const stripStage = el('div', { class: 'vz-stage vz-stage--draw' });
   const strip = createCanvas(stripStage, {
@@ -71,7 +72,7 @@ export default function mountInfoGain(figure) {
     minHeight: 200,
     maxHeight: 250,
     label: 'Points on a line labelled yes or no, a movable threshold t, and below them the information gain of every threshold.',
-    onResize: () => draw(),
+    onResize: () => { gradient = null; render(); },
   });
 
   const curveStage = el('div', { class: 'vz-stage' });
@@ -80,16 +81,43 @@ export default function mountInfoGain(figure) {
     minHeight: 170,
     maxHeight: 250,
     label: 'The entropy curve with the parent set and both child sets marked; the gain is the gap between the parent and the line joining the children.',
-    onResize: () => draw(),
+    onResize: () => render(),
   });
 
-  const numbers = el('div', { class: 'vz-math', 'aria-live': 'polite' });
+  // The drawing follows on springs: the threshold glides to the next split, the child sets glide along the
+  // entropy curve, and the points of new data slide to their places (the i-th smallest to the i-th smallest).
+  const animator = createAnimator(figure, render);
+  const shownT = animator.spring(t, { rate: 16, precision: 1e-3 });
+  const pLeft = animator.spring(result.left.p, { rate: 16, precision: 1e-4 });
+  const pRight = animator.spring(result.right.p, { rate: 16, precision: 1e-4 });
+  const pAll = animator.spring(result.all.p, { rate: 16, precision: 1e-4 });
+  const weighted = animator.spring(result.weighted, { rate: 16, precision: 1e-4 });
+  const xs = Array.from({ length: COUNT }, (x, i) => animator.spring(points[i].x, { rate: 13, precision: 1e-3 }));
+  let gradient = null;
+  // The gain of every candidate threshold, for the data shown (not computed again in every frame).
+  let gains = null;
+
+  // The table of the three sets, made once; a change writes into its cells.
+  const cells = ['S', 'x ≤ t', 'x > t'].map(name => {
+    const row = [el('td', {}, name), el('td'), el('td'), el('td'), el('td')];
+
+    return { row: row.slice(1), node: el('tr', {}, row) };
+  });
+  const weightedLine = el('p', { style: 'margin:.6rem 0 0' });
+  const gainLine = el('b');
+  const numbers = el('div', { class: 'vz-math', 'aria-live': 'polite' },
+    el('table', { class: 'vz-table', style: 'margin-top:0' },
+      el('thead', {}, el('tr', {},
+        el('th', {}, 'Set'), el('th', {}, 'Yes'), el('th', {}, 'No'), el('th', {}, 'Weight'), el('th', {}, 'Entropy'))),
+      el('tbody', {}, cells.map(cell => cell.node))),
+    weightedLine,
+    el('p', { style: 'margin:.25rem 0 0' }, 'Gain = ', gainLine));
 
   body.append(
     stripStage,
     legend([
-      { color: CLASS_COLORS[1], label: 'Yes (squares)' },
-      { color: CLASS_COLORS[0], label: 'No (circles)' },
+      { color: CLASS_COLORS[1], label: 'Yes (squares)', shape: 'square' },
+      { color: CLASS_COLORS[0], label: 'No (circles)', shape: 'circle' },
       { color: COLORS.violet, label: 'Gain of each threshold' },
     ]),
     el('div', { class: 'vz-controls' },
@@ -99,10 +127,14 @@ export default function mountInfoGain(figure) {
         button('Best threshold', () => {
           const best = candidates(points).reduce((a, b) => (split(points, b).gain > split(points, a).gain ? b : a));
 
-          t = best;
-          draw();
+          setThreshold(best);
         }),
-        button('New data', () => { seed += 1; points = makeData(seed); draw(); }))),
+        button('New data', () => {
+          seed += 1;
+          points = makeData(seed);
+          points.forEach((point, i) => xs[i].set(point.x));
+          update();
+        }))),
     el('div', { class: 'vz-split vz-split--even', style: 'margin-top:.85rem' },
       curveStage,
       el('div', { class: 'vz-panel' }, el('h5', {}, 'Predicate [x ≤ t]'), numbers))
@@ -117,24 +149,81 @@ export default function mountInfoGain(figure) {
     const index = direction > 0 ? list.findIndex(c => c > t + 1e-9) : list.length - 1 - [...list].reverse().findIndex(c => c < t - 1e-9);
 
     if (index >= 0 && index < list.length) {
-      t = list[index];
-      draw();
+      setThreshold(list[index]);
     }
   }
 
-  function drawStrip(result) {
+  // `follow`: the threshold is under the pointer, so the drawing does not lag behind it.
+  function setThreshold(next, follow = false) {
+    t = next;
+
+    if (follow) {
+      shownT.jump(t);
+    } else {
+      shownT.set(t);
+    }
+
+    update();
+  }
+
+  // The numbers at once, the drawing on its springs.
+  function update() {
+    if (!gains || gains.points !== points) {
+      const list = candidates(points);
+      const values = list.map(c => split(points, c).gain);
+
+      gains = { points, list, values, best: Math.max(...values) };
+    }
+
+    result = split(points, t);
+    pLeft.set(result.left.p);
+    pRight.set(result.right.p);
+    pAll.set(result.all.p);
+    weighted.set(result.weighted);
+
+    const { all, left, right } = result;
+
+    [all, left, right].forEach((set, i) => {
+      const [yes, no, weight, h] = cells[i].row;
+
+      yes.textContent = String(set.yes);
+      no.textContent = String(set.no);
+      weight.textContent = `${set.n}/${all.n}`;
+      h.textContent = fmt(entropy(set.p), 3);
+    });
+
+    weightedLine.textContent = `Weighted entropy = ${left.n}/${all.n} × ${fmt(entropy(left.p), 3)} + ${right.n}/${all.n} × ${fmt(entropy(right.p), 3)} = ${fmt(result.weighted, 3)}`;
+    gainLine.textContent = `${fmt(entropy(all.p), 3)} − ${fmt(result.weighted, 3)} = ${fmt(result.gain, 3)} bits`;
+    animator.run();
+  }
+
+  // The soft fill under the gain curve, made again when the size or theme changes.
+  function gainFill(ctx, top, bottom) {
+    if (!gradient) {
+      gradient = ctx.createLinearGradient(0, top, 0, bottom);
+      gradient.addColorStop(0, withAlpha(COLORS.violet, isDark() ? 0.32 : 0.2));
+      gradient.addColorStop(1, withAlpha(COLORS.violet, 0));
+    }
+
+    return gradient;
+  }
+
+  function drawStrip() {
     const { ctx, width, height } = strip;
     const axisY = 70;
     const gainTop = 104;
     const gainBottom = height - 28;
     const gy = g => gainBottom - g * (gainBottom - gainTop);
-    const tx = sx(t);
+    const tx = sx(shownT.value);
+    const deep = isDark();
 
     ctx.clearRect(0, 0, width, height);
 
     // Left side of the threshold.
-    ctx.fillStyle = withAlpha(COLORS.blue, 0.06);
+    ctx.fillStyle = COLORS.blue;
+    ctx.globalAlpha = deep ? 0.08 : 0.06;
     ctx.fillRect(pad, 8, Math.max(0, tx - pad), gainBottom - 8);
+    ctx.globalAlpha = 1;
 
     // Axis with ticks.
     ctx.strokeStyle = COLORS.axis;
@@ -149,6 +238,7 @@ export default function mountInfoGain(figure) {
     ctx.textBaseline = 'top';
 
     for (let x = 0; x <= X_MAX; x += 2) {
+      ctx.fillRect(Math.round(sx(x)), axisY - 2, 1, 5);
       ctx.fillText(String(x), sx(x), axisY + 6);
     }
 
@@ -159,30 +249,46 @@ export default function mountInfoGain(figure) {
     ctx.lineTo(width - pad, gainBottom + 0.5);
     ctx.stroke();
 
-    const list = candidates(points);
-    const gains = list.map(c => split(points, c).gain);
-    const best = Math.max(...gains);
+    const { list, values, best } = gains;
+
+    if (list.length) {
+      ctx.beginPath();
+      ctx.moveTo(sx(list[0]), gainBottom);
+
+      for (let i = 0; i < list.length; i++) {
+        ctx.lineTo(sx(list[i]), gy(values[i]));
+      }
+
+      ctx.lineTo(sx(list[list.length - 1]), gainBottom);
+      ctx.closePath();
+      ctx.fillStyle = gainFill(ctx, gainTop, gainBottom);
+      ctx.fill();
+    }
 
     ctx.strokeStyle = COLORS.violet;
-    ctx.lineWidth = 2;
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    list.forEach((c, i) => {
-      const x = sx(c);
-      const y = gy(gains[i]);
 
+    for (let i = 0; i < list.length; i++) {
       if (i === 0) {
-        ctx.moveTo(x, y);
+        ctx.moveTo(sx(list[i]), gy(values[i]));
       } else {
-        ctx.lineTo(x, y);
+        ctx.lineTo(sx(list[i]), gy(values[i]));
       }
-    });
+    }
+
+    ctx.globalAlpha = deep ? 0.22 : 0.12;
+    ctx.lineWidth = 6;
     ctx.stroke();
-    list.forEach((c, i) => {
-      if (gains[i] === best) {
-        dot(ctx, sx(c), gy(gains[i]), 4, COLORS.violet);
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    for (let i = 0; i < list.length; i++) {
+      if (values[i] === best) {
+        dot(ctx, sx(list[i]), gy(values[i]), 4, COLORS.violet);
       }
-    });
+    }
 
     ctx.fillStyle = COLORS.muted;
     ctx.textAlign = 'left';
@@ -191,28 +297,44 @@ export default function mountInfoGain(figure) {
     ctx.fillText(`best ${fmt(best, 3)} bits`, pad + 2, gainBottom + 6);
 
     // Points (stacked slightly so that equal x would not overlap).
-    points.forEach(point => {
-      marker(ctx, point.label === YES ? 1 : 0, sx(point.x), axisY - 16, 5, CLASS_COLORS[point.label === YES ? 1 : 0]);
-    });
+    for (let i = 0; i < points.length; i++) {
+      const shape = points[i].label === YES ? 1 : 0;
 
-    // Threshold handle.
+      marker(ctx, shape, sx(xs[i].value), axisY - 16, 5, CLASS_COLORS[shape]);
+    }
+
+    // Threshold handle: a line with a knob, and the gain of the threshold on the gain curve.
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(tx, 14);
+    ctx.moveTo(tx, 20);
     ctx.lineTo(tx, gainBottom);
     ctx.stroke();
     ctx.fillStyle = COLORS.ink;
+    ctx.globalAlpha = deep ? 0.25 : 0.14;
     ctx.beginPath();
-    ctx.arc(tx, 14, 6, 0, Math.PI * 2);
+    ctx.arc(tx, 14, 11, 0, Math.PI * 2);
     ctx.fill();
+    ctx.globalAlpha = 1;
+    dot(ctx, tx, 14, 5, COLORS.ink);
     ctx.textAlign = tx > width - 70 ? 'right' : 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`t = ${fmt(t, 2)}`, tx + (tx > width - 70 ? -10 : 10), 14);
-    dot(ctx, tx, gy(result.gain), 4, COLORS.ink);
+    ctx.font = '600 11px "Inter Variable", system-ui, sans-serif';
+    ctx.fillText(`t = ${fmt(shownT.value, 2)}`, tx + (tx > width - 70 ? -14 : 14), 14);
+
+    // The gain at the shown threshold: the step of the curve under it (no split left of the first one).
+    let g = 0;
+
+    for (let i = 0; i < list.length; i++) {
+      if (shownT.value >= list[i] - 1e-9) {
+        g = values[i];
+      }
+    }
+
+    dot(ctx, tx, gy(g), 4, COLORS.ink);
   }
 
-  function drawCurve(result) {
+  function drawCurve() {
     const { ctx, width, height } = curve;
     const left = 34;
     const right = width - 12;
@@ -220,6 +342,7 @@ export default function mountInfoGain(figure) {
     const bottom = height - 26;
     const px = p => left + p * (right - left);
     const py = h => bottom - h * (bottom - top);
+    const deep = isDark();
 
     ctx.clearRect(0, 0, width, height);
     ctx.font = '11px "Inter Variable", system-ui, sans-serif';
@@ -227,7 +350,7 @@ export default function mountInfoGain(figure) {
     ctx.strokeStyle = COLORS.grid;
     ctx.lineWidth = 1;
 
-    [0, 0.5, 1].forEach(h => {
+    for (let h = 0; h <= 1; h += 0.5) {
       ctx.beginPath();
       ctx.moveTo(left, Math.round(py(h)) + 0.5);
       ctx.lineTo(right, Math.round(py(h)) + 0.5);
@@ -235,7 +358,7 @@ export default function mountInfoGain(figure) {
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(h), left - 6, py(h));
-    });
+    }
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -243,8 +366,6 @@ export default function mountInfoGain(figure) {
     ctx.fillText('fraction of yes, p', px(0.5), bottom + 6);
     ctx.fillText('1', px(1), bottom + 6);
 
-    ctx.strokeStyle = COLORS.muted;
-    ctx.lineWidth = 2;
     ctx.beginPath();
 
     for (let i = 0; i <= 100; i++) {
@@ -257,75 +378,80 @@ export default function mountInfoGain(figure) {
       }
     }
 
+    ctx.strokeStyle = COLORS.muted;
+    ctx.lineWidth = 2;
     ctx.stroke();
+    ctx.lineTo(px(1), py(0));
+    ctx.lineTo(px(0), py(0));
+    ctx.fillStyle = COLORS.muted;
+    ctx.globalAlpha = deep ? 0.08 : 0.05;
+    ctx.fill();
+    ctx.globalAlpha = 1;
 
-    const { all, left: l, right: r, weighted } = result;
-    const children = [l, r].filter(s => s.n > 0);
+    const { left: l, right: r } = result;
+    const lp = pLeft.value;
+    const rp = pRight.value;
+    const ap = pAll.value;
 
     // Chord between the children: its height at p(S) is the weighted average entropy.
-    if (children.length === 2) {
+    if (l.n && r.n) {
       ctx.strokeStyle = COLORS.ink;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(px(l.p), py(entropy(l.p)));
-      ctx.lineTo(px(r.p), py(entropy(r.p)));
+      ctx.moveTo(px(lp), py(entropy(lp)));
+      ctx.lineTo(px(rp), py(entropy(rp)));
       ctx.stroke();
     }
 
     // The gain: from the weighted average up to Entropy(S).
     ctx.strokeStyle = COLORS.violet;
-    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = deep ? 0.3 : 0.18;
+    ctx.lineWidth = 9;
     ctx.beginPath();
-    ctx.moveTo(px(all.p), py(weighted));
-    ctx.lineTo(px(all.p), py(entropy(all.p)));
+    ctx.moveTo(px(ap), py(weighted.value));
+    ctx.lineTo(px(ap), py(entropy(ap)));
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 3;
     ctx.stroke();
 
     if (l.n) {
-      dot(ctx, px(l.p), py(entropy(l.p)), 4, COLORS.muted);
+      dot(ctx, px(lp), py(entropy(lp)), 4, COLORS.muted);
     }
 
     if (r.n) {
-      dot(ctx, px(r.p), py(entropy(r.p)), 4, COLORS.muted);
+      dot(ctx, px(rp), py(entropy(rp)), 4, COLORS.muted);
     }
 
-    dot(ctx, px(all.p), py(entropy(all.p)), 4, COLORS.ink);
+    dot(ctx, px(ap), py(entropy(ap)), 4, COLORS.ink);
 
     ctx.fillStyle = COLORS.ink;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
-    ctx.fillText('S', px(all.p) + 7, py(entropy(all.p)) - 3);
+    ctx.fillText('S', px(ap) + 7, py(entropy(ap)) - 3);
 
-    [[l, 'x ≤ t'], [r, 'x > t']].forEach(([s, text]) => {
-      if (s.n) {
-        ctx.textAlign = s.p > 0.75 ? 'right' : 'left';
-        ctx.fillText(text, px(s.p) + (s.p > 0.75 ? -7 : 7), py(entropy(s.p)) + 16);
-      }
-    });
+    const childLabel = (p, text) => {
+      ctx.textAlign = p > 0.75 ? 'right' : 'left';
+      ctx.fillText(text, px(p) + (p > 0.75 ? -7 : 7), py(entropy(p)) + 16);
+    };
+
+    if (l.n) {
+      childLabel(lp, 'x ≤ t');
+    }
+
+    if (r.n) {
+      childLabel(rp, 'x > t');
+    }
   }
 
-  function draw() {
+  function render() {
     if (!strip.width || !curve.width) {
       return;
     }
 
-    const result = split(points, t);
-    const { all, left, right, weighted, gain } = result;
-    const row = (name, set) => el('tr', {},
-      el('td', {}, name), el('td', {}, String(set.yes)), el('td', {}, String(set.no)),
-      el('td', {}, `${set.n}/${all.n}`), el('td', {}, fmt(entropy(set.p), 3)));
-
-    drawStrip(result);
-    drawCurve(result);
-
-    numbers.replaceChildren(
-      el('table', { class: 'vz-table', style: 'margin-top:0' },
-        el('thead', {}, el('tr', {},
-          el('th', {}, 'Set'), el('th', {}, 'Yes'), el('th', {}, 'No'), el('th', {}, 'Weight'), el('th', {}, 'Entropy'))),
-        el('tbody', {}, row('S', all), row('x ≤ t', left), row('x > t', right))),
-      el('p', { style: 'margin:.6rem 0 0' },
-        `Weighted entropy = ${left.n}/${all.n} × ${fmt(entropy(left.p), 3)} + ${right.n}/${all.n} × ${fmt(entropy(right.p), 3)} = ${fmt(weighted, 3)}`),
-      el('p', { style: 'margin:.25rem 0 0' }, 'Gain = ', el('b', {}, `${fmt(entropy(all.p), 3)} − ${fmt(weighted, 3)} = ${fmt(gain, 3)} bits`))
-    );
+    drawStrip();
+    drawCurve();
   }
 
   let dragging = false;
@@ -333,8 +459,7 @@ export default function mountInfoGain(figure) {
   const setFromPointer = event => {
     const { x } = pointerPosition(strip.canvas, event);
 
-    t = Math.min(X_MAX, Math.max(0, dx(x)));
-    draw();
+    setThreshold(Math.min(X_MAX, Math.max(0, dx(x))), true);
   };
 
   strip.canvas.addEventListener('pointerdown', event => {
@@ -359,5 +484,5 @@ export default function mountInfoGain(figure) {
     }
   });
 
-  draw();
+  update();
 }

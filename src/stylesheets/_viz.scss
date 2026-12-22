@@ -1,66 +1,100 @@
 // Interactive figures (javascripts/weekN.js). A figure is hidden until its script has built it, so a
 // page without JavaScript shows no empty frames.
+//
+// The frame, its controls and its read-outs share the values below, one set for each theme: the light
+// theme is lit from above (white controls with a sheen, shadows that soften with distance), the dark one
+// is a set of lifted navy surfaces with hairlines and a little glow on what is active (a glow on the white
+// page would wash out). Every change of state that moves (a press, a hover, a sliding thumb, a growing bar)
+// animates only transforms and opacity, which the compositor runs.
 .viz {
+  --vz-card-bg: var(--surface);
+  --vz-card-line: var(--line);
+  --vz-card-shadow: 0 1px 1px rgba(15, 23, 42, .03), 0 2px 6px -2px rgba(15, 23, 42, .05), 0 22px 44px -30px rgba(15, 23, 42, .32);
+  --vz-aurora: radial-gradient(26rem 6rem at 0 0, rgba(109, 40, 217, .07), transparent 70%),
+    radial-gradient(22rem 6rem at 100% 0, rgba(37, 99, 235, .06), transparent 70%);
+  --vz-accent-line: linear-gradient(90deg, transparent 4%, rgba(109, 40, 217, .4) 30%, rgba(37, 99, 235, .45) 58%, rgba(27, 175, 122, .35) 82%, transparent 96%);
+  --vz-stage-bg: linear-gradient(180deg, #fbfcfe, var(--surface-2));
+  --vz-stage-shadow: inset 0 1px 2px rgba(15, 23, 42, .045);
+  --vz-tile-bg: linear-gradient(180deg, var(--surface), #fafbfd);
+  --vz-tile-shadow: 0 1px 2px rgba(15, 23, 42, .04), inset 0 1px 0 #fff;
+  --vz-control-bg: linear-gradient(180deg, #fff, #f5f7fb);
+  --vz-control-line: #d5dce6;
+  --vz-control-shadow: 0 1px 2px rgba(15, 23, 42, .06), inset 0 1px 0 #fff;
+  --vz-control-lift: 0 7px 16px -9px rgba(15, 23, 42, .32);
+  --vz-press: inset 0 1px 2px rgba(15, 23, 42, .14);
+  --vz-primary-bg: linear-gradient(180deg, #3f86f8, #2563eb);
+  --vz-primary-line: #1f58d8;
+  --vz-primary-shadow: 0 1px 2px rgba(29, 78, 216, .3), inset 0 1px 0 rgba(255, 255, 255, .22);
+  --vz-primary-lift: 0 10px 22px -10px rgba(37, 99, 235, .75);
+  --vz-seg-bg: var(--surface-3);
+  --vz-seg-inset: inset 0 1px 2px rgba(15, 23, 42, .06);
+  --vz-thumb-bg: linear-gradient(180deg, #fff, #fbfcfe);
+  --vz-thumb-shadow: 0 1px 2px rgba(15, 23, 42, .1), 0 2px 6px -2px rgba(15, 23, 42, .12), inset 0 0 0 1px rgba(15, 23, 42, .06);
+  --vz-track: #e2e7ef;
+  --vz-fill-from: #5a97f8;
+  --vz-fill-to: #2563eb;
+  --vz-knob: #fff;
+  --vz-knob-line: rgba(15, 23, 42, .14);
+  --vz-knob-shadow: 0 1px 2px rgba(15, 23, 42, .2), 0 3px 8px -2px rgba(15, 23, 42, .18);
+  --vz-halo: rgba(37, 99, 235, .14);
+  --vz-glow: rgba(37, 99, 235, .28);
+  --vz-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.6l3 3 3-3' fill='none' stroke='%2364748b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
+  position: relative;
   display: none;
   margin: 2rem 0 2.25rem;
   overflow: hidden;
-  background-color: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  background: var(--vz-card-bg);
+  border: 1px solid var(--vz-card-line);
+  border-radius: 1rem;
+  box-shadow: var(--vz-card-shadow);
 
   &.is-ready {
     display: block;
   }
 
+  // A hairline of the accent colours along the top edge.
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 1;
+    height: 1px;
+    background: var(--vz-accent-line);
+    pointer-events: none;
+  }
+
+  // The header is the title alone, on a faint wash of the accent colours.
   &__head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .35rem .65rem;
-    padding: .8rem 1.1rem;
-    background: linear-gradient(180deg, var(--surface), var(--surface-2));
+    gap: .4rem .7rem;
+    padding: .8rem 1.25rem .75rem;
+    background: var(--vz-aurora), linear-gradient(180deg, var(--surface), var(--surface-2));
     border-bottom: 1px solid var(--line);
-  }
-
-  &__badge {
-    display: inline-flex;
-    align-items: center;
-    gap: .35rem;
-    padding: .15rem .55rem;
-    font-size: .6875rem;
-    font-weight: 700;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-    color: var(--violet);
-    background-color: var(--violet-soft);
-    border: 1px solid var(--violet-line);
-    border-radius: 999px;
-
-    &::before {
-      content: "";
-      width: .4rem;
-      height: .4rem;
-      background-color: currentColor;
-      border-radius: 50%;
-    }
   }
 
   &__title {
     margin: 0;
-    font-size: 1rem;
+    font-size: 1.0625rem;
     font-weight: 650;
+    line-height: 1.35;
+    letter-spacing: -.01em;
     color: var(--ink);
+    text-wrap: balance;
   }
 
   &__body {
-    padding: 1rem 1.1rem 1.1rem;
+    padding: 1.1rem 1.25rem 1.25rem;
   }
 
   &__caption {
-    padding: .75rem 1.1rem .85rem;
+    padding: .8rem 1.25rem .9rem;
     font-size: .875rem;
-    line-height: 1.55;
+    line-height: 1.6;
     color: var(--muted);
     background-color: var(--surface-2);
     border-top: 1px solid var(--line);
@@ -73,8 +107,13 @@
   canvas {
     display: block;
     width: 100%;
-    border-radius: var(--radius-sm);
+    border-radius: .625rem;
     -webkit-tap-highlight-color: transparent;
+
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
   }
 
   svg {
@@ -83,15 +122,62 @@
   }
 }
 
+:root[data-theme="dark"] .viz {
+  --vz-card-bg: linear-gradient(180deg, #111a2c, #0e1525 18rem);
+  --vz-card-line: rgba(148, 163, 184, .14);
+  --vz-card-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 2px 6px rgba(0, 0, 0, .25), 0 26px 52px -30px rgba(0, 0, 0, .9);
+  --vz-aurora: radial-gradient(26rem 6rem at 0 0, rgba(167, 139, 250, .14), transparent 70%),
+    radial-gradient(22rem 6rem at 100% 0, rgba(96, 165, 250, .11), transparent 70%);
+  --vz-accent-line: linear-gradient(90deg, transparent 4%, rgba(167, 139, 250, .55) 30%, rgba(96, 165, 250, .6) 58%, rgba(52, 195, 143, .45) 82%, transparent 96%);
+  --vz-stage-bg: linear-gradient(180deg, #121b2f, #10182a);
+  --vz-stage-shadow: inset 0 1px 3px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .015);
+  --vz-tile-bg: linear-gradient(180deg, #162036, #121b2e);
+  --vz-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+  --vz-control-bg: linear-gradient(180deg, #1d2842, #18223a);
+  --vz-control-line: #2e3c59;
+  --vz-control-shadow: 0 1px 2px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .06);
+  --vz-control-lift: 0 8px 20px -8px rgba(0, 0, 0, .7);
+  --vz-press: inset 0 1px 3px rgba(0, 0, 0, .5);
+  --vz-primary-bg: linear-gradient(180deg, #82b9fb, #5d9ef0);
+  --vz-primary-line: #93c5fd;
+  --vz-primary-shadow: 0 1px 2px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .35);
+  --vz-primary-lift: 0 10px 26px -10px rgba(96, 165, 250, .75);
+  --vz-seg-bg: #0f1727;
+  --vz-seg-inset: inset 0 1px 3px rgba(0, 0, 0, .45);
+  --vz-thumb-bg: linear-gradient(180deg, #24314d, #1d2842);
+  --vz-thumb-shadow: 0 1px 2px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 0 0 1px rgba(148, 163, 184, .14);
+  --vz-track: #222f4a;
+  --vz-fill-from: #3b82f6;
+  --vz-fill-to: #7ab4fb;
+  --vz-knob: #e9f1fc;
+  --vz-knob-line: rgba(255, 255, 255, .5);
+  --vz-knob-shadow: 0 1px 3px rgba(0, 0, 0, .6), 0 0 12px -2px rgba(96, 165, 250, .5);
+  --vz-halo: rgba(96, 165, 250, .22);
+  --vz-glow: rgba(96, 165, 250, .4);
+  --vz-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.6l3 3 3-3' fill='none' stroke='%2394a3b8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
+  .viz__head {
+    background: var(--vz-aurora), linear-gradient(180deg, #131c30, #111a2c);
+    border-bottom-color: rgba(148, 163, 184, .12);
+  }
+
+  .viz__caption {
+    background-color: #0f1727;
+    border-top-color: rgba(148, 163, 184, .12);
+  }
+}
+
 .vz-stage {
   position: relative;
-  background-color: var(--surface-2);
+  background: var(--vz-stage-bg);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: .7rem;
+  box-shadow: var(--vz-stage-shadow);
 
   &--plain {
     background: none;
     border: 0;
+    box-shadow: none;
   }
 
   &--draw canvas {
@@ -121,12 +207,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .55rem .9rem;
-  margin-top: .85rem;
+  gap: .6rem 1rem;
+  margin-top: .9rem;
 
   &:first-child {
     margin-top: 0;
-    margin-bottom: .85rem;
+    margin-bottom: .9rem;
   }
 }
 
@@ -134,87 +220,201 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .4rem;
+  gap: .45rem;
 }
 
 .vz-label {
-  font-size: .75rem;
-  font-weight: 650;
-  letter-spacing: .04em;
+  font-size: .6875rem;
+  font-weight: 700;
+  letter-spacing: .07em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
+// --- Buttons ------------------------------------------------------------------------------------
+
 .vz-btn {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: .35rem;
+  gap: .45rem;
   height: 2rem;
-  padding: 0 .75rem;
+  padding: 0 .8rem;
   font-size: .8125rem;
   font-weight: 600;
   line-height: 1;
+  letter-spacing: .005em;
   color: var(--ink);
   white-space: nowrap;
-  background-color: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: .55rem;
-  box-shadow: var(--shadow-sm);
-  transition: background-color .15s, border-color .15s, color .15s;
+  background: var(--vz-control-bg);
+  border: 1px solid var(--vz-control-line);
+  border-radius: .6rem;
+  box-shadow: var(--vz-control-shadow);
+  transition: transform .16s var(--ease), border-color .15s, color .15s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 
-  &:hover {
-    background-color: var(--surface-3);
+  // The lifted shadow of a hover is drawn once and faded in: only its opacity changes.
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow: var(--vz-control-lift);
+    opacity: 0;
+    transition: opacity .2s var(--ease);
+    pointer-events: none;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: var(--line-strong);
+
+    &::after {
+      opacity: 1;
+    }
+  }
+
+  &:active:not(:disabled) {
+    box-shadow: var(--vz-press);
+    transform: translateY(1px) scale(.98);
+
+    &::after {
+      opacity: 0;
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
 
   &:disabled {
     color: var(--faint);
-    background-color: var(--surface-2);
+    background: var(--surface-2);
+    border-color: var(--line);
     box-shadow: none;
-    cursor: default;
+    cursor: not-allowed;
   }
 
   &--primary {
     color: var(--on-accent);
-    background-color: var(--primary);
-    border-color: var(--primary);
+    background: var(--vz-primary-bg);
+    border-color: var(--vz-primary-line);
+    box-shadow: var(--vz-primary-shadow);
 
-    &:hover {
-      background-color: var(--primary-strong);
+    &::after {
+      box-shadow: var(--vz-primary-lift);
     }
+
+    &:hover:not(:disabled) {
+      border-color: var(--vz-primary-line);
+    }
+
+    &:active:not(:disabled) {
+      box-shadow: var(--vz-press);
+    }
+  }
+
+  // Play and pause glyphs before the label of a play/pause button.
+  &--play::before {
+    content: "";
+    flex: none;
+    width: .55rem;
+    height: .65rem;
+    background-color: currentColor;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
+
+  &--play[aria-pressed="true"]::before {
+    width: .6rem;
+    background: linear-gradient(90deg, currentColor 0 34%, transparent 34% 66%, currentColor 66%);
+    clip-path: none;
   }
 }
 
+// --- Segmented control --------------------------------------------------------------------------
+
 .vz-seg {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   flex-wrap: wrap;
-  padding: 2px;
-  background-color: var(--surface-3);
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  background: var(--vz-seg-bg);
   border: 1px solid var(--line);
-  border-radius: .6rem;
+  border-radius: .7rem;
+  box-shadow: var(--vz-seg-inset);
 
   button {
+    position: relative;
+    z-index: 1;
     height: 1.75rem;
-    padding: 0 .65rem;
+    padding: 0 .75rem;
     font-size: .8125rem;
     font-weight: 600;
     color: var(--muted);
     white-space: nowrap;
     background: none;
     border: 0;
-    border-radius: .45rem;
-    transition: background-color .15s, color .15s;
+    border-radius: .5rem;
+    transition: color .2s var(--ease);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
 
     &:hover {
       color: var(--ink);
     }
 
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
+    }
+
     &[aria-pressed="true"] {
       color: var(--ink);
-      background-color: var(--surface);
-      box-shadow: var(--shadow-sm), 0 0 0 1px var(--line);
+      background: var(--vz-thumb-bg);
+      box-shadow: var(--vz-thumb-shadow);
     }
   }
+
+  &.has-thumb button[aria-pressed="true"] {
+    background: none;
+    box-shadow: none;
+  }
+
+  &__thumb {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: .5rem;
+    background: var(--vz-thumb-bg);
+    box-shadow: var(--vz-thumb-shadow);
+    transform-origin: 0 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  &.has-thumb &__thumb {
+    opacity: 1;
+  }
+}
+
+// --- Range --------------------------------------------------------------------------------------
+
+@mixin vz-knob {
+  width: 18px;
+  height: 18px;
+  background: var(--vz-knob);
+  border: 1px solid var(--vz-knob-line);
+  border-radius: 50%;
+  box-shadow: var(--vz-knob-shadow);
+  transition: transform .16s var(--ease), box-shadow .16s var(--ease);
 }
 
 .vz-range {
@@ -222,61 +422,229 @@
   grid-template-columns: auto minmax(5rem, var(--vz-range-width, 10rem)) 3.5rem;
   max-width: 100%;
   align-items: center;
-  gap: .5rem;
+  gap: .65rem;
   font-size: .8125rem;
+  font-weight: 550;
   color: var(--text);
-
-  input {
-    width: 100%;
-    accent-color: var(--primary);
-  }
 
   output {
     font-weight: 650;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
   }
+
+  &__track {
+    position: relative;
+    display: block;
+    min-width: 0;
+  }
+
+  // A tick under the track for every position of a slider that has few of them.
+  &__ticks {
+    position: absolute;
+    top: calc(50% + 7px);
+    right: 9px;
+    left: 9px;
+    height: 3px;
+    pointer-events: none;
+
+    i {
+      position: absolute;
+      top: 0;
+      width: 3px;
+      height: 3px;
+      margin-left: -1.5px;
+      background-color: var(--line-strong);
+      border-radius: 50%;
+    }
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 1.375rem;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: pan-y;
+
+    &:focus {
+      outline: none;
+    }
+
+    &::-webkit-slider-runnable-track {
+      height: 6px;
+      background: linear-gradient(90deg, var(--vz-fill-from), var(--vz-fill-to)) 0 0 / var(--vz-fill, 50%) 100% no-repeat, var(--vz-track);
+      border-radius: 999px;
+      box-shadow: inset 0 1px 1px rgba(15, 23, 42, .1);
+    }
+
+    &::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      margin-top: -6px;
+      @include vz-knob;
+    }
+
+    &::-moz-range-track {
+      height: 6px;
+      background: var(--vz-track);
+      border-radius: 999px;
+    }
+
+    &::-moz-range-progress {
+      height: 6px;
+      background: linear-gradient(90deg, var(--vz-fill-from), var(--vz-fill-to));
+      border-radius: 999px;
+    }
+
+    &::-moz-range-thumb {
+      box-sizing: border-box;
+      @include vz-knob;
+    }
+
+    &:hover::-webkit-slider-thumb {
+      box-shadow: var(--vz-knob-shadow), 0 0 0 5px var(--vz-halo);
+    }
+
+    &:hover::-moz-range-thumb {
+      box-shadow: var(--vz-knob-shadow), 0 0 0 5px var(--vz-halo);
+    }
+
+    &:active::-webkit-slider-thumb {
+      box-shadow: var(--vz-knob-shadow), 0 0 0 7px var(--vz-halo);
+      transform: scale(1.12);
+    }
+
+    &:active::-moz-range-thumb {
+      box-shadow: var(--vz-knob-shadow), 0 0 0 7px var(--vz-halo);
+      transform: scale(1.12);
+    }
+
+    &:focus-visible::-webkit-slider-thumb {
+      box-shadow: var(--vz-knob-shadow), 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
+    }
+
+    &:focus-visible::-moz-range-thumb {
+      box-shadow: var(--vz-knob-shadow), 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
+    }
+  }
 }
 
+// --- Select and checkbox ------------------------------------------------------------------------
+
 .vz-select {
+  -webkit-appearance: none;
+  appearance: none;
   height: 2rem;
-  padding: 0 1.75rem 0 .6rem;
+  max-width: 100%;
+  padding: 0 2rem 0 .7rem;
   font-size: .8125rem;
   font-weight: 550;
   color: var(--ink);
-  background-color: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: .55rem;
+  text-overflow: ellipsis;
+  background: var(--vz-chevron) no-repeat right .65rem center / .75rem, var(--vz-control-bg);
+  border: 1px solid var(--vz-control-line);
+  border-radius: .6rem;
+  box-shadow: var(--vz-control-shadow);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--line-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
 }
 
 .vz-check {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: .4rem;
+  gap: .5rem;
   font-size: .8125rem;
   font-weight: 550;
   color: var(--text);
   cursor: pointer;
+  user-select: none;
 
+  // The real checkbox, over the drawn box, transparent: it keeps the keyboard and the screen readers.
   input {
-    width: 1rem;
-    height: 1rem;
-    accent-color: var(--primary);
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: -.5625rem 0 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .vz-check__box {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.125rem;
+    height: 1.125rem;
+    background: var(--vz-control-bg);
+    border: 1px solid var(--vz-control-line);
+    border-radius: .35rem;
+    box-shadow: var(--vz-control-shadow);
+    transition: border-color .15s;
+
+    svg {
+      width: .875rem;
+      height: .875rem;
+      fill: none;
+      stroke: var(--on-accent);
+      stroke-width: 2.25;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0;
+      transform: scale(.4);
+      transition: opacity .15s, transform .24s cubic-bezier(.3, 1.5, .5, 1);
+    }
+  }
+
+  &:hover input:not(:checked) + .vz-check__box {
+    border-color: var(--line-strong);
+  }
+
+  input:checked + .vz-check__box {
+    background: var(--vz-primary-bg);
+    border-color: var(--vz-primary-line);
+    box-shadow: var(--vz-primary-shadow);
+
+    svg {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  input:focus-visible + .vz-check__box {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
 }
+
+// --- Read-outs ----------------------------------------------------------------------------------
 
 .vz-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
   gap: .5rem;
-  margin-top: .85rem;
+  margin-top: .9rem;
 }
 
 .vz-stat {
-  padding: .5rem .7rem;
-  background-color: var(--surface-2);
+  padding: .55rem .75rem .6rem;
+  background: var(--vz-tile-bg);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: .7rem;
+  box-shadow: var(--vz-tile-shadow);
 
   > span {
     display: block;
@@ -288,20 +656,24 @@
 
   > b {
     display: block;
+    margin-top: .15rem;
     font-size: 1.0625rem;
     font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -.01em;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
   }
 }
 
 .vz-panel {
-  padding: .8rem .9rem;
+  padding: .85rem .95rem;
   font-size: .875rem;
   line-height: 1.55;
-  background-color: var(--surface-2);
+  background: var(--vz-stage-bg);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: .7rem;
+  box-shadow: var(--vz-tile-shadow);
 
   > :last-child {
     margin-bottom: 0;
@@ -355,8 +727,8 @@
 // The one-number strips of the end-to-end figure (Week 4): a label above each strip.
 .vz-strips {
   display: grid;
-  gap: .6rem;
-  margin-top: .85rem;
+  gap: .7rem;
+  margin-top: .9rem;
 }
 
 .vz-strip__label {
@@ -368,6 +740,7 @@
 
 .vz-strip__score {
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 
@@ -382,8 +755,8 @@
 .vz-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: .35rem 1rem;
-  margin-top: .7rem;
+  gap: .4rem 1.1rem;
+  margin-top: .75rem;
   padding: 0;
   font-size: .8125rem;
   color: var(--text);
@@ -392,42 +765,82 @@
   li {
     display: inline-flex;
     align-items: center;
-    gap: .4rem;
+    gap: .45rem;
   }
 
   i {
     display: inline-block;
-    width: .8rem;
-    height: .8rem;
+    flex: none;
+    width: .75rem;
+    height: .75rem;
     border-radius: .2rem;
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .08);
+
+    &.is-circle {
+      border-radius: 50%;
+    }
+
+    &.is-square {
+      width: .7rem;
+      height: .7rem;
+      border-radius: .1rem;
+    }
+
+    &.is-triangle {
+      border-radius: 0;
+      box-shadow: none;
+      clip-path: polygon(50% 6%, 100% 94%, 0 94%);
+    }
   }
 }
 
-// Pseudocode listing with the current line highlighted (alpha-beta stepper).
+// Pseudocode listing with the current line highlighted (alpha-beta stepper). The highlight is one bar
+// that slides from line to line (a transform), under the text.
 .vz-code {
   margin: 0;
   padding: .5rem 0;
+  overflow-x: auto;
   font-family: var(--font-mono);
   font-size: .75rem;
   line-height: 1.6;
   color: var(--ink);
-  background-color: var(--surface);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: .7rem;
+  box-shadow: var(--vz-tile-shadow);
+  transition: opacity .25s var(--ease);
 
-  div {
+  &__lines {
+    position: relative;
+    width: max-content;
+    min-width: 100%;
+  }
+
+  // The lines are positioned, so that they are drawn over the bar, which comes first.
+  &__lines > div {
+    position: relative;
     padding: 0 .75rem;
     white-space: pre;
-    border-left: 3px solid transparent;
-    transition: background-color .15s;
   }
 
-  .is-active {
-    background-color: var(--amber-soft);
-    border-left-color: var(--amber);
+  &__lines > &__mark {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 1.6em;
+    padding: 0;
+    background: linear-gradient(90deg, var(--amber-soft), transparent 140%);
+    border-left: 3px solid var(--amber);
+    opacity: 0;
+    transition: transform .22s var(--ease), opacity .2s;
   }
 
-  .is-muted {
+  &.is-current &__lines > &__mark {
+    opacity: 1;
+  }
+
+  &:not(.is-current) {
     color: var(--faint);
   }
 }
@@ -445,25 +858,56 @@
 }
 
 .vz-card {
-  padding: .65rem .8rem;
+  position: relative;
+  isolation: isolate;
+  padding: .7rem .85rem;
   font-size: .875rem;
   font-weight: 550;
-  line-height: 1.35;
+  line-height: 1.4;
   text-align: left;
   color: var(--text);
-  background-color: var(--surface);
+  background: var(--vz-tile-bg);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  transition: border-color .15s, box-shadow .15s, background-color .15s;
+  border-radius: .7rem;
+  box-shadow: var(--vz-tile-shadow);
+  transition: transform .2s var(--ease), border-color .15s, color .15s;
+  -webkit-tap-highlight-color: transparent;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow: var(--vz-control-lift);
+    opacity: 0;
+    transition: opacity .2s var(--ease);
+    pointer-events: none;
+  }
 
   &:hover {
     border-color: var(--line-strong);
-    box-shadow: var(--shadow);
+    transform: translateY(-1px);
+
+    &::after {
+      opacity: 1;
+    }
+  }
+
+  &:active {
+    transform: translateY(0) scale(.99);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
 
   &[aria-pressed="true"] {
+    color: var(--ink);
+    background: var(--primary-soft);
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px var(--primary-soft);
+    box-shadow: 0 0 0 3px var(--vz-halo);
   }
 }
 
@@ -474,23 +918,54 @@
 }
 
 .vz-token {
-  padding: .3rem .6rem;
+  position: relative;
+  isolation: isolate;
+  padding: .3rem .65rem;
   font-family: var(--font-mono);
   font-size: .8125rem;
   color: var(--ink);
-  background-color: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: .45rem;
-  transition: background-color .15s, border-color .15s, color .15s;
+  background: var(--vz-control-bg);
+  border: 1px solid var(--vz-control-line);
+  border-radius: .5rem;
+  box-shadow: var(--vz-control-shadow);
+  transition: transform .16s var(--ease), border-color .15s, color .15s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow: var(--vz-primary-lift);
+    opacity: 0;
+    transition: opacity .2s var(--ease);
+    pointer-events: none;
+  }
 
   &:hover {
     border-color: var(--primary);
   }
 
+  &:active {
+    transform: translateY(1px) scale(.98);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
   &[aria-pressed="true"] {
     color: var(--on-accent);
-    background-color: var(--primary);
-    border-color: var(--primary);
+    background: var(--vz-primary-bg);
+    border-color: var(--vz-primary-line);
+    box-shadow: var(--vz-primary-shadow);
+
+    &::after {
+      opacity: 1;
+    }
   }
 }
 
@@ -506,37 +981,40 @@
   border: 0;
 }
 
-// Read-out that follows the crosshair of a line chart.
+// Read-out that follows the crosshair of a line chart: a pane of frosted glass over the plot.
 .vz-tip {
   position: absolute;
   z-index: 2;
   display: none;
   min-width: 7rem;
-  padding: .45rem .6rem;
+  padding: .5rem .65rem;
   font-size: .75rem;
   line-height: 1.5;
   white-space: nowrap;
   pointer-events: none;
   background-color: var(--overlay-bg);
   border: 1px solid var(--line);
-  border-radius: .5rem;
-  box-shadow: var(--shadow);
+  border-radius: .6rem;
+  box-shadow: var(--shadow-lg);
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.4);
 
   &__x {
     margin-bottom: .15rem;
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
     color: var(--muted);
   }
 
   &__row {
     display: flex;
     align-items: center;
-    gap: .4rem;
+    gap: .45rem;
 
     i {
       width: .75rem;
-      height: 2px;
-      border-radius: 1px;
+      height: 3px;
+      border-radius: 2px;
     }
 
     b {
@@ -551,8 +1029,12 @@
 }
 
 .vz-chart {
-  margin-top: .85rem;
-  background-color: var(--surface);
+  margin-top: .9rem;
+  background: var(--surface);
+
+  :root[data-theme="dark"] & {
+    background: #0f1727;
+  }
 }
 
 .vz-table {
@@ -563,7 +1045,7 @@
   border-collapse: collapse;
 
   th, td {
-    padding: .35rem .5rem;
+    padding: .4rem .55rem;
     text-align: right;
     border-top: 1px solid var(--line);
   }
@@ -575,10 +1057,14 @@
   thead th {
     font-size: .6875rem;
     font-weight: 700;
-    letter-spacing: .05em;
+    letter-spacing: .06em;
     text-transform: uppercase;
     color: var(--muted);
     border-top: 0;
+  }
+
+  tbody tr {
+    transition: background-color .2s;
   }
 
   .is-current td {
@@ -602,6 +1088,20 @@
   }
 }
 
+.vz-table .is-muted td {
+  color: var(--faint);
+}
+
+// A table wider than a phone (the steps of the attention figure) scrolls sideways instead of being cut off, and
+// keeps each vector on one line.
+.vz-table-wrap {
+  overflow-x: auto;
+
+  td {
+    white-space: nowrap;
+  }
+}
+
 // Wide figures scroll sideways on small screens instead of shrinking their text.
 .vz-scroll {
   overflow-x: auto;
@@ -611,6 +1111,18 @@
   }
 }
 
+.vz-narration {
+  min-height: 3.2em;
+  margin: 0 0 .35rem;
+  font-size: .9375rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+// --- Alpha-beta (alphabeta.js) ------------------------------------------------------------------
+
+// The tree keeps its elements from step to step; a step changes their classes, and the colours and the
+// fading of pruned branches follow by transitions.
 .vz-tree {
   width: 100%;
   height: auto;
@@ -623,7 +1135,10 @@
   &__value {
     font-size: 13px;
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
     fill: var(--ink);
+    transform-box: fill-box;
+    transform-origin: center;
 
     &.is-muted {
       font-weight: 600;
@@ -644,6 +1159,7 @@
   &__window {
     font-size: 10.5px;
     font-weight: 650;
+    font-variant-numeric: tabular-nums;
     fill: var(--viz-amber-ink);
   }
 
@@ -654,18 +1170,90 @@
     text-anchor: start !important;
     fill: var(--faint);
   }
+
+  .ab-edge {
+    stroke: var(--line-strong);
+    stroke-width: 1.3;
+    stroke-linecap: round;
+    transition: stroke .3s, stroke-width .3s, opacity .45s var(--ease);
+
+    &.is-used {
+      stroke: var(--muted);
+      stroke-width: 1.7;
+    }
+
+    &.is-pruned {
+      opacity: .3;
+    }
+  }
+
+  .ab-cut line {
+    stroke: var(--ink);
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-dasharray: 20;
+    stroke-dashoffset: 20;
+    transition: stroke-dashoffset .35s var(--ease);
+  }
+
+  .ab-cut.is-on line {
+    stroke-dashoffset: 0;
+  }
+
+  .ab-node {
+    transition: opacity .45s var(--ease);
+
+    .ab-shape {
+      fill: var(--surface);
+      stroke: var(--line-strong);
+      stroke-width: 1.3;
+      stroke-linejoin: round;
+      transition: fill .3s, stroke .3s, stroke-width .3s;
+    }
+
+    &.is-active .ab-shape {
+      fill: var(--amber-soft);
+      stroke: var(--viz-yellow);
+      stroke-width: 1.8;
+    }
+
+    &.is-done .ab-shape {
+      fill: var(--primary-soft);
+      stroke: var(--viz-blue);
+      stroke-width: 1.8;
+    }
+
+    &.is-current .ab-shape {
+      stroke: var(--viz-amber);
+      stroke-width: 2.6;
+    }
+
+    &.is-pruned {
+      opacity: .3;
+    }
+  }
+
+  .ab-window rect {
+    fill: var(--amber-soft);
+    stroke: var(--amber-line);
+  }
+
+  .ab-window {
+    opacity: 0;
+    transition: opacity .25s var(--ease);
+
+    &.is-on {
+      opacity: 1;
+    }
+  }
+
+  // The soft light that travels with the call being executed.
+  .ab-focus {
+    transition: transform .32s cubic-bezier(.3, 1.1, .4, 1), opacity .3s;
+  }
 }
 
-.vz-narration {
-  min-height: 3.2em;
-  margin: 0 0 .35rem;
-  font-size: .9375rem;
-  color: var(--ink);
-}
-
-.vz-code {
-  overflow-x: auto;
-}
+// --- Bayesian network (bn.js) -------------------------------------------------------------------
 
 .vz-bn {
   display: block;
@@ -677,10 +1265,58 @@
     text-anchor: middle;
   }
 
+  &__edge {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.6;
+    transition: stroke .3s, opacity .3s;
+  }
+
+  // The signal that runs along an edge while its child is drawn.
+  &__pulse {
+    fill: none;
+    stroke: var(--viz-amber);
+    stroke-width: 3;
+    stroke-linecap: round;
+    opacity: 0;
+  }
+
+  &__node {
+    fill: var(--surface);
+    stroke: var(--line-strong);
+    stroke-width: 1.6;
+    transition: fill .2s, stroke .2s, stroke-width .2s;
+
+    &.is-known {
+      stroke: var(--viz-blue);
+    }
+
+    &.is-on {
+      fill: var(--viz-blue);
+      stroke: var(--viz-blue);
+    }
+
+    &.is-drawing {
+      stroke: var(--viz-amber);
+      stroke-width: 3;
+    }
+  }
+
+  &__glow {
+    fill: var(--viz-blue);
+    opacity: 0;
+    transition: opacity .35s var(--ease);
+
+    &.is-on {
+      opacity: .2;
+    }
+  }
+
   &__letter {
     font-size: 16px;
     font-weight: 700;
     fill: var(--ink);
+    transition: fill .28s;
 
     &.is-on {
       fill: var(--on-accent);
@@ -703,6 +1339,11 @@
     fill: var(--viz-amber-ink);
   }
 
+  &__tag-box {
+    fill: var(--amber-soft);
+    stroke: var(--amber-line);
+  }
+
   &__tuple {
     margin: .6rem 0 .2rem;
     font-family: var(--font-mono);
@@ -717,9 +1358,22 @@
   }
 }
 
+// --- k-nearest neighbours (knn.js) --------------------------------------------------------------
+
+// The canvas of the decision regions (WebGL) lies under the canvas of the points, which takes the input.
+.vz-layers {
+  position: relative;
+
+  > canvas + canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+}
+
 .vz-votes {
   display: grid;
-  gap: .35rem;
+  gap: .4rem;
 }
 
 .vz-vote {
@@ -738,16 +1392,21 @@
   &__track {
     height: .6rem;
     overflow: hidden;
-    background-color: var(--surface-3);
+    background-color: var(--vz-track);
     border-radius: 999px;
+    box-shadow: inset 0 1px 1px rgba(15, 23, 42, .08);
   }
 
+  // The bar slides in from the left (a transform): its rounded end keeps its shape at every length.
   &__bar {
     height: 100%;
     border-radius: 999px;
-    transition: width .2s var(--ease);
+    transform: translateX(-100%);
+    transition: transform .45s var(--ease);
   }
 }
+
+// --- Information gain (infogain.js) -------------------------------------------------------------
 
 .vz-gain {
   display: grid;
@@ -783,12 +1442,14 @@
   }
 
   &__title {
-    margin: 0 0 .3rem;
+    margin: 0 0 .35rem;
     font-size: .8125rem;
     font-weight: 650;
     color: var(--ink);
   }
 }
+
+// --- Attention (attention.js) -------------------------------------------------------------------
 
 .vz-arcs {
   display: block;
@@ -800,10 +1461,19 @@
     text-anchor: middle;
   }
 
+  // The arcs keep their elements: a new query token morphs them (d, stroke width and opacity).
+  &__arc {
+    fill: none;
+    stroke: var(--viz-blue);
+    stroke-linecap: round;
+    transition: d .45s var(--ease), stroke-width .45s var(--ease), opacity .45s var(--ease);
+  }
+
   &__word {
     font-family: var(--font-mono);
     font-size: 15px;
     fill: var(--ink);
+    transition: fill .25s;
 
     &.is-selected {
       font-weight: 700;
@@ -821,10 +1491,15 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     fill: var(--muted);
+    transition: opacity .25s;
 
     &.is-largest {
       font-weight: 750;
       fill: var(--primary-strong);
+    }
+
+    &.is-hidden {
+      opacity: 0;
     }
   }
 }
@@ -839,6 +1514,17 @@
     dominant-baseline: middle;
   }
 
+  rect {
+    transition: fill .35s var(--ease);
+  }
+
+  &__row {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2;
+    transition: transform .3s cubic-bezier(.3, 1.15, .4, 1) !important;
+  }
+
   &__key {
     font-family: var(--font-mono);
     font-size: 12px;
@@ -851,6 +1537,7 @@
     font-size: 12px;
     text-anchor: end;
     fill: var(--muted);
+    transition: fill .25s;
 
     &.is-selected {
       font-weight: 700;
@@ -861,6 +1548,7 @@
   &__value {
     font-size: 12px;
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
     text-anchor: middle;
     fill: var(--ink);
 
@@ -902,16 +1590,22 @@
       text-anchor: middle;
     }
   }
+
+  &__value {
+    fill: var(--viz-blue);
+    transition: r .4s var(--ease), opacity .4s var(--ease);
+  }
+
+  &__output {
+    transition: transform .45s cubic-bezier(.3, 1.15, .4, 1);
+  }
 }
 
-.vz-table .is-muted td {
-  color: var(--faint);
-}
+// --- Sampling (sampling.js) ---------------------------------------------------------------------
 
-// Probability bars of the sampling figure.
 .vz-bars {
   display: grid;
-  gap: .3rem;
+  gap: .35rem;
   margin-top: .75rem;
 }
 
@@ -926,6 +1620,7 @@
     font-family: var(--font-mono);
     color: var(--ink);
     text-align: right;
+    transition: color .2s;
   }
 
   &__track {
@@ -933,21 +1628,40 @@
     height: .9rem;
   }
 
+  // The bar and the tick of the samples move by transforms: the bar slides out of its clipped track,
+  // the tick is a full-width layer moved by its share.
+  &__clip {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 0 5px 5px 0;
+  }
+
   &__fill {
     height: 100%;
-    background-color: var(--brand);
-    border-radius: 0 4px 4px 0;
-    transition: width .25s var(--ease);
+    background: var(--brand);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 62%, var(--surface)), var(--brand));
+    border-radius: 0 5px 5px 0;
+    transform: translateX(-100%);
+    transition: transform .4s var(--ease);
   }
 
   &__sample {
     position: absolute;
-    top: -3px;
-    bottom: -3px;
-    width: 2px;
-    margin-left: -1px;
-    background-color: var(--ink);
-    border-radius: 1px;
+    inset: -3px 0;
+    pointer-events: none;
+    transition: transform .4s var(--ease), opacity .2s;
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -1px;
+      width: 2px;
+      background-color: var(--ink);
+      border-radius: 1px;
+    }
   }
 
   &__value {
@@ -975,19 +1689,21 @@
 
 .vz-generated {
   margin: .9rem 0 0;
-  padding: .7rem .9rem;
+  padding: .75rem .95rem;
   font-family: var(--font-mono);
   font-size: .9375rem;
   color: var(--ink);
-  background-color: var(--surface-2);
+  background: var(--vz-stage-bg);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: .7rem;
+  box-shadow: var(--vz-stage-shadow);
 
   mark {
-    padding: 0 .15rem;
+    display: inline-block;
+    padding: 0 .2rem;
     color: var(--ink);
     background-color: var(--amber-line);
-    border-radius: .25rem;
+    border-radius: .3rem;
   }
 
   &__next {
@@ -995,16 +1711,44 @@
   }
 }
 
+// --- EU AI Act (aiact.js) -----------------------------------------------------------------------
+
 .vz-pyramid {
   display: block;
   width: 100%;
   height: auto;
+  overflow: visible;
 
+  // The tiers are separated by lines of the card's own colour; the chosen one is outlined in ink, lifted and
+  // fully opaque.
   &__tier {
     cursor: pointer;
     outline: none;
+    transition: transform .3s cubic-bezier(.3, 1.2, .45, 1);
 
-    &:focus-visible polygon {
+    .vz-pyramid__shape {
+      stroke: var(--surface);
+      stroke-width: 1.5;
+      stroke-linejoin: round;
+      opacity: .72;
+      transition: opacity .25s, stroke-width .25s;
+    }
+
+    &:hover .vz-pyramid__shape {
+      opacity: .9;
+    }
+
+    &.is-selected {
+      transform: translateY(-3px);
+
+      .vz-pyramid__shape {
+        stroke: var(--ink);
+        stroke-width: 2.5;
+        opacity: 1;
+      }
+    }
+
+    &:focus-visible .vz-pyramid__shape {
       stroke: var(--primary);
       stroke-width: 3px;
     }
@@ -1027,14 +1771,27 @@
   }
 }
 
+.vz-fade {
+  animation: vz-fade-in .35s var(--ease);
+}
+
+@keyframes vz-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
 .vz-verdict {
   margin: .7rem 0 0;
   padding-top: .6rem;
   border-top: 1px solid var(--line);
 }
 
-// Dead reckoning (drift.js): the planned polygon, the driven paths and where they end. (.viz .drift:
-// the general .viz svg rule would otherwise stretch the plot to the full width.)
+// --- Dead reckoning (drift.js) ------------------------------------------------------------------
+
+// The planned polygon, the driven paths and where they end. (.viz .drift: the general .viz svg rule
+// would otherwise stretch the plot to the full width.)
 .viz .drift {
   display: block;
   width: 100%;
@@ -1054,15 +1811,47 @@
     stroke: var(--primary);
     stroke-width: 2;
     stroke-linejoin: round;
-    opacity: .4;
+    stroke-linecap: round;
+    opacity: .38;
 
     &.is-first {
-      opacity: .9;
+      opacity: .95;
     }
+  }
+
+  .drift-glow {
+    fill: none;
+    stroke: var(--primary);
+    stroke-width: 7;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    opacity: .12;
   }
 
   .drift-end {
     fill: var(--primary);
+    stroke: var(--surface);
+    stroke-width: 1.5;
+  }
+
+  .drift-miss {
+    fill: none;
+    stroke: var(--red);
+    stroke-width: 1.5;
+    stroke-dasharray: 3 4;
+    opacity: 0;
+    transition: opacity .4s var(--ease);
+
+    &.is-on {
+      opacity: .75;
+    }
+  }
+
+  .drift-target {
+    fill: none;
+    stroke: var(--red);
+    stroke-width: 1.5;
+    opacity: .35;
   }
 
   .drift-start {
@@ -1078,16 +1867,127 @@
     height: 0;
     border-top: 2px dashed var(--faint);
     border-radius: 0;
+    box-shadow: none;
   }
 
   &--run {
     width: 1.2rem;
     height: 3px;
     background-color: var(--primary);
+    box-shadow: none;
   }
 
   &--start {
     background-color: var(--red);
     border-radius: 50%;
+  }
+}
+
+// --- River crossing (river.js) ------------------------------------------------------------------
+
+// The rest of its look is in _diagrams.scss, shared with the drawings of the river in the pages.
+.viz .wgc-scene {
+  .wgc-scene__rim {
+    fill: none;
+    stroke: rgba(255, 255, 255, .35);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+
+  .wgc-scene__wake {
+    fill: none;
+    stroke: var(--wgc-wave);
+    stroke-width: 1.5;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  // The boat rows: it picks up speed and slows down at the far bank.
+  &.is-animated .wgc-scene__token, &.is-animated .wgc-scene__boat {
+    transition: transform .8s cubic-bezier(.55, 0, .25, 1);
+  }
+}
+
+.viz .wgc-graph {
+  .wgc-edge {
+    stroke-dasharray: 1;
+    animation: vz-draw .5s var(--ease) both;
+    transition: stroke .3s, stroke-width .3s;
+  }
+
+  .wgc-node {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: vz-pop .45s cubic-bezier(.3, 1.4, .5, 1) both;
+  }
+
+  .wgc-node rect {
+    transition: fill .3s, stroke .3s, stroke-width .3s;
+  }
+
+  .wgc-node__badge {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: vz-pop .35s cubic-bezier(.3, 1.5, .5, 1) both;
+  }
+}
+
+@keyframes vz-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes vz-pop {
+  from {
+    opacity: 0;
+    transform: scale(.55);
+  }
+}
+
+// --- Reduced motion -----------------------------------------------------------------------------
+
+// Every figure jumps to its new state (the scripts do the same for the drawings on canvas).
+@media (prefers-reduced-motion: reduce) {
+  .viz *, .viz *::before, .viz *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
+
+// --- Phones -------------------------------------------------------------------------------------
+
+@include media-breakpoint-down(sm) {
+  .viz {
+    &__head {
+      padding: .75rem 1rem;
+    }
+
+    &__body {
+      padding: 1rem;
+    }
+
+    &__caption {
+      padding: .75rem 1rem .85rem;
+    }
+  }
+
+  .vz-controls {
+    gap: .55rem .75rem;
+  }
+
+  .vz-bar {
+    grid-template-columns: 4.5rem minmax(0, 1fr) 4.9rem 2.5rem;
+    gap: .45rem;
+  }
+
+  .vz-vote {
+    grid-template-columns: 4rem minmax(0, 1fr) 6.75rem;
+    gap: .5rem;
   }
 }

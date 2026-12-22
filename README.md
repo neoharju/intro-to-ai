@@ -232,6 +232,43 @@ of the simplified English and the search come next, then the settings of reading
 theme, table of contents) in one group. Once the page scrolls, a soft shadow lifts the bar off it (a
 scroll-driven animation; in browsers without them the line under the bar stays alone).
 
+## The interactive figures
+
+Every figure is a `<figure class="viz" data-viz="…">` in the page, built by its script in `src/javascripts/viz/`
+through `mountAll` (`viz/lib.js`) and framed by `_viz.scss`: a card whose header is the figure's title alone (no
+badge), the figure, and the caption. Its controls are real form controls drawn by CSS (buttons, segmented controls whose
+selection slides to the chosen option, sliders with a filled track and a tick for each position when they have few,
+checkboxes, selects), so they work with the keyboard and screen readers, with a focus ring and a pressed state.
+What moves in the frame (a press, a hover, the thumb of a segmented control, the vote bars of the k-NN figure, the
+probability bars of the sampling figure, the highlighted line of the alpha-beta pseudocode) is animated by
+transforms and opacity only, which the browser's compositor runs. The read-outs use tabular figures, so numbers do
+not shift as they change. The light theme is lit from above (white controls with a sheen, shadows that soften with
+distance); the dark one is made of lifted navy surfaces with hairlines and a little glow on what is active.
+
+A figure moves to each new state instead of jumping to it. Its drawing follows the state on springs
+(`createAnimator` and `createSpring` in `viz/lib.js`: critically damped, so they settle without overshooting, and
+they keep their speed when the target moves on), in one animation loop per figure that runs only while something
+moves, the figure is on screen and the tab is visible (`createLoop`), and allocates nothing in its frames. The
+decision line of the perceptron turns to its new place, the pruned branches of alpha-beta fade and their cuts draw
+themselves, the 1000 people of the Bayes figure change colour in a sweep across the grid, the threshold of the
+information gain glides to the next split, the arcs of the attention figure morph to a new query token, the curve
+of the positional encoding morphs from one dimension to the next, and the numbers of the read-outs count to their
+new values (`stat`; values that change continuously, during a played run or while a slider is dragged, are shown
+exactly at once). With reduced motion, every figure jumps to its new state.
+
+The canvases are drawn at the screen's pixel ratio, up to 2. Markers and dots are drawn from small pictures made
+once for each shape, size and colour, each with a soft shadow, which drawn on the canvas itself would cost a blur
+for every marker in every frame.
+
+The decision regions of the k-NN figure (Week 3) are computed by the GPU (`viz/knn-field.js`, WebGL 2): a fragment
+shader classifies every pixel of the plot by its k nearest training points, with the same rule as the figure's own
+code, once for each change of k, distance or data, and a second pass draws the result as a pale tint with an
+anti-aliased contour along the borders between the regions, cross-fading from the previous regions. A new set of
+regions is computed in bands, a few rows a frame, sized by the GPU time they take where the browser can measure it,
+so that no frame waits for a whole field on a slower GPU; the old regions stay until the new ones are complete.
+Without WebGL 2, or while its context is lost, the figure draws its regions itself, as before, in blocks of
+6 × 6 pixels. The context is given back when the reader leaves the page.
+
 ## Text size
 
 The "Aa" menu (`src/javascripts/font-size-menu.js`) sets `data-font-size="large"` or `"xlarge"` on `<html>`,
@@ -399,8 +436,9 @@ What a reader downloads and what the browser does, and how to keep it small:
   come into view. On Lighthouse's mobile profile (slow 4G, a 4 times slower CPU) Week 3's blocking time went from
   3.0 s to 0.35 s and its DOMContentLoaded from 4.2 to 2.6 s; a change of week by the router is set up in 1.0 s
   instead of 5.1 s.
-- **Figures and header.** The decision regions of the k-NN figure are computed without allocations into one
-  `ImageData` (12 times faster). The network in the header is drawn in a worker
+- **Figures and header.** The decision regions of the k-NN figure are computed by the GPU (see "The interactive
+  figures"); without WebGL 2, without allocations into one `ImageData` (12 times faster than the first version).
+  The network in the header is drawn in a worker
   (`src/javascripts/hero-render.js`, on an OffscreenCanvas that `hero.js` hands over; on the page itself in a
   browser whose workers cannot draw), with every frame of a screen of up to 100 Hz and every second (third,
   fourth) frame of a faster one: 60 to 100 times a second, also while the page is busy (the wave of a change of

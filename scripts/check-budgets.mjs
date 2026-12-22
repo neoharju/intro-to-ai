@@ -32,18 +32,25 @@ const BUDGETS = {
   'javascripts/quiz.js': 30 * KB,
   'javascripts/highlight.js': 15 * KB,
   'javascripts/katex.js': 90 * KB,
-  'stylesheets/main.css': 33 * KB,
+  // Raised from 33 kB: the frame and controls of the interactive figures (_viz.scss), drawn in both themes with
+  // depth (layered shadows, hairlines), the sliding thumb of the segmented controls, sliders with a filled track,
+  // drawn checkboxes and selects, and their states (3.4 kB).
+  'stylesheets/main.css': 35 * KB,
   'stylesheets/math.css': 5 * KB,
   'pages.json': 7 * KB,
   'sw.js': 3.5 * KB,
 };
-const WEEK = 13 * KB;
+// Raised from 13 kB: the decision regions of Week 3's k-NN figure computed by the GPU (viz/knn-field.js with its
+// shaders, 2.6 kB), and the figures that move to each new state instead of jumping (Week 3: 14.2 kB).
+const WEEK = 15.5 * KB;
 const CHUNKS = 12 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised
-// from 80 kB: the figure of Week 4 on weight initialization (viz/init.js, 2.6 kB).
-const FIRST_VISIT = 82 * KB;
+// from 80 kB: the figure of Week 4 on weight initialization (viz/init.js, 2.6 kB). Raised from 82 kB: the new
+// frame of the figures and their motion, in every week (_viz.scss and viz/lib.js: springs, counting read-outs,
+// markers with soft shadows, 5.9 kB), and Week 3's decision regions on the GPU (Week 3: 89.1 kB).
+const FIRST_VISIT = 91 * KB;
 
 const problems = [];
 const sizes = new Map();

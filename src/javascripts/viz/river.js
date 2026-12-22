@@ -1,5 +1,5 @@
 import { GOAL, ITEMS, NAMES, START, bfs, label, moves, neighbours, side } from './river-core';
-import { button, createLoop, el, frame, observeResize, prefersReducedMotion, stat, svg } from './lib';
+import { button, createLoop, el, frame, observeResize, prefersReducedMotion, stat, svg, uid } from './lib';
 
 // The scene: two banks with the river in between; every item has a fixed place on either bank. The
 // compact layout is for narrow screens, where the wide one would shrink its labels too much.
@@ -40,6 +40,7 @@ function describe(state) {
 
 export default function mountRiver(figure) {
   const { body } = frame(figure, 'Wolf, goat and cabbage: find the way across');
+  const ids = { bank: uid('wgc-bank'), water: uid('wgc-water'), shine: uid('wgc-shine'), shade: uid('wgc-shade') };
   let state = START;
   let history = [START];
   let discovered = new Set([START]);
@@ -55,9 +56,12 @@ export default function mountRiver(figure) {
   const sceneStage = el('div', { class: 'vz-stage', style: 'padding:.5rem' }, scene);
   let layout = null;
   let boat;
+  let wake;
   let tokens;
 
-  // Draws the banks, the river, the boat and the items for the wide or the compact layout.
+  // Draws the banks, the river, the boat and the items for the wide or the compact layout. The banks and the
+  // water are lit from above (gradients of their theme colours), every item stands on a soft shadow and has
+  // a sheen, and the boat leaves a wake when it sets off.
   function buildScene(next) {
     const { W, BANK } = next;
     const waves = [];
@@ -70,10 +74,17 @@ export default function mountRiver(figure) {
       }));
     }
 
+    const stop = (offset, style) => svg('stop', { offset, style });
+
     layout = next;
-    boat = svg('path', { class: 'wgc-boat wgc-scene__boat', d: `M0 0 h${next.boat} l-${next.boat * 0.18} 18 h-${next.boat * 0.64} z` });
+    boat = svg('g', { class: 'wgc-scene__boat' },
+      svg('path', { class: 'wgc-boat', d: `M0 0 h${next.boat} l-${next.boat * 0.18} 18 h-${next.boat * 0.64} z` }),
+      svg('path', { class: 'wgc-scene__rim', d: `M1.5 1.25 h${next.boat - 3}` }));
+    wake = [0, 1].map(() => svg('ellipse', { class: 'wgc-scene__wake', rx: next.boat * 0.55, ry: 6 }));
     tokens = Object.fromEntries(ITEMS.map(item => [item, svg('g', { class: `wgc-token wgc-token--${item} wgc-scene__token` },
+      svg('ellipse', { class: 'wgc-scene__shadow', cy: 21, rx: 19, ry: 5, fill: `url(#${ids.shade})` }),
       svg('circle', { r: 23 }),
+      svg('circle', { r: 23, fill: `url(#${ids.shine})` }),
       svg('text', { y: 1 }, item),
       svg('text', { class: 'wgc-scene__name', y: 36 }, NAMES[item]))]));
 
@@ -81,15 +92,42 @@ export default function mountRiver(figure) {
     scene.classList.remove('is-animated');
     scene.setAttribute('viewBox', `0 0 ${W} ${H}`);
     scene.replaceChildren(
+      svg('defs', {},
+        svg('linearGradient', { id: ids.bank, x1: 0, y1: 0, x2: 0, y2: 1 },
+          stop('0', 'stop-color:var(--wgc-bank);stop-opacity:.75'), stop('1', 'stop-color:var(--wgc-bank)')),
+        svg('linearGradient', { id: ids.water, x1: 0, y1: 0, x2: 0, y2: 1 },
+          stop('0', 'stop-color:var(--wgc-river);stop-opacity:.8'), stop('.6', 'stop-color:var(--wgc-river)'),
+          stop('1', 'stop-color:var(--wgc-wave);stop-opacity:.45')),
+        svg('radialGradient', { id: ids.shine, cx: '.36', cy: '.3', r: '.75' },
+          stop('0', 'stop-color:#fff;stop-opacity:.42'), stop('.45', 'stop-color:#fff;stop-opacity:.08'), stop('1', 'stop-color:#fff;stop-opacity:0')),
+        svg('radialGradient', { id: ids.shade },
+          stop('0', 'stop-color:#000;stop-opacity:.32'), stop('1', 'stop-color:#000;stop-opacity:0'))),
       svg('rect', { class: 'wgc-bank', x: 0, y: 0, width: W, height: H, rx: 14 }),
+      svg('rect', { x: 0, y: 0, width: W, height: H, rx: 14, fill: `url(#${ids.bank})` }),
       svg('rect', { class: 'wgc-river', x: BANK, y: 0, width: river, height: H }),
+      svg('rect', { x: BANK, y: 0, width: river, height: H, fill: `url(#${ids.water})` }),
       ...waves,
       svg('text', { class: 'wgc-zone', x: BANK / 2, y: 16 }, 'left bank'),
       svg('text', { class: 'wgc-zone', x: W - BANK / 2, y: 16 }, 'right bank'),
+      ...wake,
       boat,
       ...Object.values(tokens)
     );
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => scene.classList.add('is-animated')));
+  }
+
+  // Two rings of water spread from where the boat set off.
+  function ripple(x, y) {
+    if (prefersReducedMotion() || !wake[0].animate) {
+      return;
+    }
+
+    wake.forEach((ring, i) => {
+      ring.setAttribute('cx', x);
+      ring.setAttribute('cy', y);
+      ring.animate([{ opacity: 0.55, transform: 'scale(.5)' }, { opacity: 0, transform: 'scale(1.5)' }],
+        { duration: 900, delay: i * 160, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'backwards' });
+    });
   }
 
   const chooseLayout = () => {
@@ -97,6 +135,7 @@ export default function mountRiver(figure) {
 
     if (next !== layout) {
       buildScene(next);
+      boatAt = null;
       renderScene();
     }
   };
@@ -261,6 +300,9 @@ export default function mountRiver(figure) {
 
   // --- drawing ---
 
+  // The bank the boat was drawn at (null before the first drawing and after a change of layout).
+  let boatAt = null;
+
   function place(node, x, y) {
     node.style.transform = `translate(${x}px, ${y}px)`;
   }
@@ -275,9 +317,25 @@ export default function mountRiver(figure) {
       place(tokens[item], side(state, item) ? W - BANK + x : x, y);
     });
 
-    place(boat, farmer ? W - BANK - layout.boat - 8 : BANK + 8, H - 30);
+    const boatX = farmer ? W - BANK - layout.boat - 8 : BANK + 8;
+
+    if (boatAt !== null && boatAt !== farmer) {
+      ripple((boatAt ? W - BANK - layout.boat - 8 : BANK + 8) + layout.boat / 2, H - 21);
+    }
+
+    boatAt = farmer;
+    place(boat, boatX, H - 30);
     scene.setAttribute('aria-label', describe(state));
   }
+
+  // The elements of the diagram, kept while their states stay found: a state that is found pops in, an edge
+  // draws itself, and a travelled edge or a visited state changes colour by a transition.
+  const edgeLayer = svg('g');
+  const nodeLayer = svg('g');
+  const edges = new Map();
+  const nodes = new Map();
+
+  graph.append(edgeLayer, nodeLayer);
 
   function renderGraph() {
     const onPath = (a, b) => {
@@ -286,37 +344,69 @@ export default function mountRiver(figure) {
       return pairs.some(list => list.some((s, i) => i > 0 && ((list[i - 1] === a && s === b) || (list[i - 1] === b && s === a))));
     };
 
-    graph.replaceChildren();
-
     // Edges run between the centres; the opaque nodes drawn afterwards cover their ends.
     LAYOUT.forEach(([a]) => neighbours(a).forEach(b => {
-      if (a < b && discovered.has(a) && discovered.has(b)) {
-        const [x1, y1] = POSITION.get(a);
-        const [x2, y2] = POSITION.get(b);
+      if (a >= b) {
+        return;
+      }
 
-        graph.append(svg('line', { class: `wgc-edge${onPath(a, b) ? ' is-travelled' : ''}`, x1, y1, x2, y2 }));
+      const key = a * 16 + b;
+      let edge = edges.get(key);
+
+      if (discovered.has(a) && discovered.has(b)) {
+        if (!edge) {
+          const [x1, y1] = POSITION.get(a);
+          const [x2, y2] = POSITION.get(b);
+
+          edge = svg('line', { x1, y1, x2, y2, pathLength: 1 });
+          edges.set(key, edge);
+          edgeLayer.append(edge);
+        }
+
+        edge.setAttribute('class', `wgc-edge${onPath(a, b) ? ' is-travelled' : ''}`);
+      } else if (edge) {
+        edge.remove();
+        edges.delete(key);
       }
     }));
 
     LAYOUT.forEach(([s]) => {
+      let node = nodes.get(s);
+
       if (!discovered.has(s)) {
+        if (node) {
+          node.group.remove();
+          nodes.delete(s);
+        }
+
         return;
       }
 
       const [x, y] = POSITION.get(s);
-      const classes = ['wgc-node', s === state ? 'is-current' : '', s === GOAL ? 'is-goal' : '', solution.includes(s) ? 'is-solution' : '']
-        .filter(Boolean).join(' ');
-      const group = svg('g', { class: classes },
-        svg('rect', { x: x - NODE_W / 2, y: y - NODE_H / 2, width: NODE_W, height: NODE_H, rx: NODE_H / 2 }),
-        svg('text', { x, y: y + 0.5, class: 'wgc-notation' }, notation(s, true)));
 
-      if (visitOrder.has(s)) {
-        group.append(
-          svg('circle', { class: 'wgc-node__order', cx: x - NODE_W / 2 + 2, cy: y - NODE_H / 2 + 1, r: 8 }),
-          svg('text', { class: 'wgc-node__order-text', x: x - NODE_W / 2 + 2, y: y - NODE_H / 2 + 1.5 }, String(visitOrder.get(s))));
+      if (!node) {
+        node = {
+          group: svg('g', {},
+            svg('rect', { x: x - NODE_W / 2, y: y - NODE_H / 2, width: NODE_W, height: NODE_H, rx: NODE_H / 2 }),
+            svg('text', { x, y: y + 0.5, class: 'wgc-notation' }, notation(s, true))),
+          order: null,
+        };
+        nodes.set(s, node);
+        nodeLayer.append(node.group);
       }
 
-      graph.append(group);
+      node.group.setAttribute('class', ['wgc-node', s === state ? 'is-current' : '', s === GOAL ? 'is-goal' : '',
+        solution.includes(s) ? 'is-solution' : ''].filter(Boolean).join(' '));
+
+      if (visitOrder.has(s) && !node.order) {
+        node.order = svg('g', { class: 'wgc-node__badge' },
+          svg('circle', { class: 'wgc-node__order', cx: x - NODE_W / 2 + 2, cy: y - NODE_H / 2 + 1, r: 8 }),
+          svg('text', { class: 'wgc-node__order-text', x: x - NODE_W / 2 + 2, y: y - NODE_H / 2 + 1.5 }, String(visitOrder.get(s))));
+        node.group.append(node.order);
+      } else if (!visitOrder.has(s) && node.order) {
+        node.order.remove();
+        node.order = null;
+      }
     });
 
     graph.setAttribute('aria-label', `State transition diagram with ${discovered.size} of 10 states found: `

@@ -6,11 +6,27 @@ const ARC_H = 172;
 // Baseline of the words; each word's weight is written below it.
 const BASE_Y = 128;
 
+// Whether paths can morph: the CSS property d (Chrome, Firefox) can be transitioned, the attribute cannot.
+const MORPH = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('d', 'path("M0 0")');
+
+// Sets a path's shape, by the CSS property where it morphs, and by the attribute everywhere.
+function shape(path, d) {
+  path.setAttribute('d', d);
+
+  if (MORPH) {
+    path.style.d = `path("${d}")`;
+  }
+}
+
 export default function mountAttention(figure) {
   const { body } = frame(figure, 'Self-attention weights, step by step');
   let sentence = 0;
   let causal = false;
   let selected = 1;
+  // The elements of the current sentence (made again only when the sentence changes): the token buttons,
+  // the arcs and words, the cells of the heat map and the circles of the plane.
+  let built = -1;
+  let parts = null;
 
   const arcs = svg('svg', {
     viewBox: `0 0 ${ARC_W} ${ARC_H}`,
@@ -52,17 +68,32 @@ export default function mountAttention(figure) {
     steps
   );
 
+  function build(words) {
+    const buttons = words.map((word, i) => el('button', {
+      type: 'button',
+      class: 'vz-token',
+      onClick: () => { selected = i; render(); },
+    }, word));
+    const arcPaths = words.map(() => svg('path', { class: 'vz-arcs__arc' }));
+    const wordTexts = words.map(word => svg('text', { class: 'vz-arcs__word' }, word));
+    const weightTexts = words.map(() => svg('text', { class: 'vz-arcs__weight' }));
+
+    tokens.replaceChildren(...buttons);
+    arcs.replaceChildren(...arcPaths, ...wordTexts, ...weightTexts);
+    parts = { buttons, arcPaths, wordTexts, weightTexts, heat: null, plane: null };
+    built = sentence;
+  }
+
   function render() {
     const words = SENTENCES[sentence];
     const rows = attention(words, causal);
     const row = rows[selected];
 
-    tokens.replaceChildren(...words.map((word, i) => el('button', {
-      type: 'button',
-      class: 'vz-token',
-      'aria-pressed': String(i === selected),
-      onClick: () => { selected = i; render(); },
-    }, word)));
+    if (built !== sentence) {
+      build(words);
+    }
+
+    parts.buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === selected)));
 
     renderArcs(words, row);
     renderHeat(words, rows);
@@ -76,41 +107,37 @@ export default function mountAttention(figure) {
       + (causal && selected < words.length - 1 ? ' With the causal mask it cannot use the words after it.' : '');
   }
 
+  // Every arc is a cubic curve (a self-loop or a quadratic arch, written as a cubic), so that a new query
+  // token morphs each arc into its new place instead of redrawing it; a masked arc lies flat and fades out.
   function renderArcs(words, row) {
     const n = words.length;
     const gap = ARC_W / n;
     const cx = i => gap * (i + 0.5);
     const baseY = BASE_Y;
+    const foot = baseY - 14;
     // Height of the apex above the start of an arc; the control point is twice as high.
     const arcHeight = distance => Math.min(baseY - 30, 22 + distance * 0.26);
     const largest = Math.max(...row.weights);
-
-    arcs.replaceChildren();
+    const point = (x, y) => `${fmt(x, 1).replace('−', '-')},${fmt(y, 1).replace('−', '-')}`;
 
     row.weights.forEach((w, j) => {
-      if (w <= 0) {
-        return;
-      }
-
+      const path = parts.arcPaths[j];
       const x1 = cx(selected);
       const x2 = cx(j);
-      const width = 1 + 11 * w;
-      const opacity = 0.25 + 0.75 * w;
 
       if (j === selected) {
-        arcs.append(svg('path', {
-          d: `M${x1 - 10},${baseY - 14} C${x1 - 26},${baseY - 64} ${x1 + 26},${baseY - 64} ${x1 + 10},${baseY - 14}`,
-          fill: 'none', stroke: COLORS.blue, 'stroke-width': width, 'stroke-linecap': 'round', opacity,
-        }));
+        shape(path, `M${point(x1 - 10, foot)} C${point(x1 - 26, baseY - 64)} ${point(x1 + 26, baseY - 64)} ${point(x1 + 10, foot)}`);
       } else {
-        const height = arcHeight(Math.abs(x2 - x1));
+        // The quadratic arch through (mid, foot − 2 height), as a cubic: control points 2/3 of the way to it.
+        const top = foot - (w > 0 ? arcHeight(Math.abs(x2 - x1)) * 2 : 0);
+        const mid = (x1 + x2) / 2;
 
-        arcs.append(svg('path', {
-          d: `M${x1},${baseY - 14} Q${(x1 + x2) / 2},${baseY - 14 - height * 2} ${x2},${baseY - 14}`,
-          fill: 'none', stroke: COLORS.blue, 'stroke-width': width, 'stroke-linecap': 'round', opacity,
-        }));
+        shape(path, `M${point(x1, foot)} C${point(x1 + (2 / 3) * (mid - x1), foot + (2 / 3) * (top - foot))} `
+          + `${point(x2 + (2 / 3) * (mid - x2), foot + (2 / 3) * (top - foot))} ${point(x2, foot)}`);
       }
 
+      path.style.strokeWidth = `${1 + 11 * w}px`;
+      path.style.opacity = w > 0 ? String(0.25 + 0.75 * w) : '0';
     });
 
     // Every word with the weight that the selected word gives it (none for masked words). Equal weights
@@ -118,81 +145,85 @@ export default function mountAttention(figure) {
     words.forEach((word, i) => {
       const masked = causal && i > selected;
       const w = row.weights[i];
+      const text = parts.weightTexts[i];
 
-      arcs.append(svg('text', {
-        x: cx(i),
-        y: baseY,
-        class: `vz-arcs__word${i === selected ? ' is-selected' : ''}${masked ? ' is-masked' : ''}`,
-      }, word));
-
-      if (!masked) {
-        arcs.append(svg('text', {
-          x: cx(i),
-          y: baseY + 22,
-          class: `vz-arcs__weight${w === largest ? ' is-largest' : ''}`,
-        }, fmt(w, 2)));
-      }
+      parts.wordTexts[i].setAttribute('x', cx(i));
+      parts.wordTexts[i].setAttribute('y', baseY);
+      parts.wordTexts[i].setAttribute('class', `vz-arcs__word${i === selected ? ' is-selected' : ''}${masked ? ' is-masked' : ''}`);
+      text.setAttribute('x', cx(i));
+      text.setAttribute('y', baseY + 22);
+      text.setAttribute('class', `vz-arcs__weight${w === largest ? ' is-largest' : ''}${masked ? ' is-hidden' : ''}`);
+      text.textContent = masked ? '' : fmt(w, 2);
     });
   }
 
+  // The cells keep their elements while the sentence stays; a change of mask recolours them (a transition of
+  // their fill), and the outline of the selected row slides to it.
   function renderHeat(words, rows) {
     const n = words.length;
     const cell = 46;
     const left = 74;
     const top = 58;
 
-    heat.setAttribute('viewBox', `0 0 ${left + n * cell + 4} ${top + n * cell + 4}`);
-    heat.replaceChildren();
+    if (!parts.heat) {
+      const queries = words.map((word, i) => svg('text', { x: left - 8, y: top + i * cell + cell / 2 }, word));
+      const cells = rows.map((r, i) => r.weights.map((w, j) => {
+        const x = left + j * cell;
+        const y = top + i * cell;
 
-    words.forEach((word, j) => {
-      heat.append(svg('text', {
-        x: left + j * cell + cell / 2, y: top - 8,
-        class: 'vz-heat__key', transform: `rotate(-35 ${left + j * cell + cell / 2} ${top - 8})`,
-      }, word));
-    });
+        return {
+          rect: svg('rect', { x: x + 1, y: y + 1, width: cell - 2, height: cell - 2, rx: 4 }),
+          title: svg('title'),
+          text: svg('text', { x: x + cell / 2, y: y + cell / 2 + 1 }),
+        };
+      }));
+      const outline = svg('rect', { class: 'vz-heat__row', x: left - 1, y: top - 1, width: n * cell + 2, height: cell + 2, rx: 5 });
+
+      cells.flat().forEach(c => c.rect.append(c.title));
+      heat.setAttribute('viewBox', `0 0 ${left + n * cell + 4} ${top + n * cell + 4}`);
+      heat.replaceChildren(
+        ...words.map((word, j) => svg('text', {
+          x: left + j * cell + cell / 2, y: top - 8,
+          class: 'vz-heat__key', transform: `rotate(-35 ${left + j * cell + cell / 2} ${top - 8})`,
+        }, word)),
+        ...queries,
+        ...cells.flat().flatMap(c => [c.rect, c.text]),
+        outline);
+      parts.heat = { queries, cells, outline };
+    }
+
+    const { queries, cells, outline } = parts.heat;
 
     rows.forEach((r, i) => {
-      heat.append(svg('text', { x: left - 8, y: top + i * cell + cell / 2, class: `vz-heat__query${i === selected ? ' is-selected' : ''}` }, words[i]));
+      queries[i].setAttribute('class', `vz-heat__query${i === selected ? ' is-selected' : ''}`);
 
       r.weights.forEach((w, j) => {
         const masked = r.scores[j] === -Infinity;
-        const x = left + j * cell;
-        const y = top + i * cell;
         const fill = masked ? COLORS.surface3 : sequential(0.05 + 0.95 * w);
-        const rect = svg('rect', { x: x + 1, y: y + 1, width: cell - 2, height: cell - 2, rx: 4, fill });
+        const c = cells[i][j];
 
-        rect.append(svg('title', {}, masked
+        c.rect.setAttribute('fill', fill);
+        c.title.textContent = masked
           ? `${words[i]} → ${words[j]}: masked (score −∞, weight 0)`
-          : `${words[i]} → ${words[j]}: score ${fmt(r.scores[j], 2)}, weight ${fmt(w, 3)}`));
-        heat.append(rect);
-        heat.append(svg('text', {
-          x: x + cell / 2, y: y + cell / 2 + 1,
-          class: `vz-heat__value${masked ? ' is-masked' : ''}`,
-          // Dark or white, whichever reads better on the cell (inline, so that it wins over the class).
-          style: masked ? undefined : `fill:${textOn(fill)}`,
-        }, masked ? '–' : fmt(w, 2)));
+          : `${words[i]} → ${words[j]}: score ${fmt(r.scores[j], 2)}, weight ${fmt(w, 3)}`;
+        c.text.setAttribute('class', `vz-heat__value${masked ? ' is-masked' : ''}`);
+        // Dark or white, whichever reads better on the cell (inline, so that it wins over the class).
+        c.text.setAttribute('style', masked ? '' : `fill:${textOn(fill)}`);
+        c.text.textContent = masked ? '–' : fmt(w, 2);
       });
     });
 
-    heat.append(svg('rect', {
-      x: left - 1, y: top + selected * cell - 1, width: n * cell + 2, height: cell + 2, rx: 5,
-      fill: 'none', stroke: COLORS.ink, 'stroke-width': 2,
-    }));
+    outline.style.transform = `translateY(${selected * cell}px)`;
   }
 
+  // The circles keep their elements while the sentence stays: a new query token resizes them and moves the
+  // output point (transitions).
   function renderPlane(words, row) {
     const left = 34;
     const bottom = 176;
     const size = 146;
     const px = v => left + v * size;
     const py = v => bottom - v * size;
-
-    plane.replaceChildren(
-      svg('line', { x1: left, y1: bottom, x2: left + size + 10, y2: bottom, stroke: COLORS.axis }),
-      svg('line', { x1: left, y1: bottom, x2: left, y2: bottom - size - 10, stroke: COLORS.axis }),
-      svg('text', { x: left + size / 2, y: bottom + 28, class: 'vz-plane__axis' }, 'finance →'),
-      svg('text', { x: left - 6, y: bottom - size - 14, class: 'vz-plane__axis is-start' }, '↑ nature')
-    );
 
     // Each distinct value vector once, labelled with its words.
     const seen = new Map();
@@ -208,21 +239,47 @@ export default function mountAttention(figure) {
       seen.get(key).weight += row.weights[j];
     });
 
-    seen.forEach(({ v, words: names, weight }) => {
-      plane.append(svg('circle', { cx: px(v[0]), cy: py(v[1]), r: 3 + 5 * weight, fill: COLORS.blue, opacity: 0.25 + 0.6 * weight }));
+    if (!parts.plane) {
+      const circles = new Map();
+      const output = svg('g', { class: 'vz-plane__output' },
+        svg('circle', { r: 7, fill: COLORS.surface, stroke: COLORS.ink, 'stroke-width': 2.5 }),
+        svg('circle', { r: 3, fill: COLORS.ink }));
 
-      // Points on the horizontal axis get their label below it, others to the right.
-      plane.append(svg('text', {
-        x: px(v[0]) + (v[1] === 0 ? 0 : 9),
-        y: py(v[1]) + (v[1] === 0 ? 11 : 0),
-        class: `vz-plane__label${v[1] === 0 ? ' is-centred' : ''}`,
-      }, [...names].join(', ')));
+      plane.replaceChildren(
+        svg('line', { x1: left, y1: bottom, x2: left + size + 10, y2: bottom, stroke: COLORS.axis }),
+        svg('line', { x1: left, y1: bottom, x2: left, y2: bottom - size - 10, stroke: COLORS.axis }),
+        svg('text', { x: left + size / 2, y: bottom + 28, class: 'vz-plane__axis' }, 'finance →'),
+        svg('text', { x: left - 6, y: bottom - size - 14, class: 'vz-plane__axis is-start' }, '↑ nature'));
+
+      seen.forEach(({ v, words: names }, key) => {
+        const circle = svg('circle', { class: 'vz-plane__value', cx: px(v[0]), cy: py(v[1]) });
+
+        circles.set(key, circle);
+        plane.append(circle,
+          // Points on the horizontal axis get their label below it, others to the right.
+          svg('text', {
+            x: px(v[0]) + (v[1] === 0 ? 0 : 9),
+            y: py(v[1]) + (v[1] === 0 ? 11 : 0),
+            class: `vz-plane__label${v[1] === 0 ? ' is-centred' : ''}`,
+          }, [...names].join(', ')));
+      });
+
+      plane.append(output);
+      parts.plane = { circles, output };
+    }
+
+    seen.forEach(({ weight }, key) => {
+      const circle = parts.plane.circles.get(key);
+      const r = 3 + 5 * weight;
+
+      circle.setAttribute('r', r);
+      circle.style.r = `${r}px`;
+      circle.style.opacity = String(0.25 + 0.6 * weight);
     });
 
     const [ox, oy] = row.output;
 
-    plane.append(svg('circle', { cx: px(ox), cy: py(oy), r: 7, fill: COLORS.surface, stroke: COLORS.ink, 'stroke-width': 2.5 }));
-    plane.append(svg('circle', { cx: px(ox), cy: py(oy), r: 3, fill: COLORS.ink }));
+    parts.plane.output.style.transform = `translate(${px(ox)}px, ${py(oy)}px)`;
   }
 
   // One row per key: the dot product with the query, scaled, turned into a weight by the softmax of

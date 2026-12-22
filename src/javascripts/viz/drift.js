@@ -24,6 +24,30 @@ const toX = x => (x - 0.5 + VIEW) * SCALE;
 const toY = y => (VIEW - (y - APOTHEM)) * SCALE;
 const points = path => path.map(([x, y]) => `${fmt(toX(x), 1)},${fmt(toY(y), 1)}`).join(' ');
 
+// Sets the number of points of a polyline to `count` and the last one to (x, y), changing its list of points in
+// place: while the robots drive, a frame moves one point and adds a point only at a new corner.
+function extend(line, path, count, x, y) {
+  const list = line.points;
+
+  while (list.numberOfItems > count) {
+    list.removeItem(list.numberOfItems - 1);
+  }
+
+  while (list.numberOfItems < count) {
+    const [px, py] = path[list.numberOfItems];
+    const point = line.ownerSVGElement.createSVGPoint();
+
+    point.x = toX(px);
+    point.y = toY(py);
+    list.appendItem(point);
+  }
+
+  const lastPoint = list.getItem(count - 1);
+
+  lastPoint.x = toX(x);
+  lastPoint.y = toY(y);
+}
+
 export default function mountDrift(figure) {
   const { body } = frame(figure, 'Dead reckoning: why a robot misses its own starting point');
   let slip = 2;
@@ -41,6 +65,23 @@ export default function mountDrift(figure) {
     role: 'img',
     'aria-label': 'The planned 18-sided path as a dashed line and the paths that six robots actually drove.',
   });
+  // The elements of the drawing, made once: the plan, the glow under the first robot's path, each path with its
+  // end point and the line from its end back to the start (shown when the drive is over), and the start.
+  const trails = Array.from({ length: RUNS }, (x, k) => ({
+    line: svg('polyline', { class: `drift-run${k === 0 ? ' is-first' : ''}` }),
+    end: svg('circle', { class: 'drift-end', r: 4 }),
+    miss: svg('line', { class: 'drift-miss', x1: toX(0), y1: toY(0) }),
+  }));
+  const glow = svg('polyline', { class: 'drift-glow' });
+
+  plot.append(
+    svg('polygon', { class: 'drift-plan', points: points(plannedCorners(SIDES).slice(0, -1)) }),
+    glow,
+    ...trails.map(trail => trail.line),
+    ...trails.map(trail => trail.miss),
+    svg('circle', { class: 'drift-target', cx: toX(0), cy: toY(0), r: 13 }),
+    ...trails.map(trail => trail.end),
+    svg('circle', { class: 'drift-start', cx: toX(0), cy: toY(0), r: 6 }));
   const stage = el('div', { class: 'vz-stage', style: 'padding:.5rem' }, plot);
 
   const loop = createLoop(figure, dt => {
@@ -105,29 +146,32 @@ export default function mountDrift(figure) {
     const steps = SIDES * laps;
     const shown = Math.floor(progress * steps);
     const partial = progress * steps - shown;
-    const plan = plannedCorners(SIDES);
-
-    plot.replaceChildren(svg('polygon', { class: 'drift-plan', points: points(plan.slice(0, -1)) }));
 
     runs.forEach((path, k) => {
-      const visible = path.slice(0, shown + 1);
+      const trail = trails[k];
+      let x = path[shown][0];
+      let y = path[shown][1];
 
       // The side being driven, part of the way.
       if (shown < steps) {
-        const [ax, ay] = path[shown];
-        const [bx, by] = path[shown + 1];
-
-        visible.push([ax + (bx - ax) * partial, ay + (by - ay) * partial]);
+        x += (path[shown + 1][0] - x) * partial;
+        y += (path[shown + 1][1] - y) * partial;
+        extend(trail.line, path, shown + 2, x, y);
+      } else {
+        extend(trail.line, path, shown + 1, x, y);
       }
 
-      const end = visible[visible.length - 1];
+      if (k === 0) {
+        extend(glow, path, shown < steps ? shown + 2 : shown + 1, x, y);
+      }
 
-      plot.append(
-        svg('polyline', { class: `drift-run${k === 0 ? ' is-first' : ''}`, points: points(visible) }),
-        svg('circle', { class: 'drift-end', cx: toX(end[0]), cy: toY(end[1]), r: progress < 1 ? 5 : 4 }));
+      trail.end.setAttribute('cx', toX(x));
+      trail.end.setAttribute('cy', toY(y));
+      trail.end.setAttribute('r', progress < 1 ? 5 : 4);
+      trail.miss.setAttribute('x2', toX(x));
+      trail.miss.setAttribute('y2', toY(y));
+      trail.miss.classList.toggle('is-on', progress >= 1);
     });
-
-    plot.append(svg('circle', { class: 'drift-start', cx: toX(0), cy: toY(0), r: 6 }));
 
     if (progress >= 1) {
       const misses = runs.map(miss);
