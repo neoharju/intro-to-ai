@@ -7,6 +7,10 @@
 //   unknown   401, 403, 429 and 999 (the site turns robots away; a reader's browser usually gets the
 //             page), server errors and timeouts that the retry did not fix, other network errors
 //
+// A DOI (https://doi.org/...) leads to its publisher, and many publishers turn robots away. When one does,
+// the DOI system itself is asked whether the DOI is registered (its handle API): a registered DOI counts as
+// working, since the publisher keeps it pointing at the paper, and one that is not counts as broken.
+//
 // Exits with 1 if a link is broken. --report=FILE also writes the broken and unknown links as Markdown
 // (the text of the issue that the workflow opens), only if a link is broken.
 import { readdir, readFile, writeFile } from 'node:fs/promises';
@@ -104,6 +108,35 @@ async function check(url) {
   return result;
 }
 
+// Is this DOI registered? 1 is a registered handle, 100 an unknown prefix and 200 an unknown DOI
+// (https://www.doi.org/the-identifier/resources/factsheets/doi-resolution-documentation). Null if the
+// DOI system did not answer.
+async function registered(doi) {
+  try {
+    const response = await fetch(`https://doi.org/api/handles/${doi}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT) });
+    const { responseCode } = await response.json();
+
+    return responseCode === 1 ? true : responseCode === 100 || responseCode === 200 ? false : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+async function checkLink(url) {
+  const result = await check(url);
+  const doi = url.match(/^https:\/\/doi\.org\/(10\.\d{4,9}\/.+)$/);
+
+  if (doi && result.kind === 'unknown' && ROBOTS.has(Number(result.detail))) {
+    const known = await registered(doi[1]);
+
+    if (known !== null) {
+      return known ? { kind: 'ok', detail: 'registered DOI' } : { kind: 'broken', detail: 'DOI not registered' };
+    }
+  }
+
+  return result;
+}
+
 const links = await collect();
 const queue = [...links.keys()];
 const busy = new Map();
@@ -124,7 +157,7 @@ async function worker() {
     busy.set(host, (busy.get(host) || 0) + 1);
 
     try {
-      results.set(url, await check(url));
+      results.set(url, await checkLink(url));
     } finally {
       busy.set(host, busy.get(host) - 1);
     }

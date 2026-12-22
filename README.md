@@ -354,7 +354,9 @@ npm run check
 Every Monday, `.github/workflows/links.yml` asks every link to another site whether it still answers
 (`npm run links`, `scripts/check-links.mjs`). If a link is broken (404, 410, a name that does not resolve,
 an expired certificate), the open issue labelled `links` lists it, and the issue is closed when all links
-work again. Sites that turn robots away (401, 403, 429) are listed but do not count as broken.
+work again. Sites that turn robots away (401, 403, 429) are listed but do not count as broken; a DOI
+whose publisher turns the check away is looked up in the DOI system instead, and counts as working if it is
+registered.
 
 Every day, `.github/workflows/upstream.yml` compares the original course
 ([materiaalit/intro-to-ai](https://github.com/materiaalit/intro-to-ai), branch `gh-pages`) with the last
