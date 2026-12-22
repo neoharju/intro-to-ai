@@ -34,6 +34,12 @@ Compared with the original material:
   Bootstrap's JavaScript are gone (see "Performance"). The shared JavaScript and CSS are built from `src/`.
 - **Docker preview:** a `Dockerfile` and `compose.yaml` to preview the site locally.
 - **Corrections in weeks 1–7:** factual errors and broken code examples are corrected.
+- **The notes in a new voice:** the prose of weeks 1–7, with their bonus and extra sections, is rewritten after
+  the style of David Tong's lecture notes: each idea starts from the question it answers, is worked through
+  concrete examples, and is argued in prose instead of bold labels and lists. The exercises (which must match the
+  official course), the formulas, code, tables, diagrams and figures are as they were, and so are the anchors of
+  the sections. The rewrite also corrected small factual slips, such as the longest wavelength of Week 5's
+  positional encoding, SRGAN against bicubic interpolation and where a random forest draws its features.
 - **Removed:** the original course's Google Analytics tracking, cookie banner and disabled login form,
   unused images, and the icon and font files the pages never load.
 - **Design:** a new look (Inter font, a sticky top bar, a header for each week, cards for hints and
@@ -60,6 +66,12 @@ Compared with the original material:
 - **Specification gaming:** the AI Safety chapter of Week 7 (from the original course) has a figure of reward
   hacking: an agent that plans by value iteration for the points it is promised stops finishing a race once a
   bonus beside the track is worth enough (`src/javascripts/viz/specgaming.js`).
+- **Alignment in practice:** Week 7 ends with an optional section on what is actually done to language models:
+  supervised fine-tuning, reward models (logistic regression on pairs of answers), the KL-regularized objective
+  and its optimum, a Boltzmann distribution over answers, Goodhart's law when the reward model is optimized too
+  hard, DPO, how models are taught to refuse (refusal and borderline examples, red-teaming, Constitutional AI,
+  deliberative alignment, classifiers, data filtering and unlearning), why that training is shallow, and whose
+  values decide what is refused.
 - **Colour themes:** light and dark, following the device's setting by default.
 - **Text size:** normal, large or extra large reading text, from the "Aa" menu in the navigation bar.
 - **Search:** the search button at the right of the navigation bar, Ctrl+K (⌘K on a Mac) or the / key
