@@ -34,6 +34,10 @@ const BUDGETS = {
   'javascripts/hero-2d.js': 3 * KB,
   // The course map of the front page (course-map.js).
   'javascripts/home.js': 2 * KB,
+  // The drawing of the figures drawn off the page (Week 7's bonus: viz/offscreen.js), loaded only when one of them is
+  // built, in a worker; never part of a first visit. Raised from 4.75 kB: the training of the refusal figure and its
+  // surface in WebGL (refusal-render.js, refusal-field.js, refusal-core.js: 10.3 kB).
+  'javascripts/viz-worker.js': 17.5 * KB,
   'javascripts/main.js': 22 * KB,
   // Raised from 1 kB: it keeps displayed formulas inside the column (math-fit.js, breakable text).
   'javascripts/math.js': 2 * KB,
@@ -46,14 +50,18 @@ const BUDGETS = {
   'sw.js': 3.5 * KB,
 };
 const WEEK = 13 * KB;
+// Week 7 has the two figures of its bonus on alignment in practice (boltzmann.js, refusal.js, and the page side of
+// figures drawn in a worker, offscreen.js: 8.7 kB); what they draw and train is in viz-worker.js.
+const WEEK_LIMITS = { 7: 18 * KB };
 const CHUNKS = 12 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised
 // from 80 kB: the figure of Week 4 on weight initialization (viz/init.js, 2.6 kB). Raised from 82 kB: the WebGL 2
 // network of the header (hero-render.js, 19.6 kB more, all of it for the worker, which fetches it in parallel with
-// the page and runs it off the main thread; hero.js 0.4 kB) and the styles of the front page's course map (0.8 kB).
-const FIRST_VISIT = 104 * KB;
+// the page and runs it off the main thread; hero.js 0.4 kB), the styles of the front page's course map (0.8 kB) and
+// the figures of Week 7's bonus on alignment in practice (8.7 kB in week7.js).
+const FIRST_VISIT = 108 * KB;
 
 const problems = [];
 const sizes = new Map();
@@ -86,7 +94,7 @@ for (const chunk of chunks) {
 over('javascripts/chunks/*', chunkTotal, CHUNKS);
 
 for (const week of [1, 2, 3, 4, 5, 6, 7]) {
-  over(`javascripts/week${week}.js`, await gzipped(`javascripts/week${week}.js`), WEEK);
+  over(`javascripts/week${week}.js`, await gzipped(`javascripts/week${week}.js`), WEEK_LIMITS[week] || WEEK);
 }
 
 for (const [page, config] of Object.entries(site.pages).filter(([page]) => /^week\d/.test(page))) {
