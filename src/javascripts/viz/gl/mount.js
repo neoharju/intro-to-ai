@@ -1,0 +1,131 @@
+// What a figure's module needs to become a 3D figure (on the page, in the bundle of its week): mountScene starts it,
+// and the rest of the engine is loaded only then (host.js on the page, worker.js and the scene in the worker), so
+// that a week's first visit does not carry it. See "3D figures" in the README.
+//
+//   const scene = mountScene(stage, {
+//     scene: 'qlearning',                      // the scene module (viz/gl/scenes/qlearning.js)
+//     label: 'What the canvas shows',          // its aria-label
+//     aspect: 0.62, minHeight: 240, maxHeight: 460,
+//     init: { ... },                           // the scene's starting state
+//     onMessage: message => { ... },           // the scene's read-outs
+//     onFallback: () => { ... },               // no WebGL 2 here: build the 2D figure into the stage
+//   });
+//   scene.send({ type: 'params', ... });       // anything the scene understands
+//
+// mountScene returns null where WebGL 2 does not exist at all; then the figure builds its 2D drawing at once.
+import { COLORS, onThemeChange } from '../lib';
+import { pageSignal } from '../../page';
+import { SCRIPTS } from '../../scripts-url';
+
+const dark = () => document.documentElement.getAttribute('data-theme') === 'dark';
+
+export function mountScene(stage, options) {
+  if (typeof WebGL2RenderingContext !== 'function') {
+    return null;
+  }
+
+  const signal = pageSignal();
+  let handle = null;
+  let queue = [];
+
+  stage.classList.add('vz-gl');
+  import(new URL('gl/host.js', SCRIPTS).href).then(host => {
+    if (signal.aborted) {
+      return;
+    }
+
+    handle = host.attach(stage, { ...options, colors: { ...COLORS }, dark: dark() });
+    queue.forEach(([message, transfer]) => handle.send(message, transfer));
+    queue = null;
+  }, () => {
+    if (!signal.aborted) {
+      stage.classList.remove('vz-gl');
+      options.onFallback();
+    }
+  });
+
+  // The palette of the new theme, once viz/lib.js has read it.
+  onThemeChange(() => {
+    if (handle) {
+      handle.theme({ ...COLORS }, dark());
+    }
+  });
+
+  return {
+    send(message, transfer) {
+      if (handle) {
+        handle.send(message, transfer);
+      } else if (queue) {
+        queue.push([message, transfer]);
+      }
+    },
+  };
+}
+
+// A play button's loop (playButton in viz/lib.js) for a simulation that runs in the scene: the scene is told to run
+// or to stop, and tells when it stopped by itself (sync).
+export function remoteLoop(send) {
+  let running = false;
+  const listeners = [];
+  const set = (value, tell) => {
+    if (value !== running) {
+      running = value;
+      listeners.forEach(listener => listener(running));
+    }
+
+    if (tell) {
+      send({ type: 'run', running: value });
+    }
+  };
+
+  return {
+    start: () => set(true, true),
+    stop: () => set(false, true),
+    toggle: () => set(!running, true),
+    isRunning: () => running,
+    onChange: listener => listeners.push(listener),
+    sync: value => set(value, false),
+  };
+}
+
+// A loop that stands for another one, which can be swapped: a figure binds its play button to it before it knows
+// whether it will run in 3D (remoteLoop) or in 2D (createLoop of viz/lib.js), and swaps when it falls back.
+export function proxyLoop() {
+  let target = null;
+  let running = false;
+  const listeners = [];
+  const emit = value => {
+    if (value !== running) {
+      running = value;
+      listeners.forEach(listener => listener(value));
+    }
+  };
+
+  return {
+    start: () => target && target.start(),
+    stop: () => target && target.stop(),
+    toggle: () => target && target.toggle(),
+    isRunning: () => running,
+    onChange: listener => listeners.push(listener),
+    // Uses `next` from now on; it starts running if the previous one was.
+    use(next) {
+      const was = running;
+
+      if (target) {
+        target.stop();
+      }
+
+      target = next;
+      next.onChange(value => {
+        if (target === next) {
+          emit(value);
+        }
+      });
+      emit(next.isRunning());
+
+      if (was) {
+        next.start();
+      }
+    },
+  };
+}

@@ -1,0 +1,1 @@
+var t=new Map;function a(e){return t.has(e)||t.set(e,new Promise((o,r)=>{let n=document.createElement("script");n.src=e,n.async=!0,n.onload=o,n.onerror=()=>{t.delete(e),r(new Error(`${e}: not loaded`))},document.head.append(n)})),t.get(e)}export{a};
