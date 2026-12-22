@@ -593,11 +593,11 @@ looks strange at first. PyTorch adds each new gradient to the gradient that it k
 training loop sets the gradients to zero again with <code>optimizer.zero_grad()</code>. The only exception is when
 you want to accumulate (add together) the gradients of several batches.
 
-== 6bb0fe68
+== 1606e5cb
 A network with one hidden layer. It trains in your browser. With one hidden unit, the network can draw only one
 boundary, so it cannot fit XOR. With two or more hidden units, it can fit XOR. Try the other data sets and activation
 functions. Also show the lines where each hidden unit changes its sign: then you can see how the hidden layer makes
-the boundary. The shading (the colour of the background) is the predicted probability of class 1.
+the boundary. The height and the colour of the surface show the predicted probability of class 1. (In the flat view, the colour of the background shows it.)
 
 == 518e52fd
 The first line of the pseudocode looks like a small technical detail. But gradient descent can only improve the weights that it starts from. The figure above starts from random weights, and its <i>New initial weights</i> button
