@@ -19,6 +19,7 @@ import { createAtlas } from './text';
 
 const SCENES = {
   qlearning: () => import('./scenes/qlearning'),
+  boids: () => import('./scenes/boids'),
 };
 
 export function createRuntime(post) {

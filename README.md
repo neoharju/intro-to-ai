@@ -41,8 +41,8 @@ Compared with the original material:
   week, from search algorithms and alpha-beta pruning to attention and Q-learning. The figures run the
   algorithms described in the text, in the browser; their code is in `src/javascripts/viz/`. A figure is
   built when it comes near the screen or when the browser is idle (`mountAll` in `viz/lib.js`), so it does
-  not hold up the loading of the page, and its animation runs only while it is on screen. Q-learning (Week 6)
-  is a real-time 3D scene drawn in a worker (see "The 3D figures" below).
+  not hold up the loading of the page, and its animation runs only while it is on screen. Two of them are
+  real-time 3D scenes drawn in a worker (see "The 3D figures" below): Q-learning and the boids of Week 6.
 - **Practice quiz:** `quiz/` has 20 multiple-choice questions for each week and 11 from the 2025 sample
   exam, each with an explanation.
 - **Extra sections on cost and performance:** Weeks 4 and 5 end with optional sections on time and memory
@@ -70,11 +70,12 @@ Compared with the original material:
 
 ## The 3D figures
 
-Q-learning (Week 6) is drawn in 3D, as a board of columns, one for each cell, each as high as the value of its best
-action, so that the value of the goal spreads back over the board like a landscape filling in. Every control,
-read-out and explanation of its 2D version is kept, and the 2D drawing stays as its fallback. Its engine is in
-`src/javascripts/viz/gl/`, WebGL 2 written for the site without a library, built into `javascripts/gl/` by its own
-entry in `scripts/build.mjs`.
+Two figures are drawn in 3D, where their ideas are spatial: Q-learning (Week 6) as a board of columns, one for each
+cell, each as high as the value of its best action, so that the value of the goal spreads back over the board like a
+landscape filling in; and the boids (Week 6) as a flock of 3000 birds (1400 on a narrow screen) in a box of space,
+whose shadow moves over the floor below. Every control, read-out and explanation of their 2D versions is kept, and
+the 2D drawing stays as their fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
+without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`.
 
 **Where each part runs.**
 
@@ -85,12 +86,14 @@ entry in `scripts/build.mjs`.
   setting as messages, and passes the scene's read-outs back to the figure.
 - *A module worker* (`javascripts/gl/worker.js`), one for all the 3D figures of a page, gets each figure's canvas
   (`transferControlToOffscreen`) with a WebGL 2 context of its own, and runs everything else: the scene, its
-  simulation (the Q-learning, with the same code as the 2D figure: `qlearning-core.js`), the camera and the
-  drawing, so the figures keep moving and answering whatever the page is busy with. Each scene is a module of its
+  simulation (the Q-learning with the same code as its 2D figure, `qlearning-core.js`; the flock with the rules
+  and constants of its 2D figure in three dimensions, `boids-core.js`), the camera and the drawing, so the figures
+  keep moving and answering whatever the page is busy with. Each scene is a module of its
   own (`javascripts/gl/chunks/`), loaded when its figure is built. The worker is terminated when the page view
   ends.
 - *The GPU* draws everything, in a few instanced calls: the board's columns are one mesh drawn once for every
-  cell, stretched to its height and with its top coloured from its four Q-values in the fragment shader.
+  cell, stretched to its height and with its top coloured from its four Q-values in the fragment shader, and the
+  birds are instances of one mesh whose wings flap and roll into the turns in the vertex shader.
 - *The compositor* only shows the canvas, and fades it in when its first frame is ready.
 
 **The frame.** The scene is drawn into a multisampled HDR target (RGBA16F, 4 samples) with a physically based
@@ -111,7 +114,9 @@ simulation runs, the size or the theme changed), never sooner than 9.2 ms after 
 every frame of a screen of up to 100 Hz, every second or third of a faster one), and not at all while the figure
 is off screen or the tab hidden. The scene's resolution follows the GPU's time (timer queries where the browser
 has them, frames that come late otherwise), down to half, with at most 2.4 million pixels whatever the canvas.
-Nothing is allocated in a frame: the scenes write into typed arrays made once.
+Nothing is allocated in a frame: the scenes write into typed arrays made once. The flock's 3000 birds find their
+neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them; when its
+steps take longer than the frames, it slows down rather than falling behind.
 
 **Fallbacks.** Where the browser cannot start the module worker or hand a canvas over, or where the worker gets
 no WebGL 2 context, the same scene is drawn on the page's own thread (`worker.js` imported by host.js, on a new
@@ -125,8 +130,8 @@ focusable, and the arrow keys turn the view, + and − zoom and 0 or Home go bac
 sideways swipe turns the view and a vertical one scrolls the page. The Q-learning board has a hidden grid of its
 cells: moving through it with the arrow keys shows each cell's values in the scene and reads them out, and the
 values are printed on the tops where they are large enough (as in the 2D figure) and in a card for the cell under
-the pointer or a tap. With reduced motion nothing moves by itself: the camera does not sway or glide, and the
-board's columns and the agent jump instead of moving.
+the pointer or a tap. With reduced motion nothing moves by itself: the camera does not sway or glide, the flock
+does not start on its own, and the board's columns and the agent jump instead of moving.
 
 **Writing a 3D figure.** On the page, the figure's module builds its controls as for a 2D figure and calls
 `mountScene(stage, options)` from `viz/gl/mount.js`:
