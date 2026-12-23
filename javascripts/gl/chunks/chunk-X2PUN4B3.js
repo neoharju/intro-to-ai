@@ -69,6 +69,9 @@ vec2 envBRDF(float roughness, float NoV) {
   return vec2(-1.04, 1.04) * a004 + r.zw;
 }
 
+// How much of the studio a surface mirrors: a skin may lower it where something stands in the way of the reflection.
+float mirrored = 1.0;
+
 // The irradiance of the studio on a surface of normal n, from its spherical harmonics.
 vec3 irradiance(vec3 n) {
   return max(uSH[0].rgb + uSH[1].rgb * n.y + uSH[2].rgb * n.z + uSH[3].rgb * n.x + uSH[4].rgb * (n.x * n.y)
@@ -197,7 +200,7 @@ vec3 shade(Material m, vec3 position, vec3 n, vec3 v, float shadow) {
   float specularAo = clamp(pow(NoV + m.ao, exp2(-16.0 * a - 1.0)) - 1.0 + m.ao, 0.0, 1.0);
 
   color += irradiance(n) * m.albedo * (1.0 - m.metalness) / PI * m.ao;
-  color += radiance * (f0 * ab.x + ab.y) * specularAo;
+  color += radiance * (f0 * ab.x + ab.y) * specularAo * mirrored;
 
   float distance = length(uCamera.xyz - position);
 

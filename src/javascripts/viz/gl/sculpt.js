@@ -729,34 +729,41 @@ export function surface(mesh, [x, y, z], [dx, dy, dz], radius = 0.01) {
 // them brings it).
 export function concat(meshes) {
   const vertices = meshes.reduce((sum, m) => sum + m.positions.length / 3, 0);
-  const total = meshes.reduce((sum, m) => sum + m.indices.length, 0);
-  const width = meshes[0].extra.length / (meshes[0].positions.length / 3);
-  const positions = new Float32Array(vertices * 3);
-  const normals = new Float32Array(vertices * 3);
-  const extra = new Float32Array(vertices * width);
-  const skin = meshes.some(m => m.skin) ? new Float32Array(vertices * 4).fill(1) : null;
-  const indices = vertices > 65535 ? new Uint32Array(total) : new Uint16Array(total);
+  const indices = new (vertices > 65535 ? Uint32Array : Uint16Array)(meshes.reduce((sum, m) => sum + m.indices.length, 0));
+  // One of the numbers that each vertex brings, `none` where a mesh does not have it.
+  const joined = (name, width, none) => {
+    if (!meshes.some(m => m[name])) {
+      return null;
+    }
+
+    const data = new Float32Array(vertices * width).fill(none);
+    let base = 0;
+
+    meshes.forEach(m => {
+      if (m[name]) {
+        data.set(m[name], base * width);
+      }
+
+      base += m.positions.length / 3;
+    });
+
+    return data;
+  };
   let base = 0;
   let offset = 0;
 
   meshes.forEach(m => {
-    const n = m.positions.length / 3;
-
-    positions.set(m.positions, base * 3);
-    normals.set(m.normals, base * 3);
-    extra.set(m.extra, base * width);
-
-    if (m.skin) {
-      skin.set(m.skin, base * 4);
-    }
-
     for (let i = 0; i < m.indices.length; i++) {
       indices[offset + i] = m.indices[i] + base;
     }
 
-    base += n;
+    base += m.positions.length / 3;
     offset += m.indices.length;
   });
 
-  return { positions, normals, indices, extra, skin };
+  return {
+    positions: joined('positions', 3, 0), normals: joined('normals', 3, 0), indices,
+    extra: joined('extra', meshes[0].extra.length / (meshes[0].positions.length / 3), 0),
+    skin: joined('skin', 4, 1), flow: joined('flow', 3, 0), open: joined('open', 1, 1),
+  };
 }

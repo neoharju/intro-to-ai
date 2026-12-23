@@ -2,8 +2,8 @@
 // characters.js): a man who walks, stands, turns on the spot, bends down to lift something or set it down, steps
 // into and out of a boat, sits down on a thwart and rows; and animals on four legs that walk, jump and leap. A
 // walk keeps the foot that bears the weight on the ground (the body rides on that leg, so it rises over it and
-// sinks between steps); a leg that must reach a floor, and an arm that must hold something (an oar's grip, a
-// cabbage), are bent by two-bone inverse kinematics.
+// sinks between steps); a leg that must reach a floor, an arm that must hold something (an oar's grip, a cabbage) and a
+// neck that must bring a mouth to its food are bent by two-bone inverse kinematics.
 
 const TAU = 2 * Math.PI;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -109,6 +109,20 @@ export function reach(figure, { parent, upper, lower }, arm, side, target, pole,
 
   figure.orient(upper, frames(u0, h0, U, H));
   figure.orient(lower, multiply(axisAngle(h0, phi), axisAngle(u0, roll)));
+}
+
+// A neck and a head bent so that the mouth comes to (y, z) from the root of the neck (the body's frame; z forward), the
+// poll, where they meet, above the line between the two: the turns of the neck and of the head (about x). `poll` is where
+// it is from the root and `mouth` where that is from the poll, both [y, z] at rest.
+export function bow(y, z, poll, mouth) {
+  const [neck, head] = [Math.hypot(...poll), Math.hypot(...mouth)];
+  const d = clamp(Math.hypot(y, z), Math.abs(neck - head) + 1e-3, neck + head - 1e-4);
+  const toward = Math.atan2(z, y);
+  const first = toward - Math.acos(clamp((neck * neck + d * d - head * head) / (2 * neck * d), -1, 1));
+  const second = Math.atan2(d * Math.sin(toward) - neck * Math.sin(first), d * Math.cos(toward) - neck * Math.cos(first));
+  const turn = first - Math.atan2(poll[1], poll[0]);
+
+  return [turn, second - Math.atan2(mouth[1], mouth[0]) - turn];
 }
 
 // A leg bent so that its ankle comes to (y, z) from its hip (the hip's frame; z forward): the turns of the thigh and

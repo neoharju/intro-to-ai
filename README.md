@@ -129,8 +129,9 @@ finer grids than their bodies), with skeletons that bend at the knee, the stifle
 vertex skinned by two bones), painted with soft, ragged edges and dressed in raised layers: a grey wolf (`wolf.js`),
 his proportions and the colours of his coat measured in a photograph, in a coat of tens of thousands of wisps of hair
 (`hair.js`: drawn in one instanced call, each lit along its length and taking its tone from the darkest to the lightest
-hair of its place), with wet eyes between black lids, a tongue and teeth; a brown Toggenburg goat with the breed's white face stripes, muzzle, ears, legs and tail patches, gold eyes with
-a bar of a pupil, horns sweeping back, a beard and a collar with a bell; the farmer with a face (lidded eyes, brows, a
+hair of its place), with wet eyes between black lids, a tongue and teeth; a white goat (`goat.js`), measured in a
+photograph too, short-haired, with a bar of a pupil in each eye between pink lids, ringed horns, a thin beard and
+cloven hooves, each part shaded by how much of the sky it sees (`occlusion.js`); the farmer with a face (lidded eyes, brows, a
 nose, lips, ears, hair and a beard), hands with fingers, a collared checked shirt with rolled sleeves, dungarees with
 a bib, pocket, straps and buttons, work boots and a woven straw hat. They idle while they wait (the wolf pants and
 wags, the goat chews) and move at the pace of the real things (`motion.js`): an animal walks down to the boat in a

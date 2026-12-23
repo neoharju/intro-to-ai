@@ -73,7 +73,7 @@ export const ALMOND = 1.8;
 
 // The axes of an eye: where it looks (unit), along the opening to its outer corner (raised by `slant`), and across it,
 // upwards.
-function eyeAxes([ax, ay, az], side, slant) {
+export function eyeAxes([ax, ay, az], side, slant) {
   const h = [side - ax * ax * side, -ay * ax * side, -az * ax * side];
   const l = Math.hypot(...h);
   const [hx, hy, hz] = h.map(v => v / l);

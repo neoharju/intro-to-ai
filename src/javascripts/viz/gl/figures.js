@@ -327,6 +327,7 @@ void main() {
 
   vec2 detailed = vec2(0.0, 1.0);
   float relief = 0.0;
+  float ao = 1.0;
 
   if (dA.x > 0.5 || dB.x > 0.5) {
     if (abs(dA.x - dB.x) < 0.5 || paint < 0.002 || paint > 0.998) {
@@ -341,7 +342,7 @@ void main() {
   }
 
 #ifdef SKIN
-  dress(colour, surface, detailed, relief);
+  dress(n, colour, surface, detailed, relief, ao);
 #endif
 
   if (relief > 0.0) {
@@ -365,7 +366,7 @@ void main() {
   m.roughness = colour.a;
   m.metalness = surface.z;
   m.emissive = m.albedo * (surface.y + uGlow) + uTint * uFlash * 0.6;
-  m.ao = uShell > 0.0 ? mix(0.6, 1.0, uShell) : 1.0;
+  m.ao = uShell > 0.0 ? mix(0.6, 1.0, uShell) : ao;
 
   float shadow = shadowAt(vWorld, n);
   vec3 color = shade(m, vWorld, n, v, shadow);
@@ -398,13 +399,13 @@ void main() {
 
 // The figures of a scene share one program (and its shadow variant), compiled once: made again only when the
 // context has been lost and restored, which leaves the old program invalid. A figure whose skin differs from point to
-// point has one of its own: `skin` is GLSL that defines dress(colour and roughness, surface, detail, relief), which
-// finds the skin's four numbers in vSkin, and finish(normal, view, shadow), light added at the end (what a wet eye
-// mirrors); with `coat`, the fourth number is how long the fur is, and the flow at each vertex (vFlow) is the way it
-// lies.
+// point has one of its own: `skin` is GLSL that defines dress(normal, colour and roughness, surface, detail, relief,
+// ambient occlusion), which finds the skin's four numbers in vSkin, and finish(normal, view, shadow), light added at the
+// end (what a wet eye mirrors); with `coat`, the fourth number is how long the fur is, and the flow at each vertex
+// (vFlow) is the way it lies (three more numbers for a skin without fur). `samplers` names the textures it reads.
 const programs = new WeakMap();
 
-function programOf(engine, skin, coat) {
+function programOf(engine, skin, coat, samplers) {
   const made = programs.get(engine) || new Map();
   const key = `${coat ? 'coat' : ''}${skin}`;
   let entry = made.get(key);
@@ -414,7 +415,7 @@ function programOf(engine, skin, coat) {
   if (!entry || !engine.gl.isProgram(entry.color.program)) {
     const defines = `${skin ? '#define SKIN\n' : ''}${coat ? '#define COAT\n' : ''}`;
 
-    entry = engine.program({ vertex: defines + VERTEX, fragment: defines + FRAGMENT.replace('//SURFACE', () => skin), shadow: true });
+    entry = engine.program({ vertex: defines + VERTEX, fragment: defines + FRAGMENT.replace('//SURFACE', () => skin), samplers, shadow: true });
     made.set(key, entry);
   }
 
@@ -425,9 +426,10 @@ function programOf(engine, skin, coat) {
 // glow, metalness, translucency, detail: [kind, scale, strength, extra], fur: [length, density, droop] }. Options:
 // twoSided (thin parts seen from behind), shells (layers of fur, for the materials that have it), mask (drawn into
 // the depth buffer only: a lid that keeps the water out of a boat), reflected (false: not drawn in a reflection), skin
-// and coat (a skin that differs from point to point, see above), hair (tufts that grow on it: hair.js).
+// and coat (a skin that differs from point to point, see above), samplers and bind (the units of the textures that the
+// skin reads, and what binds them before it is drawn), hair (wisps that grow on it: hair.js).
 export function createFigure(engine, geometry, {
-  twoSided = false, shells = 0, mask = false, reflected = true, skin = '', coat = false, hair = null,
+  twoSided = false, shells = 0, mask = false, reflected = true, skin = '', coat = false, samplers = {}, bind = null, hair = null,
 } = {}) {
   const { gl } = engine;
   const place = new Float32Array([0, 0, 0, 0]);
@@ -630,7 +632,7 @@ export function createFigure(engine, geometry, {
     gpu() {
       gpu = {
         mesh: createMesh(gl, geometry),
-        program: programOf(engine, skin, coat),
+        program: programOf(engine, skin, coat, samplers),
         shells: null,
       };
       furred = '';
@@ -668,6 +670,10 @@ export function createFigure(engine, geometry, {
         gl.uniform1f(u.uFlash, flash);
         gl.uniform1f(u.uGlow, glow);
         gl.uniform3fv(u.uRim, rim);
+
+        if (bind) {
+          bind();
+        }
       }
 
       if (twoSided) {
