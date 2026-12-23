@@ -6,7 +6,8 @@
 //     has marked any) and the questions answered in the practice quiz.
 //
 // Nothing is sent anywhere. Stored as { weeks: { week3: { total: 12, done: ['exercise-…', …] } } }, by the
-// stable anchors of the exercises (anchors.js), so a mark stays with its exercise when others are added.
+// stable anchors of the exercises (anchors.js), so a mark stays with its exercise when others are added, and
+// when it is renamed (data-was, in the page, names its anchor from before).
 import { morphText } from './hero-text';
 import { pageSignal } from './page';
 
@@ -91,8 +92,9 @@ function mountWeek(week) {
 
   const data = load();
   const ids = exercises.map(node => node.getAttribute('data-anchor'));
-  // Marks of exercises that no longer exist are dropped.
-  const done = new Set(((data.weeks[week] || {}).done || []).filter(id => ids.includes(id)));
+  // An exercise that has been renamed keeps its mark; marks of exercises that no longer exist are dropped.
+  const marks = new Set((data.weeks[week] || {}).done);
+  const done = new Set(ids.filter((id, index) => marks.has(id) || marks.has(exercises[index].getAttribute('data-was'))));
   // "2 of 7 done", under the title, after the number of exercises (written into the page by scripts/sync.mjs,
   // with none done, so that nothing moves when it is filled in). The first one in the document: while the
   // router changes page, the header of the new page comes before the old one (router.js).
