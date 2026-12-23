@@ -15,9 +15,9 @@
 // teeth, 10 the rims of the lids, 11 the lids' skin, 12 the inside of the ears.
 import { ALMOND, B, C, E, add, ball, clamp, cross, cut, details, dot, ease, eyeAxes, eyeball, eyelids, lerp as mix, mul, pair, unit } from './clay';
 import { createFigure } from './figures';
-import { along, createHair, dye, groom } from './hair';
+import { along, createHair, dye, growCoat, LEAST } from './hair';
 import { cellsOf, openness } from './occlusion';
-import { concat, noise, sculpt } from './sculpt';
+import { noise, sculpt } from './sculpt';
 import { loft } from './shapes';
 import { MIRRORS, UNDERCOAT } from './skins';
 
@@ -211,29 +211,24 @@ function sculpted() {
     carried(ears, 0.0028),
     carried(beard, 0.003),
     details(extras),
-    ...[1, -1].flatMap(s => [
-      horn(s),
-      eyeball(EYE.at(s), EYE.radius, EYE.axis(s), s, EYE.slant, 3, 3),
-      eyelids(EYE.at(s), EYE.radius, EYE.axis(s), s, EYE.slant, LIDS, 3),
-    ]),
+    ...[1, -1].map(s => eyelids(EYE.at(s), EYE.radius, EYE.axis(s), s, EYE.slant, LIDS, 3)),
   ];
+  const horns = [1, -1].map(horn);
+  const eyes = [1, -1].map(s => eyeball(EYE.at(s), EYE.radius, EYE.axis(s), s, EYE.slant, 3, 3));
 
   // How open they are to the light: the trunk and the legs, among all of it; the head, finely, among its own parts and
   // the neck (without the beard, which is thin).
-  const [wide, near] = [cellsOf([...trunk, ...face], 0.0125), cellsOf([trunk[0], ...face.filter((_, i) => i !== 4)], 0.0055)];
+  const [wide, near] = [cellsOf([...trunk, ...face, ...horns, ...eyes], 0.0125), cellsOf([trunk[0], ...face.filter((_, i) => i !== 4), ...horns, ...eyes], 0.0055)];
 
   // (What is buried in another part, where the two meet, is no darker than the crease. The bare parts keep it as their
   // skin; the eyes and the horns have a skin of their own.)
   const lit = (mesh, cells) => {
     const open = openness(mesh, cells, { reach: 16 }).map(v => Math.max(0.42, v));
 
-    return { ...mesh, open, skin: mesh.skin ?? Float32Array.from({ length: open.length * 4 }, (_, i) => (i % 4 < 3 ? open[i >> 2] : 1)) };
+    return { ...mesh, open, skin: Float32Array.from({ length: open.length * 4 }, (_, i) => (i % 4 < 3 ? open[i >> 2] : 1)) };
   };
 
-  return concat([
-    ...trunk.map(mesh => lit(mesh, wide)),
-    ...face.map((mesh, i) => (i === 4 ? mesh : lit(mesh, near))),
-  ]);
+  return { body: trunk.map(mesh => lit(mesh, wide)), face: face.map((mesh, i) => (i === 4 ? mesh : lit(mesh, near))), horns, eyes };
 }
 
 // A horn: from the forehead up, back and out to the side, thicker from front to back than from side to side, with a keel
@@ -248,23 +243,22 @@ function horn(s) {
     return [0, 1, 2].map(i => 0.5 * (2 * b[i] + (c[i] - a[i]) * f + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * f * f + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * f * f * f));
   };
   const LENGTH = 0.215;
-  // The rings: fine ones, and two deeper ones, where a winter was.
-  const ring = u => 0.5 + 0.5 * Math.cos((TAU * u * LENGTH) / 0.0032 + 2.2 * Math.sin(u * 23));
+  // Two deep rings, where a winter was (the fine ones between them are the shader's).
   const winter = u => Math.exp(-(((u - 0.34) / 0.012) ** 2)) + 0.35 * Math.exp(-(((u - 0.58) / 0.014) ** 2));
 
-  return loft(260, 20, (u, v) => {
+  return loft(110, 20, (u, v) => {
     const p = spline(u);
     const run = unit(add(spline(Math.min(1, u + 0.01)), mul(spline(Math.max(0, u - 0.01)), -1)));
     const side = unit(along([0.93, 0, 0.37], run));
     const front = cross(run, side);
     const a = TAU * v;
     const radius = (0.0182 - 0.0086 * u) * Math.sqrt(1 - u ** 7) + 0.0004;
-    const thick = radius * (1 + 0.025 * (ring(u) - 0.5) * (1 - u) - 0.05 * winter(u));
+    const thick = radius * (1 - 0.05 * winter(u));
     const keel = 1.14 + 0.1 * Math.max(0, Math.sin(a)) ** 6;
     const at = add(p, add(mul(side, Math.cos(a) * thick * 0.84), mul(front, Math.sin(a) * thick * keel)));
 
     return [at[0] * s, at[1], at[2]];
-  }, [3, 4], (u, v) => [u * LENGTH, v, ring(u), winter(u)]);
+  }, [3, 4], (u, v) => [u * LENGTH, v, 0, winter(u)]);
 }
 
 // --- The coat --------------------------------------------------------------------------------------------------------
@@ -540,13 +534,14 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     float patches = noise3(vec3(vSkin.x * 38.0, round * 2.2 + 7.0));
     float tip = smoothstep(0.07, 0.17, vSkin.x + 0.03 * (patches - 0.5));
     float far = smoothstep(0.0005, 0.0018, length(fwidth(vLocal)));
-    float groove = mix((1.0 - vSkin.z) * smoothstep(0.2, 0.55, worn), 0.35, far) * (1.0 - tip);
+    float ring = 0.5 + 0.5 * cos(vSkin.x * 1963.5 + 2.2 * sin(vSkin.x * 107.0));
+    float groove = mix((1.0 - ring) * smoothstep(0.2, 0.55, worn), 0.35, far) * (1.0 - tip);
     float stain = smoothstep(0.46, 0.66, speck * 0.62 + patches * 0.38) * (1.0 - tip);
 
     colour.rgb *= mix(vec3(1.2, 1.16, 1.08), vec3(1.2, 0.93, 0.58), tip) * (0.72 + 0.5 * patches) * mix(vec3(1.0), vec3(0.45, 0.35, 0.27), groove * 0.75)
       * mix(vec3(1.0), vec3(0.55, 0.42, 0.32), smoothstep(0.45, 1.0, abs(round.y) + 0.35 * (speck - 0.5)) * (0.8 - 0.45 * tip))
       * mix(vec3(1.0), vec3(0.4, 0.29, 0.21), stain * 0.75) * mix(vec3(1.0), vec3(0.36, 0.27, 0.21), min(1.0, vSkin.w) * 0.85) * min(1.0, 0.5 + 16.0 * vSkin.x);
-    detailed.x = (vSkin.z * 0.7 * (1.0 - far) + stain * -0.4) * (1.0 - tip) + speck * 0.3;
+    detailed.x = (ring * (1.2 - 2.3 * vSkin.x) * (1.0 - far) + stain * -0.4) * (1.0 - tip) + speck * 0.3;
     relief = 0.0008;
   } else if (vMaterial == 2) {
     // The hooves: horn in rings of growth, golden above and dark and stained where they stand; the dewclaws brown.
@@ -582,6 +577,23 @@ vec3 finish(vec3 n, vec3 v, float shadow) {
 }
 `;
 
+// What is made of it when the site is built (scripts/models.mjs): its body with its undercoat, its horns and its eyes.
+export const model = () => {
+  const { body, face, horns, eyes } = sculpted();
+
+  return [
+    {
+      meshes: [...body.map(mesh => ({ ...mesh, off: 0.0008 })), ...face.map(mesh => ({ ...mesh, off: 0.00035 }))].map(mesh => dye(mesh, style)),
+      style,
+      limits: { long: 0.03, lean: 0.25, skin: [0.09, 0.09, 0.09, 0.25], flow: [0.35, 0.35, 0.35], open: [0.15] },
+      steps: { skin: [1 / 80, 1 / 80, 1 / 80, 1 / 40], flow: [1 / 40, 1 / 40, 1 / 40], open: [1 / 64] },
+      roots: ['skin0', 'skin1', 'skin2'],
+    },
+    { meshes: horns, limits: { off: 0.0002, long: 0.02, lean: 0.15, skin: [0.0003, 0.01, 1, 0.05] }, steps: { skin: [1 / 10000, 1 / 400, 1, 1 / 100] } },
+    { meshes: eyes, limits: { off: 0.0002, long: 0.01, lean: 0.12, skin: [0.03, 0.03, 0.03, 1] }, steps: { skin: [1 / 400, 1 / 400, 1 / 400, 1] } },
+  ];
+};
+
 export const GOAT = {
   neck: 2,
   head: 3,
@@ -591,9 +603,11 @@ export const GOAT = {
   root: SKELETON[1][2].slice(1),
   poll: add(SKELETON[2][2], mul(SKELETON[1][2], -1)).slice(1),
   mouth: add(W(0, -0.047, 0.135), mul(SKELETON[2][2], -1)).slice(1),
-  create(engine, wisps = WISPS) {
-    const mesh = dye(sculpted(), style);
-    const hair = createHair(engine, groom(mesh, style, wisps, 9), WISPS);
+  // Its coat (hair.js: grown a little at a time) on its mesh (its model, unpacked), of at most so many wisps.
+  coat: (mesh, wisps = WISPS) => growCoat(mesh, style, wisps, 9, WISPS * LEAST),
+  // The goat, from its mesh and its coat.
+  create(engine, mesh, coat) {
+    const hair = createHair(engine, coat, WISPS);
     const figure = createFigure(engine, mesh, { skin: SKIN, coat: true, hair });
 
     figure.skeleton(SKELETON);

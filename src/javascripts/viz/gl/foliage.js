@@ -13,8 +13,9 @@
 // it, more yellow than what the leaf gives back.
 //
 // Every plant is one of a few models of height 1, turned, leaning and set in its place. A model's sprays are stored
-// in a random order, so that a part of them, each a little wider, is the same crown: from afar, in the shadow map and
-// in the water's reflection fewer are drawn.
+// in a random order, so that a part of them, each a little wider, is the same crown; its wood is stored from the
+// trunk to the thinnest twig, so that a part of it is what can be seen of it from afar. In the shadow map and in the
+// water's reflection less is drawn.
 import { createRandom } from '../random';
 import { add, cross, dot, mul, unit } from './clay';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from './gpu';
@@ -443,8 +444,8 @@ function spread(count, tries, candidate) {
   return list;
 }
 
-// Grows a plant: the data of its sprays and the mesh of its wood.
-function grow(shape, seed) {
+// Grows a plant, a little at a time (pace.js): the data of its sprays and the mesh of its wood.
+function* grow(shape, seed) {
   const { middle, up, down, wide, clump, step } = shape;
   const random = createRandom(seed);
   // A direction at random; and one between several, each with its weight.
@@ -479,34 +480,53 @@ function grow(shape, seed) {
     return { at: add(at, mul([d[0], d[1] * 0.8, d[2]], size)), out: d, size: clump * (0.75 + 0.5 * random()) };
   }).filter(({ at }) => at[1] > clump * 0.35);
 
-  // How much of the sky a point sees past the masses, looking a dozen ways, and which way out it is.
-  const light = p => {
-    let sum = 0;
-    let all = 0;
-    let way = [0, 1e-3, 0];
+  // How much of the sky a point sees past the masses, looking a dozen ways, and which way out it is. (Some ten thousand
+  // points ask, so it is worked out over plain rows of numbers: for each mass, the way to it, and how far outside it is.)
+  const rays = Array.from({ length: 12 }, (_, i) => {
+    const y = 1 - (2 * i + 1) / 12;
+    const r = Math.sqrt(1 - y * y);
+
+    return [Math.cos(i * 2.39996) * r, y, Math.sin(i * 2.39996) * r];
+  });
+  const whole = rays.reduce((sum, [, y]) => sum + 0.62 + 0.38 * y, 0);
+  const near = new Float64Array(masses.length * 4);
+  const light = ([px, py, pz]) => {
+    let seen = 0;
+    let [wx, wy, wz] = [0, 1e-3, 0];
+
+    masses.forEach(({ at, size }, k) => {
+      const [x, y, z] = [at[0] - px, at[1] - py, at[2] - pz];
+
+      near[k * 4] = x;
+      near[k * 4 + 1] = y;
+      near[k * 4 + 2] = z;
+      near[k * 4 + 3] = x * x + y * y + z * z - (size * 1.15) ** 2;
+    });
 
     for (let i = 0; i < 12; i++) {
-      const y = 1 - (2 * i + 1) / 12;
-      const r = Math.sqrt(1 - y * y);
-      const d = [Math.cos(i * 2.39996) * r, y, Math.sin(i * 2.39996) * r];
+      const [x, y, z] = rays[i];
       let deep = 0;
 
-      masses.forEach(({ at, size }) => {
-        const to = [at[0] - p[0], at[1] - p[1], at[2] - p[2]];
-        const b = dot(to, d);
-        const half = Math.sqrt(Math.max(0, (size * 1.15) ** 2 - dot(to, to) + b * b));
+      for (let k = 0; k < near.length; k += 4) {
+        const b = near[k] * x + near[k + 1] * y + near[k + 2] * z;
+        const half = b * b - near[k + 3];
 
-        deep += Math.max(0, b + half) - Math.max(0, b - half);
-      });
+        if (half > 0) {
+          const root = Math.sqrt(half);
+
+          deep += Math.max(0, b + root) - Math.max(0, b - root);
+        }
+      }
 
       const through = Math.exp(-shape.dense * deep) * (0.62 + 0.38 * y);
 
-      sum += through;
-      all += 0.62 + 0.38 * y;
-      way = add(way, mul(d, through));
+      seen += through;
+      wx += x * through;
+      wy += y * through;
+      wz += z * through;
     }
 
-    return { seen: sum / all, way: unit(way) };
+    return { seen: seen / whole, way: unit([wx, wy, wz]) };
   };
 
   // The sprays of the clumps, lighter outside and above.
@@ -518,7 +538,9 @@ function grow(shape, seed) {
       ...way, Math.max(0.03, seen), shape.kinds + random.int(4), tone, young, random()]);
   };
 
-  clumps.forEach(({ at, out, size }) => {
+  yield;
+
+  for (const { at, out, size } of clumps) {
     for (let k = 0; k < shape.sprays; k++) {
       const d = blend([around(), 1], [out, 0.45], [above, 0.4]);
       const shallow = random();
@@ -532,7 +554,9 @@ function grow(shape, seed) {
       spray(place, 0.75 + 0.5 * random(), blend([d, 0.15 + 0.85 * shallow ** 2], [around(), 1]),
         blend([d, 0.7], [above, 0.45], [around(), 0.5]), blend([way, 0.7], [d, 0.8]), lit, 1.25 + 0.2 * random(), random() ** 2);
     }
-  });
+
+    yield;
+  }
 
   // The wood begins with a tree's trunk and the great limbs at its head, which go out and bend up, or with a bush's
   // stems; `parent` is the node below.
@@ -581,6 +605,7 @@ function grow(shape, seed) {
     from = nodes.length;
     pulls.forEach((pull, parent) => node(add(nodes[parent].at, mul(blend([unit(pull), 1], [around(), 0.35]), step)), parent));
     tips = tips.filter(tip => tip.d > (step * 1.4) ** 2 || node(tip.at, tip.node) < 0);
+    yield;
   }
 
   // How thick: from the twigs down. A limb goes on in the thickest of what grows from it.
@@ -609,6 +634,10 @@ function grow(shape, seed) {
     const { seen, way } = light(place);
 
     spray(place, deep ? 1.8 : 1.2, along, blend([unit(from), 0.8], [around(), 1]), way, seen * (deep ? 0.6 : 0.8), 1.15, 0);
+
+    if (k % 32 === 0) {
+      yield;
+    }
   }
 
   for (let i = sprays.length - 1; i > 0; i--) {
@@ -617,22 +646,24 @@ function grow(shape, seed) {
     [sprays[i], sprays[j]] = [sprays[j], sprays[i]];
   }
 
-  return { sprays: new Float32Array(sprays.flat()), wood: wood(nodes, light) };
+  return { sprays: new Float32Array(sprays.flat()), wood: yield* wood(nodes, light) };
 }
 
 // The mesh of the wood: a tube along each limb, from the one that carries it to its thinnest twig, thicker where it
-// leaves it; the trunk spreads at its foot into roots, and a little at its head, where it divides.
-function wood(nodes, light) {
+// leaves it; the trunk spreads at its foot into roots, and a little at its head, where it divides. Its triangles come in
+// classes, from thick to thin (each half as thick again as the next); `upTo` holds a class's thickness and how many
+// indices there are up to its end.
+function* wood(nodes, light) {
   const positions = [];
   const normals = [];
   const extra = [];
-  const indices = [];
+  const classes = new Map();
 
-  nodes.forEach(first => {
+  for (const first of nodes) {
     const below = nodes[first.parent];
 
     if (below && below.next === first) {
-      return;
+      continue;
     }
 
     const limb = below ? [{ at: below.at, r: first.r }] : [];
@@ -661,7 +692,13 @@ function wood(nodes, light) {
       const thick = below ? Math.min(below.r, r * (1 + 0.7 * Math.exp(-Math.sqrt(apart(p, below.at)) / (0.9 * below.r)))) : r;
       const { seen } = light(p);
 
+      const size = Math.round(Math.log(r) / Math.log(1.5));
+
       run += Math.sqrt(apart(at, before));
+
+      if (!classes.has(size)) {
+        classes.set(size, []);
+      }
 
       for (let s = 0; s <= sides; s++) {
         const a = (s / sides) * 2 * Math.PI;
@@ -676,14 +713,20 @@ function wood(nodes, light) {
           const b = positions.length / 3 - 1;
           const c = b - sides - 1;
 
-          indices.push(c - 1, c, b - 1, c, b, b - 1);
+          classes.get(size).push(c - 1, c, b - 1, c, b, b - 1);
         }
       }
     });
-  });
+    yield;
+  }
+
+  const order = [...classes].sort((a, b) => b[0] - a[0]);
+  let end = 0;
 
   return {
-    positions: new Float32Array(positions), normals: new Float32Array(normals), extra: new Float32Array(extra), indices: new Uint32Array(indices),
+    positions: new Float32Array(positions), normals: new Float32Array(normals), extra: new Float32Array(extra),
+    indices: new Uint32Array(order.flatMap(([, list]) => list)),
+    upTo: order.map(([size, list]) => [1.5 ** size, end += list.length]),
   };
 }
 
@@ -693,17 +736,28 @@ const CARD = {
   indices: new Uint16Array([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4]), extra: null,
 };
 
-// The trees and bushes of a scene: trees [x, y, z, height, lean, turn, mist], bushes [x, y, z, size, mist] (how far
-// the mist into which the ground fades has them: 0 to 1).
-export function createGrove(engine, { trees, bushes }) {
-  const { gl } = engine;
+// The plants that a grove is made of, two trees and two bushes, grown a little at a time (pace.js): each stands in several
+// places, turned and stretched.
+export function* growPlants() {
   const models = [];
-  const plant = (shape, i, place, turn, wide, lean, mist = 0) => {
-    const seed = shape.kinds * 2 + 3 + (i % 2);
-    const model = models.find(one => one.seed === seed) || models[models.push({ seed, ...grow(shape, seed) }) - 1];
 
-    return { model, place, turn: [Math.cos(turn) * wide, Math.sin(turn) * wide, lean, mist], bushy: shape === BUSH };
-  };
+  for (const shape of [TREE, BUSH]) {
+    for (let i = 0; i < 2; i++) {
+      models.push({ shape, ...(yield* grow(shape, shape.kinds * 2 + 3 + i)) });
+    }
+  }
+
+  return models;
+}
+
+// The trees and bushes of a scene, from those plants: trees [x, y, z, height, lean, turn, mist], bushes [x, y, z, size,
+// mist] (how far the mist into which the ground fades has them: 0 to 1).
+export function createGrove(engine, { trees, bushes }, models) {
+  const { gl } = engine;
+  const plant = (shape, i, place, turn, wide, lean, mist = 0) => ({
+    model: models.filter(one => one.shape === shape)[i % 2], place, turn: [Math.cos(turn) * wide, Math.sin(turn) * wide, lean, mist],
+    bushy: shape === BUSH,
+  });
   const plants = [
     ...trees.map(([x, y, z, height, lean, turn, mist], i) => plant(TREE, i, [x, y, z, height], turn, 0.93 + 0.1 * ((i * 0.37) % 1), lean, mist)),
     ...bushes.map(([x, y, z, size, mist], i) => plant(BUSH, i, [x, y, z, size * 1.3], i * 2.4, 0.85 + 0.35 * ((i * 0.41) % 1), 0, mist)),
@@ -785,12 +839,24 @@ export function createGrove(engine, { trees, bushes }) {
 
         return uniforms;
       };
+      // How tall a plant is on the screen, in pixels.
+      const tallness = place => (engine.renderHeight * 0.5 * projection[5] * place[3])
+        / Math.max(0.1, Math.hypot(eye[0] - place[0], eye[1] - place[1], eye[2] - place[2]));
       let u = use(shadow ? gpu.bark.shadow : gpu.bark.color);
 
+      // Its wood, down to the twigs that are too thin to show: less than half a pixel wide; in the reflection (of half the
+      // size, and never still) and in the shadow map, where the leaves are what counts, two pixels.
       plants.forEach(({ model, place, turn }) => {
+        const thin = (pass === 'color' ? 0.25 : 1) / tallness(place);
+        let count = 0;
+
+        for (const [size, end] of model.wood.upTo) {
+          count = size >= thin || !count ? end : count;
+        }
+
         gl.uniform4fv(u.uPlace, place);
         gl.uniform4fv(u.uTurn, turn);
-        drawMesh(gl, model.limbs);
+        drawMesh(gl, model.limbs, 0, count);
       });
 
       u = use(shadow ? gpu.shade : gpu.leaf);
@@ -804,11 +870,10 @@ export function createGrove(engine, { trees, bushes }) {
       }
 
       plants.forEach(({ model, place, turn, bushy }) => {
-        // How tall it is on the screen, in pixels, says how large a share of its sprays is drawn (the last tenth
-        // shrinks to nothing, so that none comes or goes all at once).
-        const tall = (engine.renderHeight * 0.5 * projection[5] * place[3]) / Math.max(0.1, Math.hypot(eye[0] - place[0], eye[1] - place[1], eye[2] - place[2]));
+        // Its size on the screen says how large a share of its sprays is drawn (the last tenth shrinks to nothing, so
+        // that none comes or goes all at once).
         const count = model.sprays.length / FLOATS;
-        const share = shadow ? 0.65 : Math.min(1.1, Math.max(0.33, tall / 400)) * (reflection ? 0.4 : 1);
+        const share = shadow ? 0.65 : Math.min(1.1, Math.max(0.33, tallness(place) / 400)) * (reflection ? 0.4 : 1);
 
         gl.uniform4fv(u.uPlace, place);
         gl.uniform4fv(u.uTurn, turn);

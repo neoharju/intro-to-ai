@@ -1,8 +1,8 @@
-// Hair, for a coat that is longer than shells of fur can draw (figures.js): some tens of thousands of curved strips
-// that grow on a figure's skin and move with its bones, drawn in one instanced call. Each strip is a wisp of nine
-// hairs, cut out of it with alpha to coverage: every hair has a length of its own, thins to its tip, and all of them
-// draw together towards the wisp's. The strip rises off the skin, lies down along the way the hair flows, hangs a
-// little, and turns its face to the reader about its own length, so that it never shows its edge.
+// Hair: some tens of thousands of curved strips that grow on a figure's skin and move with its bones (figures.js), drawn in
+// one instanced call. Each strip is a wisp of nine hairs, cut out of it with alpha to coverage: every hair has a length of
+// its own, thins to its tip, and all of them draw together towards the wisp's. The strip rises off the skin, lies down along
+// the way the hair flows, hangs a little, and turns its face to the reader about its own length, so that it never shows its
+// edge.
 //
 // A coat has two layers, as an animal's has: the undercoat, short, dense and dim, and over it the guard hairs, longer
 // and banded: of the coat's mean colour at the root, pale along the middle and dark at the tip. Where on its length a
@@ -18,14 +18,19 @@
 // turn from the flow), clump (how strongly they gather), flow (the way it lies, a unit vector along the skin), light and
 // dark (the linear colours of its palest and darkest hair), mean (where between them the coat is, on average, in steps of
 // brightness), plain (whether each hair is of one colour from its root to its tip), deep (how dark the depth is), skin (the
-// colour beneath, and a fourth number for the skin's own shader) }. dye() gives a mesh what lies beneath; groom() plants
-// the wisps. A mesh that brings how open its vertices are to the light (`open`, occlusion.js) has a coat that is shaded in
-// its creases.
+// colour beneath, and a fourth number for the skin's own shader) }. A mesh that brings how open its vertices are to the
+// light (`open`, occlusion.js) has a coat that is shaded in its creases.
+//
+// Two things are worked out when the site is built (scripts/models.mjs), on the mesh as it was sculpted: what lies beneath
+// the coat (dye) and how much of it grows round each vertex (thickness). The wisps themselves, too many to send, are planted
+// here (growCoat), and only as many of them as show: the others when the reader comes closer.
 import { RIG } from './figures';
 import { createBuffer, createMesh, drawMesh } from './gpu';
 import { bounced } from './occlusion';
 
-const SEGMENTS = 4;
+// The rings of a wisp's strip along its length: near, and from afar (where it is a few pixels long).
+const NEAR = [0, 0.25, 0.5, 0.75, 1];
+const FAR = [0, 0.3, 1];
 const FLOATS = 24;
 
 const VERTEX = `
@@ -45,6 +50,7 @@ out vec2 vAt;
 flat out vec3 vLight;
 flat out vec3 vDark;
 flat out vec4 vSeed;
+flat out float vWidth;
 uniform float uWide;
 
 void main() {
@@ -87,6 +93,8 @@ void main() {
 
   vSeed = vec4(aFlow.w, fract(aHang.w), floor(tones / 64.0) / 63.0, mod(tones, 64.0) / 63.0);
   gl_Position = uViewProj * vec4(world, 1.0);
+  // How wide it is on the screen where it is widest, in pixels.
+  vWidth = aSkin.w * uWide * uScale.x * uProj[1][1] * uViewport.y / gl_Position.w;
 }
 `;
 
@@ -99,6 +107,7 @@ in vec2 vAt;
 flat in vec3 vLight;
 flat in vec3 vDark;
 flat in vec4 vSeed;
+flat in float vWidth;
 uniform vec3 uTint;
 uniform float uFlash;
 uniform float uGlow;
@@ -147,7 +156,13 @@ void main() {
   vec3 n = normalize(vNormal + vAcross * mix((two - 0.5) * 0.7, vAt.x * 0.45, far) + v * 0.1);
   // It is darker in the depth of the coat, and between one hair and the next.
   float deep = mix(vSeed.y, 1.0, smoothstep(0.0, 0.55, t)) * (1.0 - 0.45 * smoothstep(0.2, 0.5, aside) * (1.0 - far));
-  vec3 albedo = exp(mix(log(vDark), log(vLight), tone)) * uDim;
+  vec3 albedo = exp(mix(log(vDark), log(vLight), tone));
+
+  // From afar a pixel sees many hairs, and a wisp no wider than a pixel cannot show its own bands: it would be a speck.
+  // The finer it is, the nearer it comes to what it is on the whole.
+  float whole = clamp(0.95 * vSeed.z, 0.0, 1.0);
+
+  albedo = mix(mix(vDark, vLight, whole), albedo, clamp(vWidth * 0.4 - 0.2, 0.0, 1.0)) * uDim;
   float shadow = shadowAt(vWorld, n);
   vec3 sun = uLightColor.rgb * uLightDir.w;
 
@@ -187,19 +202,9 @@ void main() {
 `;
 
 // The strip that every wisp is: x from -1 to 1 across, y from 0 (the root) to 1 (the tip).
-function strip() {
-  const positions = [];
-  const indices = [];
-
-  for (let i = 0; i <= SEGMENTS; i++) {
-    positions.push(-1, i / SEGMENTS, 0, 1, i / SEGMENTS, 0);
-
-    if (i < SEGMENTS) {
-      const a = i * 2;
-
-      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-  }
+function strip(rings) {
+  const positions = rings.flatMap(t => [-1, t, 0, 1, t, 0]);
+  const indices = rings.slice(1).flatMap((t, i) => [0, 1, 2, 1, 3, 2].map(k => i * 2 + k));
 
   return { positions: new Float32Array(positions), normals: new Float32Array(positions.length), indices: new Uint16Array(indices), extra: null };
 }
@@ -261,35 +266,55 @@ export function dye(mesh, style) {
   return mesh;
 }
 
-// The wisps of a coat: `count` of them, spread over the mesh by its area and the style's density, as the data of
-// createHair (in a random order, so that any first part of them is an even, thinner coat).
-export function groom(mesh, style, count, seed = 1) {
-  const random = seeded(seed);
+// How much of a coat grows round each vertex of a mesh, by its style: areas, each times the density there.
+export function thickness(mesh, style) {
   const { positions: p, normals: n, indices } = mesh;
-  const triangles = indices.length / 3;
-  const sums = new Float64Array(triangles + 1);
-  const mixed = (data, i, w) => [0, 1, 2].map(k => data[indices[i * 3] * 3 + k] * w[0] + data[indices[i * 3 + 1] * 3 + k] * w[1] + data[indices[i * 3 + 2] * 3 + k] * w[2]);
-  const normal = (i, w) => {
-    const m = mixed(n, i, w);
-    const l = Math.hypot(...m) || 1;
+  const much = new Float64Array(p.length / 3);
+  const middle = (data, t) => [0, 1, 2].map(k => (data[indices[t] * 3 + k] + data[indices[t + 1] * 3 + k] + data[indices[t + 2] * 3 + k]) / 3);
 
-    return m.map(v => v / l);
-  };
-  const third = [1 / 3, 1 / 3, 1 / 3];
+  for (let t = 0; t < indices.length; t += 3) {
+    const out = middle(n, t);
+    const l = Math.hypot(...out) || 1;
+    const { bone, material } = tagsOf(mesh, indices[t]);
+    const s = style(middle(p, t), out.map(v => v / l), bone, material);
 
-  for (let i = 0; i < triangles; i++) {
-    const [a, b, c] = [indices[i * 3] * 3, indices[i * 3 + 1] * 3, indices[i * 3 + 2] * 3];
-    const e = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]];
-    const f = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
-    const area = Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) / 2;
-    const { bone, material } = tagsOf(mesh, indices[i * 3]);
-    const s = area > 0 ? style(mixed(p, i, third), normal(i, third), bone, material) : null;
+    if (s) {
+      const share = (areaOf(p, indices, t) * s.density) / 3;
 
-    sums[i + 1] = sums[i] + (s ? area * s.density : 0);
+      much[indices[t]] += share;
+      much[indices[t + 1]] += share;
+      much[indices[t + 2]] += share;
+    }
   }
 
-  // Where each grows: a point at random in a triangle, with the bones of its nearest corner.
-  const wisps = [];
+  return much;
+}
+
+export function areaOf(p, indices, t) {
+  const [a, b, c] = [indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3];
+  const e = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]];
+  const f = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
+
+  return Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) / 2;
+}
+
+// A coat of `count` wisps on a mesh, spread over it as thickly as it says (`dense`: the thickness round each vertex, by the
+// area round it), in a random order, so that any first part of them is an even, thinner coat. grow(n) plants the first n:
+// their numbers are in `data` then, for createHair. It is made a little at a time (pace.js), with the first `begun` planted.
+export function* growCoat(mesh, style, count, seed = 1, begun = 0) {
+  const random = seeded(seed);
+  const { positions: p, normals: n, indices, dense, open } = mesh;
+  const triangles = indices.length / 3;
+  const sums = new Float64Array(triangles + 1);
+
+  for (let i = 0; i < triangles; i++) {
+    const much = dense[indices[i * 3]] + dense[indices[i * 3 + 1]] + dense[indices[i * 3 + 2]];
+
+    sums[i + 1] = sums[i] + (much > 0 ? areaOf(p, indices, i * 3) * much : 0);
+  }
+
+  // The triangle that each grows on.
+  const on = new Uint32Array(count);
 
   for (let k = 0, i = 0; k < count; k++) {
     const at = ((k + random()) / count) * sums[triangles];
@@ -298,56 +323,115 @@ export function groom(mesh, style, count, seed = 1) {
       i += 1;
     }
 
-    const r = Math.sqrt(random());
-    const q = random();
-    const w = [1 - r, r * (1 - q), r * q];
-    const corner = indices[i * 3 + (w[0] > w[1] && w[0] > w[2] ? 0 : w[1] > w[2] ? 1 : 2)];
-    const { bones, bone, weight, material } = tagsOf(mesh, corner);
-    const place = mixed(p, i, w);
-    const out = normal(i, w);
-    const s = style(place, out, bone, material);
-
-    if (s && mesh.open) {
-      const open = w[0] * mesh.open[indices[i * 3]] + w[1] * mesh.open[indices[i * 3 + 1]] + w[2] * mesh.open[indices[i * 3 + 2]];
-
-      s.light = inShade(s.light, open);
-      s.dark = inShade(s.dark, open);
-    }
-
-    if (s) {
-      wisps.push({ place, out, s, bones, weight, under: random() < s.under });
-    }
+    on[k] = i;
   }
 
-  for (let i = wisps.length - 1; i > 0; i--) {
+  for (let i = count - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
+    const one = on[i];
 
-    [wisps[i], wisps[j]] = [wisps[j], wisps[i]];
+    on[i] = on[j];
+    on[j] = one;
   }
+
+  // Where wisp i grows and how: at a random point of its triangle (or another, where nothing grows at the first), with the
+  // bones of the corner nearest to it.
+  const root = i => {
+    const t = on[i] * 3;
+
+    for (let k = 0; k < 8; k++) {
+      const own = seededBy(i, seed + 101 * (k + 1));
+      const r = Math.sqrt(own(1));
+      const w = [1 - r, r * (1 - own(2)), r * own(2)];
+      const mixed = data => [0, 1, 2].map(j => data[indices[t] * 3 + j] * w[0] + data[indices[t + 1] * 3 + j] * w[1] + data[indices[t + 2] * 3 + j] * w[2]);
+      const place = mixed(p);
+      const slope = mixed(n);
+      const l = Math.hypot(...slope) || 1;
+      const out = slope.map(v => v / l);
+      const { bones, bone, weight, material } = tagsOf(mesh, indices[t + (w[0] > w[1] && w[0] > w[2] ? 0 : w[1] > w[2] ? 1 : 2)]);
+      const s = style(place, out, bone, material);
+
+      if (s) {
+        if (open) {
+          const light = w[0] * open[indices[t]] + w[1] * open[indices[t + 1]] + w[2] * open[indices[t + 2]];
+
+          s.light = inShade(s.light, light);
+          s.dark = inShade(s.dark, light);
+        }
+
+        return { place, out, s, bones, weight, under: own(3) < s.under };
+      }
+    }
+
+    return null;
+  };
 
   // Every twelfth leads a lock, with a tone, a turn and a rise of its own; they are sorted into a grid of cells.
-  const leaders = wisps.filter((_, i) => i % 12 === 0).map(({ place, out, s }) => ({
+  const first = [];
+
+  for (let i = 0; i < count; i += 12) {
+    first.push(root(i));
+
+    if (i % 768 === 0) {
+      yield;
+    }
+  }
+
+  const leaders = first.filter(one => one).map(({ place, out, s }) => ({
     place, out, length: s.length * (0.85 + 0.35 * random()), flow: turned(s.flow, out, (random() - 0.5) * 2 * s.stray),
-    tone: random(), rise: 0.6 + 0.8 * random(), curl: random() - 0.5,
+    tone: random(), rise: 0.6 + 0.8 * random(), curl: random() - 0.5, plain: s.plain,
   }));
+  // Locks go together in turn: most of them have the tone of the nearest of a few, so that a coat with bands has streaks,
+  // dark and pale, that show from afar too.
+  const chiefs = leaders.filter((one, i) => i % 5 === 0 && !one.plain).map(({ ...one }) => one);
+
+  for (let i = 0; i < leaders.length; i++) {
+    const leader = leaders[i];
+
+    if (!leader.plain && seededBy(i, seed + 1)(0) < 0.7) {
+      let least = Infinity;
+
+      for (const chief of chiefs) {
+        const d = beside(chief.place, leader.place, leader.flow);
+
+        if (d < least) {
+          least = d;
+          leader.tone = chief.tone;
+        }
+      }
+    }
+
+    if (i % 64 === 0) {
+      yield;
+    }
+  }
+
   const CELL = 0.04;
   const low = [0, 1, 2].map(k => leaders.reduce((m, leader) => Math.min(m, leader.place[k]), Infinity) - CELL);
   const size = [0, 1, 2].map(k => Math.floor((leaders.reduce((m, leader) => Math.max(m, leader.place[k]), -Infinity) - low[k]) / CELL) + 2);
   const cell = place => place.map((v, k) => Math.min(size[k] - 2, Math.max(1, Math.floor((v - low[k]) / CELL))));
-  const first = new Int32Array(size[0] * size[1] * size[2]).fill(-1);
+  const heads = new Int32Array(size[0] * size[1] * size[2]).fill(-1);
   const next = new Int32Array(leaders.length);
 
   leaders.forEach(({ place }, i) => {
     const [x, y, z] = cell(place);
     const key = x + size[0] * (y + size[1] * z);
 
-    next[i] = first[key];
-    first[key] = i;
+    next[i] = heads[key];
+    heads[key] = i;
   });
 
-  const data = new Float32Array(wisps.length * FLOATS);
+  const data = new Float32Array(count * FLOATS);
 
-  wisps.forEach(({ place, out, s, bones, weight, under }, i) => {
+  function plant(i) {
+    const wisp = i % 12 ? root(i) : first[i / 12];
+
+    // (Where nothing grows after all: a wisp of no length.)
+    if (!wisp) {
+      return;
+    }
+
+    const { place, out, s, bones, weight, under } = wisp;
     // The lock it belongs to: the one whose leader is nearest, across the way the hair flows rather than along it.
     const [x, y, z] = cell(place);
     const { flow } = s;
@@ -358,11 +442,9 @@ export function groom(mesh, style, count, seed = 1) {
     for (let c = 0; c < 27; c++) {
       const key = x + (c % 3) - 1 + size[0] * (y + (Math.floor(c / 3) % 3) - 1 + size[1] * (z + Math.floor(c / 9) - 1));
 
-      for (let j = first[key]; j >= 0; j = next[j]) {
+      for (let j = heads[key]; j >= 0; j = next[j]) {
         const leader = leaders[j];
-        const [dx, dy, dz] = [leader.place[0] - place[0], leader.place[1] - place[1], leader.place[2] - place[2]];
-        const run = dx * flow[0] + dy * flow[1] + dz * flow[2];
-        const d = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - 0.86 * run * run));
+        const d = beside(leader.place, place, flow);
 
         if (d < second && leader.out[0] * out[0] + leader.out[1] * out[1] + leader.out[2] * out[2] > 0.5) {
           second = Math.max(d, least);
@@ -432,9 +514,33 @@ export function groom(mesh, style, count, seed = 1) {
 
     data.set([...place, length, ...out, width, ...run, own(6), ...light, bones, ...dark, weight,
       lift * (0.8 + 0.4 * own(7)), s.hang, curl, Math.round(turn * 63) * 64 + Math.round(mean * 63) + Math.min(0.98, s.deep)], i * FLOATS);
-  });
+  }
 
-  return data;
+  const coat = {
+    data,
+    count,
+    grown: 0,
+    grow(many) {
+      for (; coat.grown < many; coat.grown++) {
+        plant(coat.grown);
+      }
+    },
+  };
+
+  while (coat.grown < Math.min(count, begun)) {
+    coat.grow(Math.min(count, begun, coat.grown + 64));
+    yield;
+  }
+
+  return coat;
+}
+
+// How far apart two places are, across the way the hair flows rather than along it.
+function beside(a, b, flow) {
+  const [dx, dy, dz] = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const run = dx * flow[0] + dy * flow[1] + dz * flow[2];
+
+  return Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - 0.86 * run * run));
 }
 
 // The random numbers of one wisp: own(k) of 0 to 1.
@@ -467,13 +573,32 @@ export function along(d, n) {
   return l > 1e-4 ? g.map(v => v / l) : [0, -1, 0];
 }
 
+// The smallest share of a coat's wisps that is drawn, from afar.
+export const LEAST = 0.16;
+
 // The hair of a figure (createFigure's `hair`): it is drawn with the figure, in its place and pose. `full` is how many
 // wisps the coat was meant to have (its style's widths and densities): with fewer, each is drawn wider.
-export function createHair(engine, data, full = data.length / FLOATS) {
+export function createHair(engine, coat, full = coat.count) {
   const { gl } = engine;
-  const count = data.length / FLOATS;
   let gpu = null;
   let dim = 1;
+  let seen = false;
+
+  // Plants the wisps that are still missing: before the first frame all of them at once, later (when the reader comes
+  // closer) some in each frame.
+  function grow(wanted) {
+    const from = coat.grown;
+
+    if (from < wanted) {
+      coat.grow(seen ? Math.min(wanted, from + 800) : wanted);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, from * FLOATS * 4, coat.data, from * FLOATS, (coat.grown - from) * FLOATS);
+
+      if (coat.grown < wanted) {
+        engine.redraw();
+      }
+    }
+  }
 
   return {
     // How much of its light the coat gives back (a little less at night).
@@ -481,12 +606,16 @@ export function createHair(engine, data, full = data.length / FLOATS) {
       dim = value;
     },
     gpu() {
-      const buffer = createBuffer(gl, gl.ARRAY_BUFFER, data);
+      const buffer = createBuffer(gl, gl.ARRAY_BUFFER, coat.data);
+
+      const wisps = {
+        buffer, stride: FLOATS * 4, attributes: [3, 4, 5, 6, 7, 8].map((location, i) => ({ location, size: 4, offset: i * 16 })),
+      };
 
       gpu = {
-        mesh: createMesh(gl, strip(), {
-          buffer, stride: FLOATS * 4, attributes: [3, 4, 5, 6, 7, 8].map((location, i) => ({ location, size: 4, offset: i * 16 })),
-        }),
+        buffer,
+        near: createMesh(gl, strip(NEAR), wisps),
+        far: createMesh(gl, strip(FAR), wisps),
         program: engine.program({ vertex: VERTEX, fragment: FRAGMENT }),
       };
     },
@@ -496,8 +625,14 @@ export function createHair(engine, data, full = data.length / FLOATS) {
       // (and a third of that is coat enough for a reflection).
       const { eye, projection } = engine.camera;
       const metre = (engine.renderHeight * 0.5 * projection[5] * scale[0]) / Math.max(0.1, Math.hypot(eye[0] - place[0], eye[1] - place[1], eye[2] - place[2]));
-      const share = Math.min(1, Math.max(0.16, metre / 850)) * (pass === 'reflection' ? 0.34 : 1);
-      const drawn = Math.min(count, Math.ceil(full * share));
+      const share = Math.min(1, Math.max(LEAST, metre / 850)) * (pass === 'reflection' ? 0.34 : 1);
+      const wanted = Math.min(coat.count, Math.ceil(full * share));
+
+      grow(wanted);
+      seen = seen || pass === 'color';
+
+      const drawn = Math.min(wanted, coat.grown);
+      const far = metre < 150 || pass === 'reflection';
 
       gl.useProgram(program);
       gl.uniform4fv(u.uPlace, place);
@@ -509,10 +644,11 @@ export function createHair(engine, data, full = data.length / FLOATS) {
       gl.uniform1f(u.uGlow, glow);
       gl.uniform3fv(u.uRim, rim);
       gl.uniform1f(u.uDim, dim);
-      gl.uniform1f(u.uWide, Math.sqrt(full / drawn));
+      // (The shorter strip is a little narrower on the whole.)
+      gl.uniform1f(u.uWide, Math.sqrt(full / drawn) * (far ? 1.08 : 1));
       gl.disable(gl.CULL_FACE);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      drawMesh(gl, gpu.mesh, drawn);
+      drawMesh(gl, far ? gpu.far : gpu.near, drawn);
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.enable(gl.CULL_FACE);
     },

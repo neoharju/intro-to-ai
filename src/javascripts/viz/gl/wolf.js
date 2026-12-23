@@ -18,9 +18,9 @@
 // skin, which grows hair as the coat does.
 import { ALMOND, C, E, ball, clamp, cone, cut, details, ease, eyeball, eyelids, lerp as mix, pair } from './clay';
 import { createFigure } from './figures';
-import { along, createHair, dye, groom } from './hair';
+import { along, createHair, dye, growCoat, LEAST } from './hair';
 import { linearRgb } from './math';
-import { concat, noise, sculpt } from './sculpt';
+import { noise, sculpt } from './sculpt';
 import { lathe } from './shapes';
 import { MIRRORS, UNDERCOAT } from './skins';
 
@@ -165,20 +165,20 @@ function sculpted() {
     });
   }));
 
-  return concat([
-    sculpt({ shapes: body, step: 0.012, skeleton: SKELETON }),
-    sculpt({ shapes: head, step: 0.0045, skeleton: SKELETON }),
-    sculpt({ shapes: upper, step: 0.0026, skeleton: SKELETON }),
-    sculpt({ shapes: jaw, step: 0.0026, skeleton: SKELETON }),
-    sculpt({ shapes: lips, step: 0.0024, skeleton: SKELETON }),
-    sculpt({ shapes: tongue, step: 0.003, skeleton: SKELETON }),
-    sculpt({ shapes: nose, step: 0.0013, skeleton: SKELETON }),
-    details(extras),
-    ...[1, -1].flatMap(s => [
-      eyeball(EYE.at(s), EYE.radius, EYE.axis(s), s, EYE.slant, 3, 3),
-      eyelids(EYE.at(s), EYE.radius, EYE.axis(s), s, EYE.slant, LIDS, 3),
-    ]),
-  ]);
+  return {
+    body: [
+      sculpt({ shapes: body, step: 0.012, skeleton: SKELETON }),
+      sculpt({ shapes: head, step: 0.0045, skeleton: SKELETON }),
+      sculpt({ shapes: upper, step: 0.0026, skeleton: SKELETON }),
+      sculpt({ shapes: jaw, step: 0.0026, skeleton: SKELETON }),
+      sculpt({ shapes: lips, step: 0.0024, skeleton: SKELETON }),
+      sculpt({ shapes: tongue, step: 0.003, skeleton: SKELETON }),
+      sculpt({ shapes: nose, step: 0.0013, skeleton: SKELETON }),
+      details(extras),
+      ...[1, -1].map(s => eyelids(EYE.at(s), EYE.radius, EYE.axis(s), s, EYE.slant, LIDS, 3)),
+    ],
+    eyes: [1, -1].map(s => eyeball(EYE.at(s), EYE.radius, EYE.axis(s), s, EYE.slant, 3, 3)),
+  };
 }
 
 // --- The coat --------------------------------------------------------------------------------------------------------
@@ -616,16 +616,35 @@ vec3 finish(vec3 n, vec3 v, float shadow) {
 }
 `;
 
+// What is made of him when the site is built (scripts/models.mjs): his body with its undercoat, and his eyes.
+export const model = () => {
+  const { body, eyes } = sculpted();
+
+  return [
+    {
+      // (The trunk is deep in its coat; the head is not.)
+      meshes: body.map((mesh, i) => ({ ...dye(mesh, style), off: i ? 0.00035 : 0.0009 })),
+      style,
+      limits: { long: 0.03, lean: 0.25, skin: [0.09, 0.09, 0.09, 0.25], flow: [0.35, 0.35, 0.35] },
+      steps: { skin: [1 / 80, 1 / 80, 1 / 80, 1 / 40], flow: [1 / 40, 1 / 40, 1 / 40] },
+      roots: ['skin0', 'skin1', 'skin2'],
+    },
+    { meshes: eyes, limits: { off: 0.0002, long: 0.01, lean: 0.12, skin: [0.03, 0.03, 0.03, 1] }, steps: { skin: [1 / 400, 1 / 400, 1 / 400, 1] } },
+  ];
+};
+
 export const WOLF = {
   skeleton: SKELETON,
   neck: 2,
   head: 3,
   jaw: 4,
   tail: 15,
-  // The figure, in its coat of so many wisps (as large as it is in the river's scene, a part of them is all that shows).
-  create(engine, wisps = WISPS) {
-    const mesh = dye(sculpted(), style);
-    const hair = createHair(engine, groom(mesh, style, wisps, 5), WISPS);
+  // Its coat (hair.js: grown a little at a time) on its mesh (its model, unpacked), of at most so many wisps: as large as it
+  // is in the river's scene, a part of them is all that shows.
+  coat: (mesh, wisps = WISPS) => growCoat(mesh, style, wisps, 5, WISPS * LEAST),
+  // The figure, from its mesh and its coat.
+  create(engine, mesh, coat) {
+    const hair = createHair(engine, coat, WISPS);
     const figure = createFigure(engine, mesh, { skin: SKIN, coat: true, hair });
 
     figure.skeleton(SKELETON);

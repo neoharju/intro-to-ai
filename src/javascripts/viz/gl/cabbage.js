@@ -242,7 +242,7 @@ function shaded(mesh, others) {
   return new Float32Array(outside.length * 3).map((_, i) => [outside, inside, null][i % 3]?.[Math.floor(i / 3)] ?? 0);
 }
 
-function built() {
+function sculpted() {
   const inner = sphere(RADIUS - 0.0125, 40, 24);
 
   // (Under the leaves of the head, a ball that shows where they leave a gap.)
@@ -304,7 +304,7 @@ function built() {
     stalk.positions.set(lean(...stalk.positions.subarray(v, v + 3)), v);
   }
 
-  return concat([head, wrappers, ...insides, tagged({ ...stalk, skin: new Float32Array(stalks * 4), flow: new Float32Array(stalks * 3).fill(1) }, 1, 3)]);
+  return [head, wrappers, ...insides, tagged({ ...stalk, skin: new Float32Array(stalks * 4), flow: new Float32Array(stalks * 3).fill(1) }, 1, 3)];
 }
 
 const SKIN = `
@@ -469,13 +469,21 @@ vec3 finish(vec3 n, vec3 v, float shadow) {
 }
 `;
 
+// What is made of it when the site is built (scripts/models.mjs).
+export const model = () => [{
+  meshes: sculpted(),
+  limits: { off: 0.0006, long: 0.03, lean: 0.22, skin: [0.004, 0.004, 0.0015, 0.5], flow: [0.1, 0.1, 0.1] },
+  steps: { skin: [1 / 2000, 1 / 2000, 1 / 5000, 1], flow: [1 / 60, 1 / 60, 1 / 60] },
+}];
+
 export const CABBAGE = {
   // Where each bite is (metres): aside, high, and towards the eater.
   bites: BITE.map(([x, y, z]) => [x, y, z]),
-  create(engine) {
+  // The cabbage, from its mesh (its model, unpacked).
+  create(engine, mesh) {
     const { gl } = engine;
     let leaf = null;
-    const figure = createFigure(engine, built(), {
+    const figure = createFigure(engine, mesh, {
       twoSided: true,
       skin: SKIN,
       coat: true,

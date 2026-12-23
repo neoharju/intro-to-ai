@@ -1,6 +1,6 @@
 // How open a model is to the light round it, point by point: rays marched from each point of its surface through a
-// coarse grid of the cells that the surface (its own, or another's) passes through. Worked out once, when the model is
-// made, and drawn as shade: in the creases between a head and its neck, under a belly, between the leaves of a cabbage.
+// coarse grid of the cells that the surface (its own, or another's) passes through. Worked out once, when the site is
+// built, and drawn as shade: in the creases between a head and its neck, under a belly, between the leaves of a cabbage.
 
 // The cells of `size` metres that the surfaces of some meshes pass through.
 export function cellsOf(meshes, size) {

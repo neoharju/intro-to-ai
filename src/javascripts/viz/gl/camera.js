@@ -5,6 +5,10 @@
 // scene's depth reads even in a still picture; under reduced motion it never moves by itself (no sway, no glide,
 // no momentum: it goes where the reader puts it).
 //
+// In a scene that spreads out (its option `roam`) the camera does not only come nearer to the middle: zooming in, it goes
+// towards what the reader points at (or, from the keyboard, towards the scene's subject), and circles that; on the way
+// out it comes back to its home.
+//
 // The input arrives from the page as messages (host.js); this module only turns it into angles.
 import { clamp, damp, invert, lookAt, mat4, multiply, perspective } from './math';
 
@@ -23,10 +27,12 @@ function unproject(m, nx, ny, z, out) {
 }
 
 // `points` are what must be in view (world positions), `margin` how much of the canvas they may fill: the camera's
-// home is as close as they allow, aimed so that they are centred on the canvas.
+// home is as close as they allow, aimed so that they are centred on the canvas. `nearest`, `farthest`: how near it comes
+// and how far it goes, as shares of the home's distance. `roam`: { x: [from, to], y: [from, to], z: [from, to] }, where
+// the view may be aimed, or null.
 export function createCamera({
   target = [0, 0, 0], points = [[-1, -1, -1], [1, 1, 1]], margin = 0.9, azimuth = 0, elevation = 0.6, minElevation = 0.1,
-  maxElevation = 1.45, fov = 0.62, sway = 0.14, period = 24,
+  maxElevation = 1.45, fov = 0.62, sway = 0.14, period = 24, nearest = 0.42, farthest = 1.7, roam = null,
 } = {}) {
   const radius = Math.max(...points.map(p => Math.hypot(p[0] - target[0], p[1] - target[1], p[2] - target[2])));
   const home = { azimuth, elevation, distance: 1 };
@@ -35,7 +41,13 @@ export function createCamera({
   const pointers = new Map();
   const eye = new Float32Array(3);
   const center = Float32Array.from(target);
+  // Where the view is aimed at home, and where it goes.
+  const middle = Float32Array.from(target);
+  const aimed = Float32Array.from(target);
   const up = Float32Array.of(0, 1, 0);
+  const from = new Float32Array(3);
+  const along = new Float32Array(3);
+  const spot = new Float32Array(3);
   let still = false;
   let quiet = IDLE_AFTER;
   let swayWeight = 0;
@@ -55,6 +67,12 @@ export function createCamera({
     fov,
     near: 0.1,
     far: 100,
+    // For a camera that roams, set by the scene: what the keyboard zooms towards (a place); and what is under a ray, as
+    // look(origin, direction, out), which writes the place and returns true, or false if there is only ground.
+    subject: null,
+    look: null,
+    // Where the eye is at home.
+    first: new Float32Array(3),
     // The azimuth that the reader sees (with the sway), for labels that turn to face the camera.
     get azimuth() {
       return current.azimuth + swayOffset();
@@ -136,13 +154,13 @@ export function createCamera({
       far = radius * 40;
 
       for (let i = 0; i < 40; i++) {
-        const middle = (near + far) / 2;
-        const e = extent(middle, aspect, aim, a);
+        const half = (near + far) / 2;
+        const e = extent(half, aspect, aim, a);
 
         if (e && Math.max(-e[0], e[1], -e[2], e[3]) <= margin) {
-          far = middle;
+          far = half;
         } else {
-          near = middle;
+          near = half;
         }
       }
 
@@ -157,7 +175,12 @@ export function createCamera({
       aim[2] += a.rz * dx + a.uz * dy;
     }
 
-    center.set(aim);
+    for (let i = 0; i < 3; i++) {
+      center[i] += aim[i] - middle[i];
+      aimed[i] += aim[i] - middle[i];
+      middle[i] = aim[i];
+    }
+
     const distance = far;
     const scale = distance / home.distance;
 
@@ -165,7 +188,10 @@ export function createCamera({
     home.distance = distance;
     goal.distance *= scale;
     current.distance *= scale;
-    zoom = { min: distance * 0.42, max: distance * 1.7 };
+    zoom = { min: distance * nearest, max: distance * farthest };
+    camera.first[0] = middle[0] - a.fx * distance;
+    camera.first[1] = middle[1] - a.fy * distance;
+    camera.first[2] = middle[2] - a.fz * distance;
     camera.near = Math.max(0.01, distance - radius * 3);
     camera.far = distance + radius * 4;
   }
@@ -185,6 +211,7 @@ export function createCamera({
     goal.azimuth = home.azimuth;
     goal.elevation = home.elevation;
     goal.distance = home.distance;
+    aimed.set(middle);
     spin = 0;
   }
 
@@ -193,8 +220,55 @@ export function createCamera({
     goal.elevation = clamp(goal.elevation + (dy / size.height) * Math.PI * 0.6, minElevation, maxElevation);
   }
 
-  function zoomBy(factor) {
-    goal.distance = clamp(goal.distance * factor, zoom.min, zoom.max);
+  // The view nearer or further by a factor, about the point (x, y) of the canvas (CSS pixels), or none.
+  function zoomBy(factor, x = null, y = null) {
+    const before = goal.distance;
+
+    goal.distance = clamp(before * factor, zoom.min, zoom.max);
+
+    if (!roam) {
+      return;
+    }
+
+    if (goal.distance < before) {
+      const at = x === null ? camera.subject : under(x, y);
+      const k = goal.distance / before;
+
+      if (at) {
+        // What the reader points at stays where it is on the screen.
+        [roam.x, roam.y, roam.z].forEach(([least, most], i) => {
+          aimed[i] = clamp(at[i] + (aimed[i] - at[i]) * k, least, most);
+        });
+      }
+    } else {
+      const left = Math.max(0, home.distance - goal.distance) / Math.max(1e-6, home.distance - before);
+
+      for (let i = 0; i < 3; i++) {
+        aimed[i] = middle[i] + (aimed[i] - middle[i]) * clamp(left, 0, 1);
+      }
+    }
+  }
+
+  // What lies under a point of the canvas: something in the scene, or the ground (as far as the view may go); null for
+  // the sky.
+  function under(x, y) {
+    ray(x, y, from, along);
+
+    if (camera.look && camera.look(from, along, spot)) {
+      return spot;
+    }
+
+    if (along[1] > -0.02) {
+      return null;
+    }
+
+    const t = (roam.y[0] - from[1]) / along[1];
+
+    spot[0] = clamp(from[0] + along[0] * t, ...roam.x);
+    spot[1] = roam.y[0];
+    spot[2] = clamp(from[2] + along[2] * t, ...roam.z);
+
+    return spot;
   }
 
   // One input message from the page: { kind, x, y, t, pointerId, key, delta } (host.js).
@@ -234,7 +308,9 @@ export function createCamera({
           const next = span();
 
           if (pinch > 0 && next > 0) {
-            zoomBy(pinch / next);
+            const [a, b] = pointers.values();
+
+            zoomBy(pinch / next, (a.x + b.x) / 2, (a.y + b.y) / 2);
           }
 
           pinch = next;
@@ -257,7 +333,7 @@ export function createCamera({
       }
       case 'wheel':
         settle();
-        zoomBy(Math.exp(clamp(event.delta, -400, 400) * 0.0016));
+        zoomBy(Math.exp(clamp(event.delta, -400, 400) * 0.0016), event.x, event.y);
         return true;
       case 'key':
         settle();
@@ -323,6 +399,7 @@ export function createCamera({
       current.azimuth = goal.azimuth;
       current.elevation = goal.elevation;
       current.distance = goal.distance;
+      center.set(aimed);
       swayWeight = 0;
     } else {
       const rate = dragging ? 16 : 7;
@@ -332,6 +409,11 @@ export function createCamera({
       current.distance = damp(current.distance, goal.distance, rate, dt);
       moving = moving || Math.abs(current.azimuth - goal.azimuth) > 1e-4 || Math.abs(current.elevation - goal.elevation) > 1e-4
         || Math.abs(current.distance - goal.distance) > 1e-4 * goal.distance;
+
+      for (let i = 0; i < 3; i++) {
+        center[i] = damp(center[i], aimed[i], rate, dt);
+        moving = moving || Math.abs(center[i] - aimed[i]) > 1e-4;
+      }
 
       quiet += dt;
 

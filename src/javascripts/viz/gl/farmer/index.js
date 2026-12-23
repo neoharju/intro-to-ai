@@ -5,15 +5,17 @@
 // Materials: 0 skin, 1 flannel, 2 denim, 3 eyes, 4 straw, 5 the hat's ribbon, 6 leather, 7 rubber, 8 brass, 9 cotton, 10 the
 // wet rims of the lids, 11 the lids, 12 the ears, 13 nails, 14 laces, 15 horn (the shirt's buttons).
 import { createFigure } from '../figures';
-import { createHair, groom } from '../hair';
+import { createHair, growCoat, LEAST } from '../hair';
 import { cellsOf, openness } from '../occlusion';
-import { concat } from '../sculpt';
 import { bodyField, hands } from './body';
 import { ARM, ARM_OUT, ELBOW, SHOULDER, SKELETON, WRIST } from './bones';
 import { clothes } from './clothes';
 import { hat, ribbon } from './hat';
 import { complexion, head, style } from './head';
 import { SKIN } from './skin';
+
+// How many wisps his hair, his beard and his brows have.
+const WISPS = 24000;
 
 // The clothes shaded in their folds, each vertex with its three numbers more (see clothes.js).
 function shaded(worn, all) {
@@ -35,25 +37,51 @@ function shaded(worn, all) {
   });
 }
 
+// What is made of him when the site is built (scripts/models.mjs): his skin, his eyes, his hat and his clothes.
+export const model = () => {
+  const straw = [hat(), ribbon()];
+  const { field, meshes: skull, eyes } = head(straw);
+  const bare = hands();
+  const worn = clothes(bodyField(), field);
+  const cells = cellsOf([...bare, ...worn], 0.005);
+  const arms = bare.map((mesh, i) => {
+    const open = openness(mesh, cells, { reach: 14 }).map(v => Math.max(0.3, v));
+
+    // (On his hands no hair is grown.)
+    return { ...mesh, open, skin: complexion(mesh, open), bald: i % 2 === 1 };
+  });
+
+  return [
+    {
+      meshes: [...skull, ...arms],
+      style,
+      limits: { off: 0.0003, long: 0.02, lean: 0.18, skin: [0.06, 0.06, 0.06, 0.1], flow: [0.0015, 0.08, 1], open: [0.12] },
+      steps: { skin: [1 / 80, 1 / 80, 1 / 80, 1 / 40], flow: [1 / 4000, 1 / 80, 1], open: [1 / 64] },
+      roots: ['skin0', 'skin1', 'skin2'],
+    },
+    { meshes: eyes, limits: { off: 0.0002, long: 0.01, lean: 0.12, skin: [0.03, 0.03, 0.03, 1] }, steps: { skin: [1 / 400, 1 / 400, 1 / 400, 1] } },
+    { meshes: straw, limits: { off: 0.0005, long: 0.02, lean: 0.18, skin: [0.0012, 0.006, 0.0012, 0.3] }, steps: { skin: [1 / 5000, 1 / 5000, 1 / 5000, 1] } },
+    {
+      // (Their skin is where each point lay before the cloth draped, in steps as fine as those of the places.)
+      meshes: shaded(worn, [...worn, ...bare, ...skull.slice(0, 2), straw[0]]),
+      limits: { off: 0.0006, long: 0.025, lean: 0.2, skin: [0.0015, 0.0015, 0.0015, 0.1], flow: [0.001, 0.002, 0.002] },
+      steps: { skin: [2e-4, 2e-4, 2e-4, 1 / 40], flow: [1 / 5000, 1 / 2500, 1 / 2500] },
+    },
+  ];
+};
+
 export const FARMER = {
   skeleton: SKELETON,
   // How high his hips are above his soles, standing; his arm at rest (out from his side by `out`, along `along`, with the
   // point his hand holds things by `grip` beyond the wrist), for the scene to aim his hands.
   hips: 0.93,
   arm: { shoulder: SHOULDER, elbow: ELBOW, wrist: WRIST, along: ARM, out: ARM_OUT, grip: 0.075 },
-  create(engine, wisps = 24000) {
-    const straw = [hat(), ribbon()];
-    const { field, meshes: skull } = head(straw);
-    const bare = hands();
-    const worn = clothes(bodyField(), field);
-    const cells = cellsOf([...bare, ...worn], 0.005);
-    const arms = bare.map(mesh => {
-      const open = openness(mesh, cells, { reach: 14 }).map(v => Math.max(0.3, v));
-
-      return { ...mesh, open, skin: complexion(mesh, open) };
-    });
-    const hair = createHair(engine, groom(concat([...skull, arms[0], arms[2]]), style, wisps, 5));
-    const figure = createFigure(engine, concat([...skull, ...straw, ...arms, ...shaded(worn, [...worn, ...bare, ...skull.slice(0, 2), straw[0]])]), { skin: SKIN, coat: true, hair });
+  // His hair (hair.js: grown a little at a time) on his mesh (his model, unpacked).
+  coat: mesh => growCoat(mesh, style, WISPS, 5, WISPS * LEAST),
+  // The farmer, from his mesh and his hair.
+  create(engine, mesh, coat) {
+    const hair = createHair(engine, coat);
+    const figure = createFigure(engine, mesh, { skin: SKIN, coat: true, hair });
 
     figure.skeleton(SKELETON);
     figure.hair = hair;

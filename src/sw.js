@@ -45,7 +45,7 @@ self.addEventListener('activate', event => {
 function storable(url) {
   return url.origin === SCOPE.origin && url.pathname.startsWith(SCOPE.pathname)
     && !url.pathname.startsWith(`${SCOPE.pathname}files/`)
-    && (/\/$|\.(?:html|js|css|json|woff2?|svg|png|jpe?g|webp|avif|gif)$/.test(url.pathname));
+    && (/\/$|\.(?:html|js|css|json|bin|woff2?|svg|png|jpe?g|webp|avif|gif)$/.test(url.pathname));
 }
 
 // A reader offline, on a page they have not opened before.

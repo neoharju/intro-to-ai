@@ -1,5 +1,6 @@
 # Allowlist: the build context holds only the published site and the asset sources.
-# Built assets (javascripts/, stylesheets/, fonts/vendor/) are rebuilt inside the image.
+# Built assets (javascripts/, stylesheets/, fonts/vendor/) are rebuilt inside the image, all but the pictures of the 3D
+# scenes (npm run stills), which take a GPU.
 *
 !index.html
 !LICENSE
@@ -9,6 +10,7 @@
 !img/
 !files/
 !fonts/mooc/
+!javascripts/stills/
 !package.json
 !package-lock.json
 !.npmrc

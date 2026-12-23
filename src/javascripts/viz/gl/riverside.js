@@ -1,8 +1,8 @@
-// What stands along the river: the stones at the waterline and in the grass, the cattails, and the flowers of the meadow, as one
-// static mesh in the scene's units. The stones are what a river leaves: boulders worn round, with a face knocked flat here and
-// there, of several rocks, speckled and cracked, with lichen on their backs, dark and glossy as far up as the water keeps
-// them wet.
-import { ball, cross, dot, mul, unit } from './clay';
+// What stands along the river: the stones at the waterline and in the grass, the cattails, and the flowers of the meadow, as two
+// static meshes in the scene's units (the flowers stand too far from the water to be seen in it, so they are not drawn in its
+// reflection). The stones are what a river leaves: boulders worn round, with a face knocked flat here and there, of several
+// rocks, speckled and cracked, with lichen on their backs, dark and glossy as far up as the water keeps them wet.
+import { cross, dot, mul, unit } from './clay';
 import { createFigure } from './figures';
 import { sphere } from './geometry';
 import { linearRgb } from './math';
@@ -10,8 +10,9 @@ import { createRandom } from '../random';
 import { noise } from './sculpt';
 import { leaf, merge, tube } from './shapes';
 
-// A stone of radius about 1: a ball whose surface swells and dips, cut flat (softly) by a few planes.
-function stone(seed) {
+// A stone of radius about 1: a ball whose surface swells and dips, cut flat (softly) by a few planes; `fine`: how many corners
+// it has round its girth.
+function stone(seed, fine) {
   const random = createRandom(seed);
   const cuts = Array.from({ length: 6 }, () => {
     const y = random() * 1.6 - 0.8;
@@ -37,7 +38,7 @@ function stone(seed) {
 
     return mul(d, r);
   };
-  const mesh = sphere(1, 30, 20);
+  const mesh = sphere(1, fine, Math.round(fine / 1.5));
   const { positions, normals } = mesh;
 
   for (let i = 0; i < positions.length; i += 3) {
@@ -61,15 +62,16 @@ function stone(seed) {
 // Materials: 0 stone, 1 stems and leaves, 2 cattails' heads, 3 white petals, 4 yellow petals and hearts. The stones are given as
 // [x, y, z, sx, sy, sz, turn], the cattails as [x, y, z, height, lean, turn], the flowers as [x, y, z, height, kind] (0 a daisy, 1 a
 // buttercup).
-function mesh({ stones, cattails, flowers }) {
-  const rocks = [3, 8, 14, 21, 27, 35].map(stone);
-  const ray = leaf(0.0098, 0.0021, 0.25, 0.1, 0, 3, 2).sheet;
-  const cup = leaf(0.0085, 0.0052, 0.5, 0.6, 0, 3, 2).sheet;
+function* shore({ stones, cattails }) {
+  const seeds = [3, 8, 14, 21, 27, 35];
   const parts = [];
 
-  stones.forEach(([x, y, z, sx, sy, sz, turn], k) => {
-    parts.push([rocks[k % rocks.length], { at: [x, y, z], scale: [sx, sy, sz], turn: [0.25 * Math.sin(turn * 3), turn, 0.2 * Math.cos(turn * 5)] }, [0, 0]]);
-  });
+  // (A stone has as many corners as keep it round, to a third of a pixel, when it is seen from as near as can be.)
+  for (const [k, [x, y, z, sx, sy, sz, turn]] of stones.entries()) {
+    parts.push([stone(seeds[k % seeds.length], Math.max(12, Math.round(112 * Math.sqrt(sz)))),
+      { at: [x, y, z], scale: [sx, sy, sz], turn: [0.25 * Math.sin(turn * 3), turn, 0.2 * Math.cos(turn * 5)] }, [0, 0]]);
+    yield;
+  }
 
   cattails.forEach(([x, y, z, height, lean, turn]) => {
     const dx = Math.sin(turn) * lean;
@@ -88,6 +90,15 @@ function mesh({ stones, cattails, flowers }) {
     }
   });
 
+  return merge(parts);
+}
+
+function meadow({ flowers }) {
+  const ray = leaf(0.0098, 0.0021, 0.25, 0.1, 0, 3, 1).sheet;
+  const cup = leaf(0.0085, 0.0052, 0.5, 0.6, 0, 3, 2).sheet;
+  const heart = sphere(1, 6, 4);
+  const parts = [];
+
   flowers.forEach(([x, y, z, height, kind], f) => {
     const [dx, dz] = [Math.sin(f * 2.1) * 0.012, Math.cos(f * 2.1) * 0.012];
     const head = [x + dx, y + height, z + dz];
@@ -99,7 +110,7 @@ function mesh({ stones, cattails, flowers }) {
       parts.push([kind ? cup : ray, { at: head, turn: [kind ? 0.75 : 1.32, (k / petals) * 2 * Math.PI, 0] }, [0, kind ? 4 : 3]]);
     }
 
-    parts.push([ball, { at: [head[0], head[1] + (kind ? 0.0015 : 0.0006), head[2]], scale: kind ? 0.0018 : [0.0034, 0.0019, 0.0034] }, [0, 4]]);
+    parts.push([heart, { at: [head[0], head[1] + (kind ? 0.0015 : 0.0006), head[2]], scale: kind ? 0.0018 : [0.0034, 0.0019, 0.0034] }, [0, 4]]);
   });
 
   return merge(parts);
@@ -147,14 +158,25 @@ vec3 finish(vec3 n, vec3 v, float shadow) {
 `;
 
 export const RIVERSIDE = {
-  create: (engine, places, level) => createFigure(engine, mesh(places), { twoSided: true, skin: skin(level) }),
+  // Its two meshes, a little at a time (pace.js).
+  * meshes(places) {
+    const banks = yield* shore(places);
+
+    yield;
+
+    return [banks, meadow(places)];
+  },
+  create: (engine, [banks, flowers], level) => [
+    createFigure(engine, banks, { twoSided: true, skin: skin(level) }),
+    createFigure(engine, flowers, { twoSided: true, reflected: false }),
+  ],
   // By night all is cooler.
   dress(figure, dark) {
     const cool = hex => linearRgb(hex, []).map((v, i) => v * (dark ? [0.36, 0.52, 0.62][i] : 1));
 
     figure.material(0, { color: dark ? [0.42, 0.52, 0.66] : [1, 1, 1], roughness: 0.88 });
     figure.material(1, { color: cool('#6f8038'), roughness: 0.55, translucency: 0.5 });
-    figure.material(2, { color: cool('#49331f'), roughness: 0.95, sheen: 0.4, detail: [8, 260, 0.0006, 0] });
+    figure.material(2, { color: cool('#49331f'), roughness: 0.95, sheen: 0.4, detail: [3, 260, 0.0006, 0] });
     figure.material(3, { color: cool('#f4f3ec'), roughness: 0.6, translucency: 0.5 });
     figure.material(4, { color: cool('#ffd400'), roughness: 0.4, translucency: 0.3 });
   },

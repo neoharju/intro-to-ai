@@ -13,10 +13,11 @@
 // A frame is drawn only when something changed (the camera moves or sways, the scene is running, the size or the
 // theme changed): a figure at rest under reduced motion costs nothing.
 //
-// The resolution of the scene follows the time the GPU takes: when frames take more than 85 % of the screen's
-// interval, the scene is rendered at a lower scale (down to half, and scaled up by the composite), and back up when
-// there is room again. A lost context (the GPU reset, or the browser reclaimed it) is rebuilt when it is restored,
-// with the scene's state intact.
+// The scene follows the time the GPU takes: when frames take more than 85 % of the screen's interval, it is rendered at a
+// lower scale and scaled up by the composite, but never with less than one pixel for each of the page's (CSS) pixels, as
+// hair, leaves and fine lines would blur. If that is not enough, every second refresh of the screen is left out: an even
+// 30 frames a second look better than 40 uneven ones. Both go back up when there is room again. A lost context (the GPU
+// reset, or the browser reclaimed it) is rebuilt when it is restored, with the scene's state intact.
 //
 // A scene with water sets engine.reflection = { height }: before the colour pass the scene is drawn again, mirrored
 // in the plane y = height and clipped to what lies above it (an oblique near plane), at half the resolution, into a
@@ -117,6 +118,8 @@ export function createEngine(canvas, options, post) {
   let atlas = null;
   let lost = false;
   let started = false;
+  // The page's colours that the scene wears.
+  let dressed = null;
   let ready = false;
   let visible = false;
   let dirty = true;
@@ -135,6 +138,11 @@ export function createEngine(canvas, options, post) {
   let load = 0;
   let slow = 0;
   let fast = 0;
+  // Every how manieth refresh of the screen is drawn; how many easy frames there must be before more is tried, and whether
+  // more was tried last.
+  let rest = 1;
+  let patience = 240;
+  let tried = false;
   let continuous = false;
   let queryHead = 0;
   let queryTail = 0;
@@ -248,7 +256,12 @@ export function createEngine(canvas, options, post) {
     }
   }
 
+  // The least scale: a pixel drawn for each of the page's.
+  const least = () => Math.max(0.5, Math.min(1, 1 / ratio));
+
   function updateRenderSize() {
+    scale = Math.max(scale, least());
+
     const fit = Math.min(1, scale, Math.sqrt(MAX_PIXELS / (width * height * ratio * ratio)));
 
     renderWidth = Math.max(1, Math.round(width * ratio * fit));
@@ -279,6 +292,7 @@ export function createEngine(canvas, options, post) {
   }
 
   function applyTheme() {
+    dressed = engine.colors;
     studio = makeStudio(engine.colors, engine.dark);
     engine.studio = studio;
 
@@ -485,29 +499,39 @@ export function createEngine(canvas, options, post) {
     }
   }
 
-  // The resolution follows the GPU's load (without timer queries: frames that come late).
+  // The resolution and the cadence follow the GPU's load (without timer queries: frames that come late). What was tried in
+  // vain is tried again later, each time after twice as long.
   function adapt(late) {
-    const heavy = timer ? load > 0.85 : late;
-    const easy = timer ? load < 0.45 : !late;
+    const heavy = timer ? load > 0.85 * rest : late;
+    const easy = timer ? load < (rest > 1 ? 0.7 : 0.45) : !late;
 
     slow = heavy ? slow + 1 : 0;
     fast = easy ? fast + 1 : 0;
 
-    let next = scale;
+    const less = slow > 24 && (scale > least() || rest < 2);
+    const more = fast > patience && (scale < 1 || rest > 1);
 
-    if (slow > 24 && scale > 0.5) {
-      next = Math.max(0.5, scale * 0.85);
-    } else if (fast > 240 && scale < 1) {
-      next = Math.min(1, scale / 0.85);
+    if (!less && !more) {
+      return;
     }
 
-    if (next !== scale) {
+    const next = rest > 1 ? scale : less ? Math.max(least(), scale * 0.85) : Math.min(1, scale / 0.85);
+
+    if (less && tried) {
+      patience = Math.min(4000, patience * 2);
+    }
+
+    if (next === scale) {
+      rest = less ? 2 : 1;
+    } else {
       scale = next;
-      slow = 0;
-      fast = 0;
       updateRenderSize();
       gpu.post.resize(renderWidth, renderHeight);
     }
+
+    tried = more;
+    slow = 0;
+    fast = 0;
   }
 
   function render(now) {
@@ -518,7 +542,9 @@ export function createEngine(canvas, options, post) {
     // The interval of the screen: the shortest recent gap between frames (frames are drawn only when needed, so
     // longer gaps say nothing about the screen).
     if (gap > 4) {
-      interval = gap < interval ? gap : interval + (Math.min(gap, 34) - interval) * 0.002;
+      const beat = gap / rest;
+
+      interval = beat < interval ? beat : interval + (Math.min(beat, 34) - interval) * 0.002;
     }
 
     last = now;
@@ -588,7 +614,7 @@ export function createEngine(canvas, options, post) {
     }
 
     // A late frame counts only when it followed another one at once (after a pause, a long gap is expected).
-    adapt(continuous && gap > interval * 1.6);
+    adapt(continuous && gap > interval * (rest + 0.6));
     dirty = moving || active;
     continuous = dirty;
 
@@ -646,6 +672,7 @@ export function createEngine(canvas, options, post) {
       canvas: [canvas.width, canvas.height],
       render: [renderWidth, renderHeight],
       scale,
+      rest,
       interval: summary(debug.intervals, debug.count),
       cpu: summary(debug.cpu, debug.count),
       gpu: summary(debug.gpu, debug.gpuCount),
@@ -653,6 +680,37 @@ export function createEngine(canvas, options, post) {
       caps,
       state: { started, visible, dirty, lost, ready },
     };
+  }
+
+  // Waits until the driver has compiled every program that was started, where it tells (elsewhere finishPrograms waits for
+  // it): meanwhile the worker goes on with the page's other figures.
+  async function compiled() {
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
+    const busy = ({ program }) => !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR);
+
+    while (parallel && !gl.isContextLost() && (pending.some(busy) || gpu.post.programs.some(busy))) {
+      await new Promise(resolve => {
+        setTimeout(resolve, 8);
+      });
+    }
+  }
+
+  // The scene is there, and what it is drawn with: it begins (or goes on, after the context was lost), in the theme and
+  // the size of now.
+  function begin() {
+    if (!finishPrograms() || !applySize()) {
+      return;
+    }
+
+    if (dressed !== engine.colors) {
+      applyTheme();
+      scene.theme();
+    }
+
+    camera.setStill(engine.still);
+    fitShadows();
+    started = true;
+    engine.redraw();
   }
 
   canvas.addEventListener('webglcontextlost', event => {
@@ -681,20 +739,17 @@ export function createEngine(canvas, options, post) {
 
     if (scene) {
       scene.gpu();
-    }
-
-    if (finishPrograms() && applySize()) {
-      fitShadows();
-      engine.redraw();
+      begin();
     }
   });
 
   gpu = createGpu();
 
   return {
-    // Starts the scene once its module and the glyph atlas are there.
-    start(module, glyphs, init) {
+    // Starts the scene once its module, what it loads and the glyph atlas are there.
+    async start(module, glyphs, init, loaded) {
       if (lost) {
+        post({ type: 'fail', id, reason: 'context' });
         return;
       }
 
@@ -706,24 +761,22 @@ export function createEngine(canvas, options, post) {
       camera.setStill(engine.still);
       Object.assign(engine, { camera, text, atlas });
       applyTheme();
-      scene = module.default(engine, init);
+      scene = module.default(engine, init, loaded);
       scene.gpu();
       early.splice(0).forEach(message => scene.message(message));
+      await compiled();
 
-      if (!finishPrograms() || !applySize()) {
-        return;
+      // (With its context lost it begins once that is restored; or never, if the figure is gone from the page.)
+      if (!gl.isContextLost()) {
+        begin();
       }
-
-      fitShadows();
-      started = true;
-      engine.redraw();
     },
     wants() {
       return started && !lost && visible && dirty && width > 0;
     },
-    // Whether a frame wanted now is due under the cadence cap.
+    // Whether a frame wanted now is due under the cadence cap (and when every second refresh is left out).
     due(now) {
-      return now - drawn >= GAP;
+      return now - drawn >= GAP + (rest - 1) * interval;
     },
     frame(now) {
       if (!lost) {

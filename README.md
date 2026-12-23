@@ -120,43 +120,9 @@ glows while it is lit and fills a ring as it recharges, the race that we meant p
 ahead once the kart leaves it), the route that the plan will drive as orange beads, and the value of the plan on every
 cell; and model collapse (Week 7) as a landscape of ridges, the distribution of each generation behind the next,
 from the original at the back to the newest in front, so that the tails erode generation after generation; the river
-crossing of Week 1 as a stretch of a small river between meadows, with everything to the proportions of the real
-things (modelled in metres: a man of 1.75 m, a grey wolf 0.78 m at the shoulder, a goat, a rowing boat of 3.4 m). The
-wolf, the goat and the farmer are sculpted (`sculpt.js`: ellipsoids, rounded boxes and rounded cones melted into one
-smooth body with a smooth minimum, as clay is worked, a bone melting only into the bone it is joined to, carved where
-they need it, and turned into a mesh once, in the worker, by surface nets; their heads, and the farmer's hands, on
-finer grids than their bodies), with skeletons that bend at the knee, the stifle, the hock and the elbow (each
-vertex skinned by two bones), painted with soft, ragged edges and dressed in raised layers: a grey wolf (`wolf.js`),
-his proportions and the colours of his coat measured in a photograph, in a coat of tens of thousands of wisps of hair
-(`hair.js`: drawn in one instanced call, each lit along its length and taking its tone from the darkest to the lightest
-hair of its place), with wet eyes between black lids, a tongue and teeth; a white goat (`goat.js`), measured in a
-photograph too, short-haired, with a bar of a pupil in each eye between pink lids, ringed horns, a thin beard and
-cloven hooves, each part shaded by how much of the sky it sees (`occlusion.js`); the farmer with a face (lidded eyes, brows, a
-nose, lips, ears, hair and a beard), hands with fingers, a collared checked shirt with rolled sleeves, dungarees with
-a bib, pocket, straps and buttons, work boots and a woven straw hat. They idle while they wait (the wolf pants and
-wags, the goat chews) and move at the pace of the real things (`motion.js`): an animal walks down to the boat in a
-four-beat walk, leaps in over the rower's thwart and hops over the other to the far end, looking where it goes; the
-farmer, whose walk keeps the foot that bears him on the ground, steps down into the boat, walks to his thwart, turns
-and sits down facing the bank they leave (the boat has a rowing station at each end), puts the oars out and rows, his
-hands on the grips (two-bone inverse kinematics), leaning into each stroke, the blades dipping on the drive; on the
-other side the animal leaps out first, and he stands, walks to the end of the boat stepping high over the thwarts and
-steps out. With the cabbage he stoops for it, carries it in both hands, sets it down behind his seat, and at the
-other bank in its place. A move that breaks the rules can be made, and loses the game (`meal.js`): once the boat has left,
-the wolf stalks up to the goat and bites, and the goat falls over on its side, or the goat eats the cabbage; the page
-then says so and offers a new game, and the diagram shows the state as a dead end. The goal makes the four jump for joy,
-and a tap on a character or the boat makes that move (while the search plays its path they only hop in, cross and hop
-out). Its water is drawn as water is seen: the surface is a
-wave equation simulated on the GPU (128 × 384 half floats, two textures in turn), carried downstream and reflected
-at the shores, which the boat, the oars, those who board, a leaping fish and the reader's pointer (moved over the
-water, or a tap) disturb, leaving foam; the scene is reflected in it (drawn again, mirrored in the water's plane, the
-waves bending the image), the bed is seen through it (the refracted ray marched against the riverbed's heightmap),
-lit by caustics that a second pass computes from the simulated surface each frame (Evan Wallace's method: each cell
-of a fine grid of the surface lands on the bed brighter as it lands smaller) and shadowed by the boat, the water
-absorbing red first so that the bed turns green and dark with depth, and Fresnel's law weighs the reflection against
-what is seen through. The banks are a heightfield of meadow, mud and pebbles, with thousands of blades of grass and
-reeds swaying in the wind, stones, cattails, bushes, flowers and trees, and water lilies riding the waves; at night
-fireflies blink over the river, and the ground fades into the page at its edges. And dead reckoning of Week 6 as six toy rovers
-that drive the plan on a floor marked out in sides of 50 cm, their wheels rolling, the plan laid as tape and the start
+crossing of Week 1 as a stretch of a small river between meadows, with the four of the puzzle and their boat to the
+proportions of the real things (see [The river crossing](#the-river-crossing)); and dead reckoning of Week 6 as six
+toy rovers that drive the plan on a floor marked out in sides of 50 cm, their wheels rolling, the plan laid as tape and the start
 painted as a target; the lead rover's trail is coloured by its error (blue, then aqua, amber and red), a translucent
 ghost drives where the robot believes it is with its error in centimetres beside it, an ellipse of two standard
 deviations (from the covariance of the six positions) grows while they drive blind and snaps tight at each position
@@ -210,7 +176,10 @@ the dark theme a low-key one with a blue rim light, a pool of light on the floor
 simulation runs, the size or the theme changed), never sooner than 9.2 ms after the last one (the header's rule:
 every frame of a screen of up to 100 Hz, every second or third of a faster one), and not at all while the figure
 is off screen or the tab hidden. The scene's resolution follows the GPU's time (timer queries where the browser
-has them, frames that come late otherwise), down to half, with at most 2.4 million pixels whatever the canvas.
+has them, frames that come late otherwise), down to one drawn pixel for each CSS pixel and no further (less would
+blur hair, leaves and thin lines), with at most 2.4 million pixels whatever the canvas; a filter that keeps edges
+(Catmull-Rom) scales it up. If that is not enough, every second refresh is left out, for an even rhythm at half the
+rate.
 Nothing is allocated in a frame: the scenes write into typed arrays made once. The flock's 3000 birds find their
 neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them; when its
 steps take longer than the frames, it slows down rather than falling behind.
@@ -249,6 +218,7 @@ const scene = mountScene(stage, {
   label: 'What the canvas shows, and its keys',
   aspect: 0.62, minHeight: 260, maxHeight: 520,
   init: { params },                       // the scene's starting state
+  still: 'qlearning',                     // optional: a picture to wait with (see The river crossing)
   onMessage: message => { /* the scene's read-outs */ },
   onFallback: () => { /* no WebGL 2: build the 2D figure into the stage */ },
 });
@@ -263,7 +233,8 @@ figure can bind its button before it knows whether it will run in 3D or in 2D. T
 In the worker, a scene is a module in `src/javascripts/viz/gl/scenes/`, listed in `SCENES` of `worker.js`. It
 exports `camera`, the options of its orbit camera (`target`, `points` that must stay in view, `azimuth`,
 `elevation`, `sway`, …) or a function of the canvas's width that returns them, and by default a function
-`createScene(engine, init)` that returns the scene:
+`createScene(engine, init)` that returns the scene. If it needs more than its code before it can start, it also exports
+an async function `load()`, whose result comes as a third argument. The scene:
 
 | Member | Called |
 | --- | --- |
@@ -287,13 +258,12 @@ the meshes (and `shapes.js` turns profiles on a lathe, sweeps tubes along paths 
 merges meshes into one, tagging each part with a joint and a material), `figures.js` draws such a mesh as an
 articulated figure in one call (a skeleton of up to fifteen bones posed on the CPU by angles or by rotations, each
 vertex skinned by two of them in the vertex shader; squash and stretch, a tilt, sixteen materials with sheen, glow,
-light through thin leaves and a procedural detail drawn as colour and relief: wood, checked cloth, denim, straw,
-leather, horn, stone, skin, hair; a vertex can lie between two materials; fur as shells, combed by bone and shining
-along its strands; the figures of a scene share one program), `sculpt.js` sculpts characters from smooth shapes,
-`motion.js` moves them (a man's walk, an animal's walk and jump, arms and legs that reach by inverse kinematics),
-`characters.js` holds the river's characters, boat, oars, fish, scenery and trees, and `spring.js` moves values on
-critically damped springs, as `createSpring` of `viz/lib.js` does on the page. A scene with water sets
-`engine.reflection` to the height of its plane, and the engine draws the scene again before its colour pass, mirrored
+light through thin leaves and a procedural detail drawn as colour and relief: wood, leather, stone; a vertex can lie
+between two materials; the figures of a scene share one program, but one with a skin of its own brings the GLSL for it),
+`hair.js` grows hair on it, `sculpt.js` sculpts characters from smooth shapes, `motion.js` moves them (a man's walk, an
+animal's walk and jump, arms and legs that reach by inverse kinematics), `pace.js` does long work a little at a time, and
+`spring.js` moves values on critically damped springs, as `createSpring` of `viz/lib.js` does on the page.
+A scene with water sets `engine.reflection` to the height of its plane, and the engine draws the scene again before its colour pass, mirrored
 in that plane and clipped to what lies above it (an oblique near plane), at half the resolution, into a texture that
 the water samples at its own pixels.
 
@@ -302,6 +272,86 @@ its frames, its CPU and GPU times (timer queries) and its draw calls, and `await
 returns them; `window.IntroAI.gl.lose()` loses and restores every figure's context, to try the recovery. With
 `introai-gl-mode` set to `page`, the figures are drawn on the page's thread instead of the worker, to compare the
 two under load (for example a long task of 50 ms every 100 ms on the page).
+
+### The river crossing
+
+The largest of the scenes is the river of Week 1 (`scenes/river.js`), modelled in metres.
+
+**The four.** A grey wolf (`wolf.js`), 0.78 m at the shoulder, a white goat (`goat.js`) and a cabbage (`cabbage.js`), each
+to the proportions and the colours measured in a photograph, and a farmer in his fifties, 1.75 m tall (`farmer/`). The
+animals and the man are sculpted (`sculpt.js`, `clay.js`): ellipsoids, rounded boxes and rounded cones melted into one
+smooth body with a smooth minimum, as clay is worked, a bone melting only into the bone it is joined to, carved where they
+need it, painted with soft, ragged edges, and turned into a mesh by surface nets, the heads and the hands on finer grids
+than the bodies. Their skeletons bend at the knee, the stifle, the hock and the elbow. Their eyes are wet balls between
+lids; the wolf has a tongue and teeth, the goat a bar of a pupil, ringed horns, a thin beard and cloven hooves. The
+farmer's shirt and dungarees are sculpted loose and then drape over him in a small simulation of cloth (`cloth.js`:
+position-based dynamics), so that they buckle into folds where real clothes have too much length; what is sewn or buttoned
+on lies on them. The cabbage is wrapped leaf by leaf; its veins are grown as a leaf grows them and painted once on the GPU
+(`venation.js`), and it can be eaten down to the stump. Every model is shaded by how much of the sky each of its points
+sees (`occlusion.js`).
+
+**Their hair** (`hair.js`). The coats of the wolf and the goat, and the farmer's hair and beard, are thousands of curved
+strips, each a wisp of nine hairs, drawn in one instanced call: an undercoat, and over it guard hairs, the wolf's pale along
+the middle and dark at the tip, gathered into locks. The smaller an animal is on the screen, the fewer and the wider the
+wisps: 15 360 on the wolf when the scene starts, up to 36 000 when the reader comes near, which are planted then, some in
+each frame.
+
+**Made when the site is built.** To sculpt, to drape and to shade the four takes far longer than a reader should wait, so
+`npm run build` does it, once: a scene that says `import wolf from 'model:wolf'` gets the address of the finished model
+(`scripts/models.mjs`, a plugin of esbuild). A model is made lighter within limits that nobody sees
+(`scripts/models/simplify.mjs`: edge after edge collapses, and each step is checked against the sculpture for its place,
+its normal, its bones and its colours) and packed (`scripts/models/pack.mjs`; `packed.js` reads it): the triangles by how
+the mesh is wound up along its border, the points by how far off a guess from their neighbours is, all of it through an
+adaptive range coder. The four take 620 kB in `javascripts/models/`. Each file begins with a fingerprint of the code that
+made it, and a build makes only those again whose code has changed.
+
+**The banks.** The trees and bushes (`foliage.js`) are grown when the scene starts: limbs divide towards clumps of leaves
+(space colonization), and their thickness follows from the twigs they carry. The leaves are instanced cards cut out by a
+small atlas painted on the GPU, which stores each leaf's tilt, tone and edge rather than a picture. Each is lit by the sun
+through the shadow map, by the sky it sees past the rest of the crown, and by light coming through the leaf. The meadow
+(`meadow.js`) is a tile of turf of some fifteen thousand blades, painted once on the GPU in the same way, and on it stand
+tufts of real blades that bend in the wind. The stones, the cattails and the flowers are in `riverside.js`, the boat, its
+oars, the fish and the water lilies in `characters.js`. At night fireflies blink over the river, and by day pollen drifts.
+The ground fades into the page at its edges.
+
+**The water** is drawn as water is seen: the surface is a wave equation simulated on the GPU (128 × 384 half floats, two
+textures in turn), carried downstream and reflected at the shores, which the boat, the oars, those who board, a leaping
+fish and the reader's pointer (moved over the water, or a tap) disturb, leaving foam. The scene is reflected in it (drawn
+again, mirrored in the water's plane, the waves bending the image), and the bed is seen through it (the refracted ray
+marched against the riverbed's heightmap), lit by caustics that a second pass computes from the simulated surface each frame
+(Evan Wallace's method: each cell of a fine grid of the surface lands on the bed brighter as it lands smaller) and shadowed
+by the boat. The water absorbs red first, so that the bed turns green and dark with depth, and Fresnel's law weighs the
+reflection against what is seen through.
+
+**What they do.** They idle while they wait (the wolf pants and wags, the goat chews) and move at the pace of the real
+things (`motion.js`). An animal walks down to the boat in a four-beat walk, leaps in over the rower's thwart and hops over
+the other to the far end, looking where it goes. The farmer, whose walk keeps the foot that bears him on the ground, steps
+down into the boat, walks to his thwart, turns and sits down facing the bank they leave (the boat has a rowing station at
+each end), puts the oars out and rows, his hands on the grips (two-bone inverse kinematics), leaning into each stroke, the
+blades dipping on the drive. On the other side the animal leaps out first, and he stands, walks to the end of the boat
+stepping high over the thwarts and steps out. With the cabbage he stoops for it, carries it in both hands, sets it down
+behind his seat, and at the other bank in its place. A move that breaks the rules can be made, and loses the game
+(`meal.js`): once the boat has left, the wolf stalks up to the goat and bites, and the goat falls over on its side, or the
+goat eats the cabbage. The page then says so and offers a new game, and the diagram shows the state as a dead end. The goal
+makes the four jump for joy, and a tap on a character or the boat makes that move (while the search plays its path they only
+hop in, cross and hop out).
+
+**Looking at them from near.** Zooming goes to what the reader points at, an animal or a place on the ground, and turning
+the view then circles that; on the way out it comes back to where it started (`roam` in the options of the camera,
+`camera.look` for what is under a ray, `camera.subject` for what the keyboard zooms to).
+
+**Its start.** The scene starts, and loads its models, only when the reader is within two screens of it. Until it is there, a
+picture of its first frame stands in its place (`still` in the options of `mountScene`; `javascripts/stills/`: by day and by
+night, wide and narrow), and moves that the reader makes meanwhile are played once it is. What it works out before it can
+start (the models unpacked, the coats planted, the trees grown) is written as generators that yield now and then, and runs a
+few milliseconds at a time (`pace.js`), so that the page's other 3D figures go on meanwhile, as does the page itself in a
+browser whose workers cannot draw. After a change to how the scene looks at its start, take the pictures again, on a computer
+with a GPU:
+
+```bash
+npm run build
+npm run stills
+```
 
 ## Simplified English
 
@@ -800,7 +850,7 @@ What a reader downloads and what the browser does, and how to keep it small:
   ordinary page loads. To take it away, publish a `sw.js` that deletes the caches
   (`caches.keys()` → `caches.delete`) and calls `self.registration.unregister()`.
 - **Budgets.** `npm run budgets` (`scripts/check-budgets.mjs`, part of the Check workflow) fails when a script
-  or stylesheet grows over its compressed size limit, or what a week loads on a first visit goes over 80 kB.
+  or stylesheet grows over its compressed size limit, or what a week loads on a first visit goes over 120 kB.
   Raise a limit there, on purpose, when the growth is worth it.
 
 Tried and left out, measured: KaTeX's MathML-only output (four times smaller formulas, but browsers draw
@@ -816,5 +866,7 @@ npm ci
 npm run build
 ```
 
-Then commit the changes in `javascripts/`, `stylesheets/` and `fonts/vendor/`.
+Then commit the changes in `javascripts/`, `stylesheets/` and `fonts/vendor/`. The build also makes the models of the river
+crossing (`javascripts/models/`) when their code has changed; the pictures in `javascripts/stills/` are taken by
+`npm run stills` (see [The river crossing](#the-river-crossing)).
 

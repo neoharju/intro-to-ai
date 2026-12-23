@@ -626,6 +626,7 @@ export default function mountRiver(figure) {
     minHeight: 240,
     maxHeight: 440,
     init: { state: START, palette: palette() },
+    still: 'river',
     onMessage: message => {
       if (message.type === 'take' && !loop.isRunning() && state !== GOAL) {
         cross(message.cargo);

@@ -35,6 +35,10 @@
 // { palette }.
 // To the figure: take { cargo } (a tap; cargo null for the farmer alone), lost { state } (when it is plain that somebody
 // has been eaten).
+import cabbage from 'model:cabbage';
+import man from 'model:farmer';
+import goat from 'model:goat';
+import wolf from 'model:wolf';
 import { GOAL, ITEMS, meals, moves, side } from '../../river-core';
 import { CABBAGE } from '../cabbage';
 import { BOAT, FISH, HULL, OAR, ROWING, lilyMesh, oarlock } from '../characters';
@@ -44,10 +48,12 @@ import { GOAT } from '../goat';
 import { BITES, planMeal } from '../meal';
 import { ankleOf, bow, jump, legTo, pace, reach, stride } from '../motion';
 import { quad } from '../geometry';
-import { createGrove } from '../foliage';
+import { createGrove, growPlants } from '../foliage';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from '../gpu';
 import { linearRgb, srgbRgb } from '../math';
 import { createMeadow, TURF } from '../meadow';
+import { fetchModel, meshOf } from '../models';
+import { unhurried } from '../pace';
 import { RIVERSIDE } from '../riverside';
 import { FRAME, FULLSCREEN, HEADER } from '../shaders';
 import { WOLF } from '../wolf';
@@ -415,6 +421,10 @@ export function camera(width) {
     minElevation: 0.2,
     sway: narrow ? 0.05 : 0.1,
     period: 34,
+    // The reader can go and look at any of the four from near, but not so far away that the land ends.
+    nearest: 0.3,
+    farthest: 1.12,
+    roam: { x: [-2.35, 2.35], y: [0.08, 0.72], z: [-1.4, 1.5] },
   };
 }
 
@@ -837,6 +847,7 @@ uniform vec3 uSand;
 uniform vec3 uMud;
 uniform vec3 uStone;
 uniform vec3 uWeed;
+uniform vec3 uFirst;
 ${NOISE}
 ${GROUND}
 ${FINE_WAVES}
@@ -850,7 +861,8 @@ vec3 sky(vec3 r) {
   return radiance;
 }
 
-// How far the ray from p along r goes before it meets the bed.
+// How far the ray from p along r goes in the water. (It makes more of the bed's slope than there is: towards a bank the
+// water is deeper than the bed alone would have it, and away from one shallower.)
 float march(vec3 p, vec3 r) {
   float t = max(p.y - ground(p.xz), 0.0) / max(-r.y, 0.15);
 
@@ -909,7 +921,10 @@ void main() {
 
   vec3 ray = refract(-v, n, 0.75);
   float depthHere = vWorld.y - ground(p);
-  float travel = march(vWorld, ray);
+  // How deep it is under this point is worked out for an eye at the scene's home, wherever the reader has gone: the water
+  // keeps its colours when they come nearer or walk round it.
+  vec3 first = refract(-normalize(uFirst - vWorld), n, 0.75);
+  float travel = march(vWorld, first) * max(-first.y, 0.15) / max(-ray.y, 0.15);
   vec3 bedPoint = vWorld + ray * travel;
   float depth = max(${f(LEVEL)} - bedPoint.y, 0.0);
   float caustic = uWater.z > 0.5 ? texture(uCaustics, waterUv(bedPoint.xz)).r * ${CAUSTIC_SCALE.toFixed(1)} : 1.0;
@@ -1099,21 +1114,43 @@ const clamp01 = t => Math.min(1, Math.max(0, t));
 
 // --- The scene -------------------------------------------------------------------------------------------------------
 
-export default function createRiverScene(engine, init) {
+// What it is made of: the models of its characters, made when the site was built (scripts/models.mjs), their hair, the trees
+// and bushes, and what stands along the river.
+export async function load() {
+  const files = await Promise.all([wolf, goat, cabbage, man].map(fetchModel));
+
+  return unhurried(function* prepare() {
+    const w = yield* meshOf(files[0]);
+    const g = yield* meshOf(files[1]);
+    const c = yield* meshOf(files[2]);
+    const farmer = yield* meshOf(files[3]);
+
+    return {
+      w: [w, yield* WOLF.coat(w, 36000)],
+      g: [g, yield* GOAT.coat(g, 36000)],
+      c: [c],
+      farmer: [farmer, yield* FARMER.coat(farmer)],
+      plants: yield* growPlants(),
+      banks: yield* RIVERSIDE.meshes(SCENERY),
+    };
+  }());
+}
+
+export default function createRiverScene(engine, init, made) {
   const { gl } = engine;
   const figures = {
-    w: WOLF.create(engine, 36000),
-    g: GOAT.create(engine, 36000),
-    c: CABBAGE.create(engine),
+    w: WOLF.create(engine, ...made.w),
+    g: GOAT.create(engine, ...made.g),
+    c: CABBAGE.create(engine, ...made.c),
   };
-  const farmer = FARMER.create(engine);
+  const farmer = FARMER.create(engine, ...made.farmer);
   const boat = createFigure(engine, BOAT.mesh());
   const lid = createFigure(engine, BOAT.lid(), { mask: true });
   const oarMesh = OAR.mesh();
   const oars = [createFigure(engine, oarMesh), createFigure(engine, oarMesh)];
   const fish = createFigure(engine, FISH.mesh());
-  const scenery = RIVERSIDE.create(engine, SCENERY, LEVEL);
-  const grove = createGrove(engine, { trees: SCENERY.grove, bushes: SCENERY.bushes });
+  const scenery = RIVERSIDE.create(engine, made.banks, LEVEL);
+  const grove = createGrove(engine, { trees: SCENERY.grove, bushes: SCENERY.bushes }, made.plants);
   // The heightmap's data: at each point of the grid the ground's height and the light that the trees and bushes let through.
   const land = new Float32Array(HEIGHTS.length * 2);
 
@@ -1122,7 +1159,7 @@ export default function createRiverScene(engine, init) {
     land[k * 2 + 1] = grove.shelter(X0 + ((X1 - X0) * (k % (GX + 1))) / GX, Z0 + ((Z1 - Z0) * Math.floor(k / (GX + 1))) / GZ);
   });
 
-  const all = [...Object.values(figures), farmer, boat, lid, ...oars, fish, scenery, grove];
+  const all = [...Object.values(figures), farmer, boat, lid, ...oars, fish, ...scenery, grove];
   const tags = engine.text.batch(56);
   const tagDraw = { world: false, screenWidth: 1, screenHeight: 1, halo: new Float32Array(4), haloWidth: 0.2 };
   const tagColor = Object.fromEntries([...ITEMS, 'ink'].map(key => [key, new Float32Array(3)]));
@@ -1270,7 +1307,7 @@ export default function createRiverScene(engine, init) {
   const mixed = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
   // The colours: the farmer's shirt and the boat from the page's palette (the colours of the 2D figure and of its
-  // diagram), the rest natural; the materials' detail and fur.
+  // diagram), the rest natural; and the materials' detail.
   function theme() {
     const { colors, dark } = engine;
     const night = hex => lin(hex).map((v, i) => v * (dark ? [0.36, 0.52, 0.62][i] : 1));
@@ -1302,14 +1339,14 @@ export default function createRiverScene(engine, init) {
     FARMER.dress(farmer, dark, mixed([0.42, 0.08, 0.02], c.item.f, 0.35));
 
     // The boat: painted planks outside, bare wood inside, dark trim, iron oarlocks; the oars of ash.
-    boat.material(0, { color: lin(colour('boat', dark ? '#d98a12' : '#9a4a12')), roughness: 0.42, detail: [2, 14, 0.0005, 0] });
-    boat.material(1, { color: lin(dark ? '#8a613d' : '#b58552'), roughness: 0.75, detail: [2, 14, 0.0005, 0] });
-    boat.material(2, { color: lin(dark ? '#7a5636' : '#a87a4b'), roughness: 0.8, detail: [2, 9, 0.0006, 1] });
-    boat.material(3, { color: lin('#4a3222'), roughness: 0.55, detail: [2, 30, 0.0004, 2] });
+    boat.material(0, { color: lin(colour('boat', dark ? '#d98a12' : '#9a4a12')), roughness: 0.42, detail: [1, 14, 0.0005, 0] });
+    boat.material(1, { color: lin(dark ? '#8a613d' : '#b58552'), roughness: 0.75, detail: [1, 14, 0.0005, 0] });
+    boat.material(2, { color: lin(dark ? '#7a5636' : '#a87a4b'), roughness: 0.8, detail: [1, 9, 0.0006, 1] });
+    boat.material(3, { color: lin('#4a3222'), roughness: 0.55, detail: [1, 30, 0.0004, 2] });
     boat.material(4, { color: lin('#3a3a3c'), roughness: 0.35, metalness: 1 });
     oars.forEach(oar => {
-      oar.material(0, { color: lin(dark ? '#a98458' : '#cfa877'), roughness: 0.6, detail: [2, 10, 0.0004, 2] });
-      oar.material(1, { color: lin('#3b2a1d'), roughness: 0.5, detail: [6, 40, 0.0008, 0] });
+      oar.material(0, { color: lin(dark ? '#a98458' : '#cfa877'), roughness: 0.6, detail: [1, 10, 0.0004, 2] });
+      oar.material(1, { color: lin('#3b2a1d'), roughness: 0.5, detail: [2, 40, 0.0008, 0] });
     });
 
     fish.material(0, { color: lin('#4b6a5c'), roughness: 0.3, metalness: 0.3 });
@@ -1317,7 +1354,7 @@ export default function createRiverScene(engine, init) {
     fish.material(2, { color: lin('#d27a40'), roughness: 0.5, translucency: 0.5 });
     fish.material(3, { color: lin('#101012'), roughness: 0.1 });
 
-    RIVERSIDE.dress(scenery, dark);
+    scenery.forEach(figure => RIVERSIDE.dress(figure, dark));
     grove.dress(dark);
     meadow.dress(dark);
 
@@ -1780,6 +1817,9 @@ export default function createRiverScene(engine, init) {
       }
     }
 
+    subject[0] = pose.f.x;
+    subject[1] = pose.f.y + 0.4;
+    subject[2] = pose.f.z;
     posed();
     swim();
     lights();
@@ -2205,37 +2245,54 @@ export default function createRiverScene(engine, init) {
     return t > 0 ? t : Infinity;
   }
 
-  const REACH = { f: [0.42, 0.3], w: [0.22, 0.3], g: [0.22, 0.32], c: [0.07, 0.14] };
+  // The spheres round each of them: the height of the middle, and the radius.
+  const REACH = { f: [[0.25, 0.26], [0.6, 0.26]], w: [[0.22, 0.3]], g: [[0.22, 0.32]], c: [[0.07, 0.14]] };
+  // How far along the last ray the middle of what it hit is.
+  let depth = 0;
 
   // The character (or 'boat') under a ray, or null: the nearest of their bounding spheres that the ray enters (the
   // boat has three along its length).
   function pick(origin, direction) {
     let best = Infinity;
     let hit = null;
-
-    for (let i = -1; i <= 1; i++) {
-      const t = enters(origin, direction, boatX + i * BOAT_HALF * 0.6, LEVEL + 0.03, BOAT_Z, 0.3);
+    const test = (name, x, y, z, radius) => {
+      const t = enters(origin, direction, x, y, z, radius);
 
       if (t < best) {
         best = t;
-        hit = 'boat';
+        hit = name;
+        depth = (x - origin[0]) * direction[0] + (y - origin[1]) * direction[1] + (z - origin[2]) * direction[2];
       }
+    };
+
+    for (let i = -1; i <= 1; i++) {
+      test('boat', boatX + i * BOAT_HALF * 0.6, LEVEL + 0.03, BOAT_Z, 0.3);
     }
 
     for (let k = 0; k < ITEMS.length; k++) {
-      const item = ITEMS[k];
-      const p = pose[item];
-      const [up, radius] = REACH[item];
-      const t = enters(origin, direction, p.x, p.y + p.lift + up, p.z, radius);
+      const p = pose[ITEMS[k]];
 
-      if (t < best) {
-        best = t;
-        hit = item;
-      }
+      REACH[ITEMS[k]].forEach(([up, radius]) => test(ITEMS[k], p.x, p.y + p.lift + up, p.z, radius));
     }
 
     return hit;
   }
+
+  // The reader who zooms in goes to whatever they point at, or with the keyboard to the farmer.
+  const subject = new Float32Array(3);
+
+  engine.camera.subject = subject;
+  engine.camera.look = (origin, direction, out) => {
+    if (!pick(origin, direction)) {
+      return false;
+    }
+
+    for (let i = 0; i < 3; i++) {
+      out[i] = origin[i] + direction[i] * depth;
+    }
+
+    return true;
+  };
 
   // Where a ray meets the river's surface, if it does, into `out` (x, z).
   function onWater(origin, direction, out) {
@@ -2680,7 +2737,7 @@ export default function createRiverScene(engine, init) {
       oars[0].draw(pass);
       oars[1].draw(pass);
       fish.draw(pass);
-      scenery.draw(pass);
+      scenery.forEach(figure => figure.draw(pass));
       grove.draw(pass);
 
       if (!color) {
@@ -2727,6 +2784,7 @@ export default function createRiverScene(engine, init) {
         gl.uniform3fv(u.uMud, c.mud);
         gl.uniform3fv(u.uStone, c.stone);
         gl.uniform3fv(u.uWeed, c.weed);
+        gl.uniform3fv(u.uFirst, engine.camera.first);
         drawMesh(gl, gpu.water.mesh);
 
         // The lilies, on the waves, seen from both sides.

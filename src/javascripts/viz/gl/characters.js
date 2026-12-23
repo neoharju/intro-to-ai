@@ -1,8 +1,9 @@
-// The boat of the river crossing, its oars, the fish and the water lilies, as articulated figures (figures.js); the farmer, the
-// wolf, the goat, the cabbage and what stands on the banks have modules of their own. The boat is a parametric surface, the rest are meshes of smooth
-// parts (ellipsoids, swept tubes, shapes turned on a lathe) tagged with the bone that moves them and their material. They are
-// modelled in metres, to the proportions of the real things (a rowing boat of 3.4 m), and the scene scales them all alike.
-// The bones and materials are listed with each, for the scene that animates and colours them.
+// The boat of the river crossing, its oars, the fish and the water lilies, as articulated figures (figures.js); the farmer,
+// the wolf, the goat, the cabbage and what stands on the banks have modules of their own. The boat is a parametric surface,
+// the rest are meshes of smooth parts (ellipsoids, swept tubes, shapes turned on a lathe) tagged with the bone that moves
+// them and their material. They are modelled in metres, to the proportions of the real things (a rowing boat of 3.4 m), and
+// the scene scales them all alike. The bones and materials are listed with each, for the scene that animates and colours
+// them.
 import { ball } from './clay';
 import { roundedBox } from './geometry';
 import { lathe, leaf, merge, torus, tube } from './shapes';

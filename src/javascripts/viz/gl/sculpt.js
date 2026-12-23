@@ -1,7 +1,8 @@
 // Sculpted figures: a body drawn as a field of signed distance, ellipsoids, rounded boxes and rounded cones melted
 // into one another with a smooth minimum, as clay is worked rather than as parts that pierce each other, and turned
-// into a mesh once, when the scene is made (in the worker), by surface nets: the field is sampled on a grid (only
-// near the shapes: a coarse grid of buckets lists which shapes can matter where), each cell that the surface
+// into a mesh once (when the site is built, for the figures of the river: scripts/models.mjs; otherwise when the scene
+// is made, in the worker), by surface nets: the field is sampled on a grid (only near the shapes: a coarse grid of
+// buckets lists which shapes can matter where), each cell that the surface
 // crosses gets a vertex where its edges cross it, every crossed edge joins the four cells round it with a quad, and
 // each vertex is drawn onto the surface and given the field's gradient as its normal.
 //
@@ -741,6 +742,6 @@ export function concat(meshes) {
   return {
     positions: joined('positions', 3, 0), normals: joined('normals', 3, 0), indices,
     extra: joined('extra', meshes[0].extra.length / (meshes[0].positions.length / 3), 0),
-    skin: joined('skin', 4, 1), flow: joined('flow', 3, 0), open: joined('open', 1, 1),
+    skin: joined('skin', 4, 1), flow: joined('flow', 3, 0), open: joined('open', 1, 1), dense: joined('dense', 1, 0),
   };
 }

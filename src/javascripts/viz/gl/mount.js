@@ -7,6 +7,7 @@
 //     label: 'What the canvas shows',          // its aria-label
 //     aspect: 0.62, minHeight: 240, maxHeight: 460,
 //     init: { ... },                           // the scene's starting state
+//     still: 'qlearning',                      // optional: a picture of the first frame (npm run stills) to wait with
 //     onMessage: message => { ... },           // the scene's read-outs
 //     onFallback: () => { ... },               // no WebGL 2 here: build the 2D figure into the stage
 //   });
