@@ -94,7 +94,7 @@
           <p class="page-hero__eyebrow"><b>Week 4</b><span>of 7</span></p>
           <h1 class="page-hero__title">Neural Networks</h1>
           <ul class="page-hero__meta" aria-label="About this page">
-            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 39 min read</li>
+            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 42 min read</li>
             <li><i class="fa fa-pencil" aria-hidden="true"></i>5 exercises</li>
             <li class="page-hero__progress"><i class="fa fa-check" aria-hidden="true"></i>0 of 5 done</li>
           </ul>
@@ -1189,11 +1189,24 @@ evaluate the selected model on the test set</code></pre>
         </p>
 
         <p>
-          Happily, you'll rarely set these scales by hand, because libraries apply them by default. Keras's dense layers
-          and scikit-learn's <code>MLPClassifier</code>, both used in this week's exercises, start from weights at
-          Glorot's scale. Deep modern architectures add two further safeguards, normalization layers and residual
-          connections, which help to keep signals and gradients at a usable scale throughout training. Finally, fixing
-          the random seed makes a run reproducible, although some hardware and software operations can still vary.
+          Do you have to set these scales by hand? Rarely, because every library has a default. But the default need not
+          be the scale we've just derived, so it's worth a look. This week's exercises use two libraries. scikit-learn's
+          <code>MLPClassifier</code> starts at Glorot's scale. PyTorch's <code>nn.Linear</code> draws its weights, and
+          its biases too, uniformly between <span class="math">-1/\sqrt{n_{\text{in}}}</span> and
+          <span class="math">1/\sqrt{n_{\text{in}}}</span>. That is a standard deviation of
+          <span class="math">1/\sqrt{3\, n_{\text{in}}}</span>: about 0.021 for our 784 inputs, less than half of 0.05. By
+          the formula above, each such layer cuts the variance of the signal to about a third, or to a sixth with ReLU.
+          The network of the activation exercise has a single hidden layer and trains well all the same. A stack of
+          twenty layers would let almost nothing through, so in a deep ReLU network you ask for He initialization
+          yourself, with <code>nn.init.kaiming_normal_(layer.weight, nonlinearity="relu")</code>. Kaiming is He's first
+          name and Xavier is Glorot's, so <code>nn.init.xavier_uniform_(layer.weight)</code> gives Glorot's scale. The
+          autoencoder in the <a href="../week5/#exercises">exercises of Week 5</a> will need it.
+        </p>
+
+        <p>
+          Deep modern architectures add two further safeguards, normalization layers and residual connections, which help
+          to keep signals and gradients at a usable scale throughout training. Finally, fixing the random seed makes a
+          run reproducible, although some hardware and software operations can still vary.
         </p>
 
         <figure class="viz" data-viz="init">
@@ -1783,8 +1796,8 @@ evaluate the selected model on the test set</code></pre>
             When you implement things,
             <a href="https://scikit-learn.org/stable/modules/neural_networks_supervised.html" target="_blank" rel="noopener">scikit-learn's
             supervised neural-network guide</a> explains scaling, solvers and what an iteration means, and
-            <a href="https://www.tensorflow.org/tutorials/quickstart/beginner" target="_blank" rel="noopener">TensorFlow's
-            beginner quickstart</a> will help with the activation exercise below.
+            <a href="https://docs.pytorch.org/tutorials/beginner/basics/quickstart_tutorial.html" target="_blank" rel="noopener">PyTorch's
+            quickstart</a> will help with the activation exercise below.
           </li>
           <li>
             For word vectors, read Pennington, Socher and Manning (2014),
@@ -2333,28 +2346,78 @@ print("Final test accuracy:", best.score(X_test, y_test))</code></pre>
             <div class="exercise__body">
 
               <p>
-                Start from the Keras MNIST script in TensorFlow's
-                <a href="https://www.tensorflow.org/tutorials/quickstart/beginner" target="_blank"
-                  rel="noopener">beginner quickstart</a>, which uses the model below. The model
+                Start from the PyTorch script below, which trains a small network on MNIST with the loop of
+                <a href="#training-loop">Putting the training loop together</a>. The model
                 architecture, training loop, and dataset all stay exactly the same — the only
                 thing that changes is one word:
               </p>
-              <pre class="sh_python code-highlight"><code>model = tf.keras.models.Sequential([
-    tf.keras.layers.Flatten(input_shape=(28, 28)),
-    tf.keras.layers.Dense(128, activation='relu'),   # &larr; change just this word
-    tf.keras.layers.Dropout(0.2),
-    tf.keras.layers.Dense(10)
-])</code></pre>
-        
+              <pre class="sh_python code-highlight"><code>import torch
+from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
+from torchvision.datasets import MNIST
+
+torch.manual_seed(1)   # the same random numbers in every run
+device = "cpu"         # or the GPU, if there is one
+if torch.accelerator.is_available():
+    device = torch.accelerator.current_accelerator()
+
+# MNIST is downloaded on the first run. Pixel values 0-255 -&gt; 0-1
+mnist = MNIST("data", train=True, download=True)
+x, y = mnist.data / 255, mnist.targets
+x_train, y_train = x[:54000], y[:54000]
+x_val, y_val = x[54000:], y[54000:]   # the last 10%: only for validation
+
+model = nn.Sequential(
+    nn.Flatten(),          # 28 x 28 pixels -&gt; 784 numbers
+    nn.Linear(784, 128),
+    nn.ReLU(),             # &larr; change just this word
+    nn.Dropout(0.2),
+    nn.Linear(128, 10),    # no activation: outputs raw scores (logits)
+).to(device)
+
+loss_fn = nn.CrossEntropyLoss()   # applies the softmax to the raw scores itself
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+loader = DataLoader(TensorDataset(x_train, y_train), batch_size=32, shuffle=True)
+
+def accuracy(images, labels):
+    model.eval()                      # dropout off
+    with torch.inference_mode():      # no gradients needed
+        scores = model(images.to(device))
+    predicted = scores.argmax(dim=1).cpu()      # the digit with the highest score
+    return (predicted == labels).float().mean().item()
+
+for epoch in range(1, 6):
+    model.train()                     # dropout on
+    for images, labels in loader:
+        scores = model(images.to(device))       # forward pass
+        loss = loss_fn(scores, labels.to(device))
+        optimizer.zero_grad()         # forget the gradients of the previous batch
+        loss.backward()               # backpropagation
+        optimizer.step()              # update the weights
+    print(f"Epoch {epoch}: validation accuracy {accuracy(x_val, y_val):.3f}")
+
+# After choosing an activation using validation results only:
+# test = MNIST("data", train=False, download=True)
+# print(f"Final test accuracy: {accuracy(test.data / 255, test.targets):.3f}")</code></pre>
+
+              <p>
+                Add PyTorch to your course folder with <code>uv add torch torchvision</code>, save the script there,
+                for example as <code>activations.py</code>, and run it with
+                <code>uv run python activations.py</code>. You can also paste it into a notebook in
+                <a href="https://colab.research.google.com/" target="_blank" rel="noopener">Google Colab</a>, where
+                PyTorch is already installed. The first run downloads MNIST (about 12 MB) into a folder called
+                <code>data</code>.
+              </p>
+
         <ol>
-                <li> Train the model with <code>activation='relu'</code> (as in
-                  the quickstart), <code>'tanh'</code>, and <code>'sigmoid'</code> — three separate
-                  runs, everything else identical. Pass <code>validation_split=0.1</code> to
-                  <code>model.fit</code>, so that Keras keeps the last 10% of the training images
+                <li> Train the model with <code>nn.ReLU()</code> (as in the script),
+                  <code>nn.Tanh()</code>, and <code>nn.Sigmoid()</code> — three separate
+                  runs, everything else identical. The script keeps the last 10% of the training images
                   for validation.
-                <li> Record the final validation accuracy (<code>val_accuracy</code>) and how many
+                <li> Record the final validation accuracy and how many
                   epochs it took to visibly "settle" (stop improving much epoch to epoch) for each.
-                  Evaluate only the activation you select on the test set, and only once, as in
+                  Evaluate only the activation you select on the test set (the commented lines at the end of
+                  the script), and only once, as in
                   <a href="#generalization">Learning the training set is not the same as learning the task</a>.
                 <li> In 4–5 sentences: which activation trained fastest/most accurately in your
                   runs? Recall from lecture why sigmoid in particular can suffer from
@@ -2379,37 +2442,65 @@ print("Final test accuracy:", best.score(X_test, y_test))</code></pre>
           <div class="collapse">
             <div class="solution__body">
 
-              <pre class="sh_python code-highlight"><code>import tensorflow as tf
+              <pre class="sh_python code-highlight"><code>import torch
+from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
+from torchvision.datasets import MNIST
 
-(x_train, y_train), (x_test, y_test) = tf.keras.datasets.mnist.load_data()
-x_train, x_test = x_train / 255.0, x_test / 255.0   # pixel values 0-255 -> 0-1
+device = "cpu"   # or the GPU, if there is one
+if torch.accelerator.is_available():
+    device = torch.accelerator.current_accelerator()
 
+# Pixel values 0-255 -&gt; 0-1. The last 10% of the training images: only for validation
+mnist = MNIST("data", train=True, download=True)
+x, y = mnist.data / 255, mnist.targets
+x_train, y_train = x[:54000], y[:54000]
+x_val, y_val = x[54000:], y[54000:]
+loader = DataLoader(TensorDataset(x_train, y_train), batch_size=32, shuffle=True)
+loss_fn = nn.CrossEntropyLoss()        # applies the softmax to the raw scores itself
+
+def accuracy(model, images, labels):
+    model.eval()                       # dropout off
+    with torch.inference_mode():       # no gradients needed
+        scores = model(images.to(device))
+    predicted = scores.argmax(dim=1).cpu()
+    return (predicted == labels).float().mean().item()
+
+activations = {"relu": nn.ReLU(), "tanh": nn.Tanh(), "sigmoid": nn.Sigmoid()}
 models = {}
-for activation in ["relu", "tanh", "sigmoid"]:      # the only thing that changes
-    print("Activation:", activation)
-    model = tf.keras.models.Sequential([
-        tf.keras.layers.Flatten(input_shape=(28, 28)),
-        tf.keras.layers.Dense(128, activation=activation),   # hidden layer
-        tf.keras.layers.Dropout(0.2),
-        tf.keras.layers.Dense(10)       # no activation: outputs raw scores (logits)
-    ])
-    # from_logits=True: the loss applies the softmax to the raw scores itself
-    loss_fn = tf.keras.losses.SparseCategoricalCrossentropy(from_logits=True)
-    model.compile(optimizer="adam", loss=loss_fn, metrics=["accuracy"])
-    # The last 10% of the training images are kept apart: val_accuracy after each epoch
-    model.fit(x_train, y_train, epochs=5, validation_split=0.1)
-    models[activation] = model
+for name, activation in activations.items():
+    torch.manual_seed(1)               # the same random numbers for each activation
+    model = nn.Sequential(
+        nn.Flatten(),
+        nn.Linear(784, 128),
+        activation,                    # the only thing that changes
+        nn.Dropout(0.2),
+        nn.Linear(128, 10),            # no activation: outputs raw scores (logits)
+    ).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    for epoch in range(1, 6):
+        model.train()                  # dropout on
+        for images, labels in loader:
+            loss = loss_fn(model(images.to(device)), labels.to(device))
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+        score = accuracy(model, x_val, y_val)
+        print(f"{name}, epoch {epoch}: validation accuracy {score:.3f}")
+    models[name] = model
 
-# After choosing by val_accuracy only: the test set, once
-models["relu"].evaluate(x_test, y_test)</code></pre>
+# After choosing by validation accuracy only: the test set, once
+test = MNIST("data", train=False, download=True)
+score = accuracy(models["relu"], test.data / 255, test.targets)
+print(f"Final test accuracy: {score:.3f}")</code></pre>
 
               <p>
                 <b>What the activation does.</b> Without a non-linear activation function, a stack of
-                <code>Dense</code> layers collapses into a single linear map and the network could only draw straight
-                boundaries. The hidden activation is what gives the network its expressive power. Only the hidden
-                layer's activation changes here: the output layer keeps producing raw scores. The three functions
-                differ in their shape, and especially in their slope (derivative), which is what backpropagation
-                multiplies together:
+                <code>nn.Linear</code> layers collapses into a single linear map and the network could only draw
+                straight boundaries. The hidden activation is what gives the network its expressive power. Only the
+                hidden layer's activation changes here: the output layer keeps producing raw scores. The three
+                functions differ in their shape, and especially in their slope (derivative), which is what
+                backpropagation multiplies together:
               </p>
 
               <table class="table">
@@ -2421,33 +2512,36 @@ models["relu"].evaluate(x_test, y_test)</code></pre>
                 </tbody>
               </table>
 
-              <p>Our run: validation accuracy after each of the 5 epochs of the quickstart.</p>
+              <p>Our run: validation accuracy after each of the 5 epochs.</p>
 
               <table class="table">
                 <thead><tr><th scope="col">Activation</th><th scope="col">1</th><th scope="col">2</th><th scope="col">3</th><th scope="col">4</th><th scope="col">5</th><th scope="col">Settles</th></tr></thead>
                 <tbody>
-                  <tr><td>relu</td><td>0.964</td><td>0.975</td><td>0.977</td><td>0.979</td><td><b>0.981</b></td><td>about 2 epochs</td></tr>
-                  <tr><td>tanh</td><td>0.953</td><td>0.962</td><td>0.970</td><td>0.973</td><td>0.972</td><td>about 3</td></tr>
-                  <tr><td>sigmoid</td><td>0.940</td><td>0.959</td><td>0.966</td><td>0.971</td><td>0.973</td><td>about 3&ndash;4</td></tr>
+                  <tr><td>relu</td><td>0.960</td><td>0.972</td><td>0.977</td><td>0.978</td><td><b>0.979</b></td><td>about 2&ndash;3</td></tr>
+                  <tr><td>tanh</td><td>0.951</td><td>0.964</td><td>0.972</td><td>0.973</td><td>0.974</td><td>about 3</td></tr>
+                  <tr><td>sigmoid</td><td>0.941</td><td>0.959</td><td>0.967</td><td>0.969</td><td>0.973</td><td>about 3</td></tr>
                 </tbody>
               </table>
 
               <p>
                 &ldquo;Settles&rdquo; is read off the table as roughly the epoch after which the validation accuracy
-                improves by less than about half a percentage point per epoch. Keras also prints
-                <code>accuracy</code>, the training accuracy. It is lower than <code>val_accuracy</code>, most of all in
-                the first epoch (0.908 for ReLU), because Keras averages it over the epoch while the weights are still
-                changing, and measures it with dropout switched on. The chosen activation, ReLU, then scored 0.975 on
-                the test set.
+                improves by less than about half a percentage point per epoch. The validation accuracy is measured with
+                dropout off: <code>accuracy</code> calls <code>model.eval()</code>, and <code>model.train()</code>
+                switches dropout on again for the next epoch. A training accuracy averaged over the batches of an epoch
+                would come out lower, most of all in the first epoch, because the weights are still changing and dropout
+                is on. The chosen activation, ReLU, then scored 0.977 on the test set.
               </p>
 
               <p><b>Interpretation:</b></p>
 
               <ul>
-                <li><b>ReLU was fastest and most accurate;</b> sigmoid started slowest. The differences at the end are
-                  small, less than one point of validation accuracy between the best and the worst, and tanh and
-                  sigmoid ended practically tied. The numbers vary a little from run to run (random initial weights
-                  and dropout), so the ordering matters more than the exact digits.</li>
+                <li><b>ReLU was fastest and most accurate;</b> sigmoid started slowest. ReLU reached 0.972 after two
+                  epochs, tanh after three and sigmoid after five. The differences at the end are small, less than one
+                  point of validation accuracy between the best and the worst, and tanh and sigmoid ended practically
+                  tied. The script fixes the seed, so a second run on the same computer gives the same numbers. Another
+                  seed (other initial weights, batches and dropout) or another computer changes them a little. We tried
+                  five seeds: ReLU came first every time, while tanh and sigmoid once changed places, so the third
+                  decimal should not be taken too seriously.</li>
                 <li><b>Why sigmoid can suffer from vanishing gradients.</b> Backpropagation multiplies one slope factor
                   per layer. Sigmoid's slope is at most 0.25 and is close to 0 when the neuron is saturated. Ignoring
                   the weights, ten layers would shrink the gradient reaching the first layer by a factor of about
@@ -2460,9 +2554,9 @@ models["relu"].evaluate(x_test, y_test)</code></pre>
 
               <p>
                 <b>Example answer (4&ndash;5 sentences).</b> In our runs ReLU trained fastest and reached the best
-                validation accuracy (98.1% after five epochs), while tanh (97.2%) and sigmoid (97.3%) ended practically
-                tied; ReLU, chosen on validation accuracy, scored 97.5% on the test set. Sigmoid started slowest, with
-                94.0% validation accuracy after the first epoch against 96.4% for ReLU. This agrees with the lecture:
+                validation accuracy (97.9% after five epochs), while tanh (97.4%) and sigmoid (97.3%) ended practically
+                tied; ReLU, chosen on validation accuracy, scored 97.7% on the test set. Sigmoid started slowest, with
+                94.1% validation accuracy after the first epoch against 96.0% for ReLU. This agrees with the lecture:
                 sigmoid's slope is at most 0.25 and vanishes when it saturates, so in deep networks the gradients
                 reaching the early layers become tiny. With only one hidden layer this cannot become a serious problem,
                 so all three activations end up within about one percentage point of each other, and the network is
@@ -2623,7 +2717,9 @@ for a, b in pairs:
           <h2 class="material-heading">Backpropagation by hand: XOR in NumPy</h2>
 
           <p>
-            <code>MLPClassifier</code> and Keras hide the training loop from you, so let's open it up. The
+            <code>MLPClassifier</code> hides the training loop from you. The PyTorch script of the activation exercise
+            puts the loop in front of you, but one line in it still does its work out of sight:
+            <code>loss.backward()</code>, which computes all the gradients. How does it do that? Let's open it up. The
             <a href="#backprop-example">numerical backward pass</a> above applied the chain rule by hand to one hidden
             unit. Here is the same computation in matrix form, for the <a href="#xor">XOR problem</a> that defeats a
             single perceptron: two inputs, a hidden layer of four <span class="math">\tanh</span> units, a sigmoid output
@@ -2669,7 +2765,8 @@ print(H.round(2))             # the learned hidden representation, one row per i
             <a href="#perceptron-update">perceptron rule</a>. After
             that, each layer needs only the two products counted in the <a href="#cost-dense">extra section below</a>:
             <code>G2 @ W2</code> sends the error back to the hidden layer, and <code>G1.T @ X</code> gives the weight
-            gradient. A framework like PyTorch derives the same products for you by automatic differentiation.
+            gradient. These are the products that <code>loss.backward()</code> computes. PyTorch derives them for you, by
+            automatic differentiation, from the forward pass that you wrote.
           </p>
 
           <h2 class="material-heading">What the hidden layer learned</h2>
