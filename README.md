@@ -120,15 +120,23 @@ glows while it is lit and fills a ring as it recharges, the race that we meant p
 ahead once the kart leaves it), the route that the plan will drive as orange beads, and the value of the plan on every
 cell; and model collapse (Week 7) as a landscape of ridges, the distribution of each generation behind the next,
 from the original at the back to the newest in front, so that the tails erode generation after generation; the river
-crossing of Week 1 as a diorama of two grassy banks with a river between them, where the farmer, the wolf, the goat
-and the cabbage are small sculpted pieces (the farmer in his hat, the wolf with ears and snout, the goat with horns
-and beard) that step into a rowing boat, cross and step out, the water ringing where the boat leaves and lands (the
-river is a shader: waves running downstream, shallows and foam along the banks, the studio reflected), a forbidden
-move making the two that would be left together flash red, and a tap on a piece or the boat making that move; and
-dead reckoning of Week 6 as six small rovers that drive the plan on a floor marked out in sides of 50 cm, leaving
-their trails, the plan dashed over them, the first rover flashing a beacon at each position fix with a line to the
-corner it aims for, and red lines from where each stopped back to the start. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
-fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
+crossing of Week 1 as a diorama of two grassy banks with a river between them, where the farmer (in his straw hat),
+the wolf, the goat (with horns, beard, collar and bell) and the cabbage are articulated characters that idle while
+they wait (a tail wags, the goat chews, the farmer sways), hop into a rowing boat that rocks as they land, are rowed
+across and hop out with a squash; a forbidden move makes the one that would eat lunge at the one that would be eaten,
+both flashing red, the goal makes the four jump for joy, and a tap on a piece or the boat makes that move. Its river
+is a wave equation simulated on the GPU (64 × 96 half floats, two textures in turn), carried downstream and
+disturbed by the boat's wake, the oars, the landings and a fish that leaps now and then; where the water is
+disturbed it leaves foam that drifts and fades, and water lilies ride the waves. Thousands of blades of grass and
+reeds sway in the wind (two instanced calls), among stones, cattails, bushes and flowers; the front is cut away to
+show the water's depth, and at night fireflies blink over the river. And dead reckoning of Week 6 as six toy rovers
+that drive the plan on a floor marked out in sides of 50 cm, their wheels rolling, the plan laid as tape and the start
+painted as a target; the lead rover's trail is coloured by its error (blue, then aqua, amber and red), a translucent
+ghost drives where the robot believes it is with its error in centimetres beside it, an ellipse of two standard
+deviations (from the covariance of the six positions) grows while they drive blind and snaps tight at each position
+fix, where the lead rover flashes a beacon with a line to the corner it aims for, and red lines join where each
+stopped to the start. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays
+as their fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
 without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`.
 
 **Where each part runs.**
@@ -249,9 +257,12 @@ shadow })`, which puts the shared GLSL of `shaders.js` in front of the scene's o
 material model `shade()`, the soft shadows `shadowAt()`, and `writeColor()` for the HDR target) and makes the
 variant of the shadow pass, and `text`, batches of labels and numbers. `props.js` draws many copies of a mesh in
 one call (markers, arrows, an agent), `lines.js` lines of a given width in CSS pixels, `geometry.js` makes
-the meshes (and `shapes.js` turns profiles on a lathe and merges meshes into one, for figures such as the river's
-pieces), and `spring.js` moves values on critically damped springs, as `createSpring` of `viz/lib.js` does on
-the page.
+the meshes (and `shapes.js` turns profiles on a lathe, sweeps tubes along paths and makes tori and leaves, and
+merges meshes into one, tagging each part with a joint and a material), `figures.js` draws such a mesh as an
+articulated figure in one call (up to four joints turned in the vertex shader, squash and stretch, a tilt, eight
+materials with sheen, glow and light through thin leaves; the figures of a scene share one program),
+`characters.js` holds the river's characters, boat, fish and scenery, and `spring.js` moves values on critically
+damped springs, as `createSpring` of `viz/lib.js` does on the page.
 
 **Measuring.** With `introai-gl-debug` set to `1` in `localStorage`, each renderer records the intervals between
 its frames, its CPU and GPU times (timer queries) and its draw calls, and `await window.IntroAI.gl.report()`
