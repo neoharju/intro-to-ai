@@ -94,11 +94,13 @@ export function sphere(radius = 1, segments = 32, rings = 18) {
     }
   }
 
+  // Counter-clockwise seen from outside (φ turns from +x towards +z, θ from the top down), so that culling the back
+  // faces keeps the outside.
   for (let j = 0; j < rings; j++) {
     for (let i = 0; i < segments; i++) {
       const k = j * (segments + 1) + i;
 
-      indices.push(k, k + segments + 1, k + 1, k + 1, k + segments + 1, k + segments + 2);
+      indices.push(k, k + 1, k + segments + 1, k + 1, k + segments + 2, k + segments + 1);
     }
   }
 
