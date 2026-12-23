@@ -23,7 +23,7 @@ const STRIDE = { w: 0.54, g: 0.45 };
 // Where the goat stands to eat (|x| and z, short of the cabbage on the side of the water), the way there; the wolf's
 // ways to it where it waits, and where it eats: they end with the goat's neck before the wolf's jaws.
 const TO_CABBAGE = [[1.83, 1.05], [1.68, 0.79], [1.665, 0.56], [1.785, 0.425]];
-const TO_GOAT = [[1.79, -0.02], [1.76, 0.4], [1.81, 0.79]];
+const TO_GOAT = [[1.77, -0.03], [1.68, 0.38], [1.69, 0.77]];
 const TO_EATER = [[1.86, -0.2], [1.915, 0.005]];
 // The body of the goat (metres): how far its middle is above the ground, how far its feet are out from under it, half
 // the thickness of what it lies on.
