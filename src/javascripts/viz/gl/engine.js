@@ -168,8 +168,10 @@ export function createEngine(canvas, options, post) {
     lightCount: 0,
     // The density of the distance haze (shaders.js, shade): 0 for none.
     fog: 0,
-    // A plane of water to reflect the scene in: { height }, or null.
+    // A plane of water to reflect the scene in: { height }, or null; and whether the reflection of this frame was
+    // drawn (false if the driver cannot render to its texture: the water then reflects only the studio).
     reflection: null,
+    reflected: false,
     program,
     mesh: (geometry, instances) => createMesh(gl, geometry, instances),
     send: message => post({ type: 'scene', id, message }),
@@ -366,6 +368,8 @@ export function createEngine(canvas, options, post) {
   // water reflects the sky), and the frame's camera put back.
   function drawReflection() {
     const target = reflectionTarget();
+
+    engine.reflected = Boolean(target);
 
     if (!target) {
       return;
