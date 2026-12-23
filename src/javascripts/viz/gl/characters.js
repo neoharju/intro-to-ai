@@ -1,129 +1,15 @@
-// The characters of the river crossing (all but the wolf, who has wolf.js to himself), their boat and the riverside, as
-// articulated figures (figures.js). The goat and the farmer are sculpted (sculpt.js: shapes melted into one smooth body
-// that knows its skeleton, carved where they need it, painted with soft edges and dressed in raised layers; their
-// heads, and the farmer's hands, on finer grids than their bodies), the boat is a parametric surface, the rest are
-// meshes of smooth parts (ellipsoids, swept tubes, shapes turned on a lathe) tagged with the bone that moves them and
-// their material. The characters, the boat and its oars are modelled in metres, to the proportions of the real things
-// (a goat 0.72 m at the shoulder, a man of 1.75 m, a rowing boat of 3.4 m), and the scene scales them all alike; each
+// The farmer of the river crossing, his boat and the riverside, as articulated figures (figures.js); the wolf, the goat and
+// the cabbage have modules of their own. The farmer is sculpted (sculpt.js: shapes melted into one smooth body that knows
+// its skeleton, carved where it needs it, painted with soft edges and dressed in raised layers; his head and his hands on
+// finer grids than his body), the boat is a parametric surface, the rest are meshes of smooth parts (ellipsoids, swept
+// tubes, shapes turned on a lathe) tagged with the bone that moves them and their material. They are modelled in metres, to
+// the proportions of the real things (a man of 1.75 m, a rowing boat of 3.4 m), and the scene scales them all alike; each
 // faces +z and stands on the ground at its origin. The bones and materials are listed with each, for the scene that
 // animates and colours them.
-import { B, C, E, P, add, after, ball, cut, details, eye, flip, lerp, mirror, mul, pair, sides } from './clay';
+import { B, C, E, P, add, after, ball, cut, details, eye, flip, lerp, mul, pair, sides } from './clay';
 import { roundedBox, sphere } from './geometry';
 import { concat, sculpt, surface } from './sculpt';
 import { lathe, leaf, merge, torus, tube } from './shapes';
-
-// The goat, a Toggenburg doe, sculpted: 0.72 m at the withers, a lean barrel of a body with its hip bones and spine
-// showing, a long neck, a long straight face, erect ears carried forward, horns sweeping back, a beard and wattles,
-// thin legs with knobbly knees, hocks that point back and small cloven hooves, a short tail held up. Its coat is
-// short and brown, with the breed's white: two stripes down the face, the muzzle, the ears (with a dark spot in
-// each), the legs from the knees
-// and hocks down and a triangle each side of the tail; a collar with a bell. The head is sculpted on a finer grid
-// than the body. Bones as the wolf's: 1 body, 2 neck and head, 3 jaw (and beard), 4 tail, 5-8 the forelegs, 9-14 the
-// hind legs (13 and 14 the hocks). Materials: 0 coat, 1 white, 2 dark (hooves, nostrils), 3 eyes (gold), 4 horn,
-// 5 collar, 6 bell (metal), 7 beard, 8 pupils.
-export const GOAT = {
-  skeleton: [
-    [1, 0, [0, 0.55, 0]], [2, 1, [0, 0.61, 0.26], 0.06], [3, 2, [0, 0.8, 0.53], 0.02], [4, 1, [0, 0.655, -0.45], 0.03],
-    [5, 1, [0.072, 0.5, 0.235], 0.05], [6, 5, [0.07, 0.255, 0.252], 0.025], [7, 1, [-0.072, 0.5, 0.235], 0.05], [8, 7, [-0.07, 0.255, 0.252], 0.025],
-    [9, 1, [0.085, 0.6, -0.3], 0.08], [10, 9, [0.09, 0.44, -0.2], 0.04], [13, 10, [0.076, 0.26, -0.36], 0.025],
-    [11, 1, [-0.085, 0.6, -0.3], 0.08], [12, 11, [-0.09, 0.44, -0.2], 0.04], [14, 12, [-0.076, 0.26, -0.36], 0.025],
-  ],
-  mesh() {
-    const body = [
-      // The body: barrel, forequarters, brisket, the withers and the line of the back, hook and pin bones, the rump.
-      E([0, 0.535, -0.04], [0.15, 0.165, 0.3], 0.06, 1, 0),
-      E([0, 0.55, 0.19], [0.12, 0.16, 0.13], 0.06, 1, 0),
-      E([0, 0.43, 0.24], [0.07, 0.06, 0.07], 0.05, 1, 0),
-      E([0, 0.665, 0.17], [0.055, 0.05, 0.13], 0.05, 1, 0),
-      ...pair(E([0.08, 0.6, 0.2], [0.04, 0.09, 0.06], 0.04, 1, 0, [0.3, 0, 0])),
-      C([0, 0.67, 0.15], [0, 0.668, -0.3], [0.055, 0.058], 0.05, 1, 0),
-      ...pair(E([0.08, 0.668, -0.25], [0.024, 0.024, 0.03], 0.035, 1, 0)),
-      ...pair(E([0.045, 0.64, -0.42], [0.024, 0.024, 0.024], 0.025, 1, 0)),
-      E([0, 0.6, -0.34], [0.115, 0.11, 0.12], 0.05, 1, 0),
-      // The neck (with the crest along its top) and the throat, and the wattles.
-      C([0, 0.6, 0.26], [0, 0.81, 0.45], [0.085, 0.05], 0.05, 2, 0),
-      E([0, 0.66, 0.335], [0.055, 0.075, 0.055], 0.04, 2, 0),
-      E([0, 0.75, 0.33], [0.035, 0.08, 0.05], 0.04, 2, 0, [0.7, 0, 0]),
-      ...pair(C([0.022, 0.63, 0.365], [0.022, 0.575, 0.382], [0.009, 0.011], 0.012, 2, 0)),
-      // The tail, held up.
-      C([0, 0.655, -0.45], [0, 0.74, -0.49], [0.025, 0.012], 0.02, 4, 0),
-      // The forelegs: forearm, knee, cannon, fetlock, pastern and hoof (cloven, by a cut).
-      ...pair(C([0.072, 0.5, 0.235], [0.07, 0.255, 0.252], [0.04, 0.024], 0.025, 5, 0), 5, 7),
-      ...pair(E([0.072, 0.43, 0.236], [0.038, 0.07, 0.043], 0.03, 5, 0), 5, 7),
-      ...pair(E([0.07, 0.25, 0.258], [0.024, 0.026, 0.025], 0.015, 6, 1), 6, 8),
-      ...pair(C([0.07, 0.25, 0.256], [0.069, 0.06, 0.262], [0.019, 0.016], 0.012, 6, 1), 6, 8),
-      ...pair(E([0.069, 0.058, 0.263], [0.019, 0.02, 0.021], 0.012, 6, 1), 6, 8),
-      ...pair(C([0.069, 0.055, 0.264], [0.069, 0.03, 0.276], [0.017, 0.016], 0.008, 6, 1), 6, 8),
-      ...pair(B([0.069, 0.017, 0.284], [0.02, 0.017, 0.025], 0.008, 0.004, 6, 2, [0.25, 0, 0]), 6, 8),
-      ...pair(cut(B([0.069, 0.017, 0.302], [0.0018, 0.022, 0.02], 0.001, 0.001, 6, 2)), 6, 8),
-      // The hind legs: thigh, gaskin, hock (and its point), cannon, fetlock, pastern and hoof.
-      ...pair(C([0.085, 0.6, -0.3], [0.09, 0.44, -0.2], [0.062, 0.045], 0.04, 9, 0), 9, 11),
-      ...pair(E([0.07, 0.53, -0.3], [0.05, 0.105, 0.08], 0.05, 9, 0, [-0.4, 0, 0]), 9, 11),
-      ...pair(C([0.09, 0.44, -0.2], [0.076, 0.26, -0.36], [0.042, 0.022], 0.025, 10, 0), 10, 12),
-      ...pair(E([0.087, 0.41, -0.24], [0.037, 0.065, 0.045], 0.03, 10, 0, [0.7, 0, 0]), 10, 12),
-      ...pair(E([0.076, 0.258, -0.365], [0.02, 0.024, 0.026], 0.012, 13, 1), 13, 14),
-      ...pair(E([0.076, 0.272, -0.386], [0.012, 0.016, 0.014], 0.01, 13, 1), 13, 14),
-      ...pair(C([0.076, 0.255, -0.36], [0.072, 0.06, -0.335], [0.018, 0.015], 0.012, 13, 1), 13, 14),
-      ...pair(E([0.072, 0.058, -0.333], [0.019, 0.02, 0.021], 0.012, 13, 1), 13, 14),
-      ...pair(C([0.072, 0.055, -0.332], [0.072, 0.03, -0.32], [0.017, 0.016], 0.008, 13, 1), 13, 14),
-      ...pair(B([0.072, 0.017, -0.312], [0.02, 0.017, 0.025], 0.008, 0.004, 13, 2, [0.25, 0, 0]), 13, 14),
-      ...pair(cut(B([0.072, 0.017, -0.294], [0.0018, 0.022, 0.02], 0.001, 0.001, 13, 2)), 13, 14),
-    ];
-    // Where the eye looks (to the side, a little forward), turned so that its lids lie along it.
-    const look = Math.atan2(0.86, 0.5);
-    const head = [
-      // The poll, the long face, the cheeks, the muzzle and the upper lip; the bony rims of the eyes, the eye
-      // sockets and the lids; the slits of the nostrils and the line of the mouth.
-      E([0, 0.86, 0.47], [0.044, 0.048, 0.05], 0.035, 2, 0),
-      C([0, 0.872, 0.5], [0, 0.8, 0.645], [0.046, 0.022], 0.03, 2, 0),
-      ...pair(E([0.03, 0.83, 0.525], [0.019, 0.03, 0.036], 0.025, 2, 0)),
-      E([0, 0.786, 0.656], [0.022, 0.02, 0.021], 0.015, 2, 0),
-      E([0, 0.775, 0.664], [0.019, 0.008, 0.016], 0.01, 2, 0),
-      ...pair(E([0.04, 0.892, 0.508], [0.017, 0.01, 0.02], 0.015, 2, 0)),
-      ...pair(cut(E([0.0465, 0.876, 0.515], [0.012, 0.012, 0.013], 0.006, 2))),
-      ...pair(after(E([0.0478, 0.8835, 0.5165], [0.0135, 0.0058, 0.0105], 0.004, 2, 0, [0, look, 0]))),
-      ...pair(after(E([0.0478, 0.8685, 0.5165], [0.012, 0.0045, 0.0095], 0.004, 2, 0, [0, look, 0]))),
-      ...pair(cut(E([0.0105, 0.789, 0.68], [0.0038, 0.0062, 0.0045], 0.003, 2, 2, [0, 0, 0.4]))),
-      cut(E([0, 0.767, 0.655], [0.021, 0.0015, 0.024], 0.002, 2, 2)),
-      // The jaw and the beard: a tuft hanging from the chin, flat and long, wispy at its end.
-      C([0, 0.8, 0.52], [0, 0.773, 0.642], [0.024, 0.012], 0.02, 3, 0),
-      E([0, 0.756, 0.598], [0.009, 0.026, 0.027], 0.012, 3, 7),
-      E([0, 0.722, 0.603], [0.0075, 0.034, 0.019], 0.012, 3, 7),
-      C([0, 0.7, 0.606], [0, 0.668, 0.612], [0.0065, 0.0015], 0.008, 3, 7),
-    ];
-    // The neck's axis at the collar, and across it, towards the throat.
-    const collar = [0, 0.68, 0.332];
-    const throat = [0, -0.669, 0.743];
-    const paints = [
-      // White: the stripes down the face, the muzzle, the triangles beside the tail.
-      ...pair(P(E([0.027, 0.848, 0.572], [0.011, 0.013, 0.085], 0, 0, 0, [0.55, 0, 0]), { material: 1, soft: 0.002, ragged: 0.002, grain: 120, bones: [2] })),
-      P(E([0, 0.786, 0.655], [0.038, 0.032, 0.034]), { material: 1, soft: 0.004, ragged: 0.003, grain: 90, bones: [2, 3] }),
-      ...pair(P(E([0.03, 0.62, -0.44], [0.034, 0.05, 0.04]), { material: 1, soft: 0.004, ragged: 0.003, grain: 80, bones: [1, 4] })),
-      // The collar, a strap round the neck.
-      P(B(collar, [0.12, 0.012, 0.12], 0.004, 0, 0, 0, [0.733, 0, 0]), { material: 5, raise: 0.009, soft: 0.0015, bones: [2] }),
-    ];
-    const coat = sculpt({ shapes: body, paints, step: 0.01, skeleton: GOAT.skeleton });
-    const bell = surface(coat, collar, throat, 0.012) || add(collar, mul(throat, 0.05));
-    const extras = [
-      [ball, { at: add(bell, [0, -0.005, 0.004]), scale: 0.0075 }, [2, 5]],
-      [lathe([[0, 0.012], [0.008, 0.01], [0.014, -0.012], [0.016, -0.024], [0, -0.024]], 18, 0.6), { at: add(bell, [0, -0.008, 0.006]) }, [2, 6]],
-    ];
-
-    [1, -1].forEach(s => {
-      extras.push(
-        ...eye([0.0468 * s, 0.876, 0.514], 0.0125, [0.86 * s, 0.1, 0.5], 2, { iris: 3, pupil: 8, bar: true }),
-        // The ears: erect and carried forward, thin, white with a dark spot in the middle.
-        [ball, { at: [0.076 * s, 0.925, 0.474], scale: [0.052, 0.0055, 0.023], turn: [0.4, -0.5 * s, 0.75 * s] }, [2, 1]],
-        [ball, { at: [0.078 * s, 0.9265, 0.4755], scale: [0.025, 0.0045, 0.01], turn: [0.4, -0.5 * s, 0.75 * s] }, [2, 0]],
-        // The horns: rising from the poll and sweeping back over the neck, ridged.
-        [tube(mirror([[0.027, 0.893, 0.462], [0.032, 0.94, 0.44], [0.041, 0.975, 0.4], [0.05, 0.99, 0.35], [0.058, 0.982, 0.3],
-          [0.062, 0.962, 0.262]], s), [0.017, 0.015, 0.012, 0.0085, 0.005, 0.002], 12), {}, [2, 4]],
-      );
-    });
-
-    return concat([coat, sculpt({ shapes: head, paints, step: 0.0055, skeleton: GOAT.skeleton }), details(extras)]);
-  },
-};
 
 // The farmer, a man of 1.75 m, sculpted in the proportions of a man (the head an eighth of his height). He stands
 // with his arms a little out from his sides, so that no hand ever melts into a hip; the scene brings them down. A
@@ -285,43 +171,6 @@ export const FARMER = {
     ]);
   },
 };
-
-// The cabbage (modelled at 0.34 across; the scene sizes it): a round, pale heart wrapped in leaves, the inner ones
-// curling over it and the outer ones larger, cupped round it and opening a little at the top, each with a pale
-// midrib. Joint 1 is the ring of outer leaves (they
-// shiver). Materials: 0 heart, 1 inner leaves, 2 outer leaves, 3 midribs and stalk.
-export const CABBAGE = {
-  joints: { leaves: [0, 0.03, 0, 0, 1, 0] },
-  mesh() {
-    const parts = [
-      [ball, { at: [0, 0.112, 0], scale: [0.084, 0.08, 0.084] }, [0, 0]],
-      [tube([[0, 0.03, 0], [0, 0.0, 0]], [0.034, 0.03]), {}, [0, 3]],
-    ];
-    const inner = leaf(0.15, 0.1, -0.75, -0.3, 0.04);
-    const outer = leaf(0.17, 0.13, 0.55, -0.45, 0.08);
-
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * 2 * Math.PI + 0.3;
-
-      parts.push([inner.sheet, { at: [Math.sin(a) * 0.07, 0.035, Math.cos(a) * 0.07], turn: [0, a, 0] }, [0, 1]]);
-    }
-
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * 2 * Math.PI;
-      const at = [Math.sin(a) * 0.088, 0.012, Math.cos(a) * 0.088];
-      const rib = outer.spine.slice(0, 10);
-
-      parts.push(
-        [outer.sheet, { at, turn: [0.12, a, 0] }, [1, 2]],
-        [tube(rib.map(([x, y, z]) => [x, y, z + 0.004]), rib.map((p, i) => 0.006 * (1 - i / 11)), 6), { at, turn: [0.12, a, 0] }, [1, 3]],
-      );
-    }
-
-    return merge(parts);
-  },
-};
-
-
 
 // The rowing boat: double-ended (a peapod, so that it can be rowed either way), 3.4 m long and 1.1 m in the beam,
 // its waterline at y = 0 and its long axis along x. The hull is a parametric surface: its half-beam narrows to a stem

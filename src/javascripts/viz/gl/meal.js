@@ -2,10 +2,7 @@
 // left. The wolf looks round at the goat, stalks up to it on the side of the water, lunges and bites, and the goat
 // topples over onto its side, away from the wolf, and lies still, its eyes shut (nothing worse is shown). The goat walks
 // round to the cabbage and eats it, bite by bite, down to the stump. Where all three were left, the goat starts on the
-// cabbage and the wolf comes up behind it.
-//
-// All of it is a function of the time since it began, so that it can also be run backwards: taking the move back winds
-// the scene back like a film.
+// cabbage and the wolf comes up behind it. All of it is a function of the time since it began.
 
 const TAU = 2 * Math.PI;
 const clamp = t => Math.min(1, Math.max(0, t));
@@ -25,14 +22,14 @@ const SPEED = { w: 0.6, g: 0.5 };
 const STRIDE = { w: 0.54, g: 0.45 };
 // Where the goat stands to eat (|x| and z, short of the cabbage on the side of the water), the way there; the wolf's
 // ways to it where it waits, and where it eats: they end with the goat's neck before the wolf's jaws.
-const TO_CABBAGE = [[1.84, 1.05], [1.74, 0.76], [1.77, 0.54], [1.885, 0.43]];
+const TO_CABBAGE = [[1.83, 1.05], [1.68, 0.79], [1.665, 0.56], [1.785, 0.425]];
 const TO_GOAT = [[1.79, -0.02], [1.76, 0.4], [1.81, 0.79]];
-const TO_EATER = [[1.92, -0.2], [1.99, 0.01]];
+const TO_EATER = [[1.86, -0.2], [1.915, 0.005]];
 // The body of the goat (metres): how far its middle is above the ground, how far its feet are out from under it, half
 // the thickness of what it lies on.
 const HIGH = 0.55;
 const FEET = 0.09;
-const LYING = 0.148;
+const LYING = 0.16;
 
 // A path through points, measured: [length, at(d) -> [x, z, yaw]].
 function route(points) {
@@ -113,15 +110,17 @@ function walker(item, [x0, z0], facing, points, towards, begin) {
 }
 
 // The meal on bank s (-1 or 1) of those left there: `places` says where each stands ({ w, g, c }: [x, z], absent if it
-// isn't there), `facing` which way. Returns { end, told, pose(item, t, p), eaten(t), from }: how long it all takes; when
+// isn't there), `facing` which way, and `bitten` where the cabbage's bites are: [aside, high, towards the eater] of each from
+// its middle on the ground. Returns { end, told, pose(item, t, p), eaten(t), from }: how long it all takes; when
 // it is plain what has happened; the pose at t; how many bites are gone from the cabbage, and the direction (an angle in
 // the scene) that they come from.
-export function planMeal(s, places, facing) {
+export function planMeal(s, places, facing, bitten) {
   const side = points => points.map(([x, z]) => [s * x, z]);
   const wolf = Boolean(places.w);
   const cabbage = Boolean(places.c);
   const eater = cabbage ? walker('g', places.g, facing, side(TO_CABBAGE), places.c, 0.45) : null;
   const bites = eater ? eater.end + 0.4 : 0;
+  const far = eater ? Math.hypot(places.c[0] - eater.at[0], places.c[1] - eater.at[1]) : 0;
   // The goat's neck, which the wolf goes for.
   const neck = eater ? [eater.at[0] + Math.sin(eater.yaw) * 0.14, eater.at[1] + Math.cos(eater.yaw) * 0.14]
     : [places.g[0] + Math.sin(facing) * 0.17, places.g[1] + Math.cos(facing) * 0.17];
@@ -163,13 +162,20 @@ export function planMeal(s, places, facing) {
       if (eater) {
         eater.walk(t, p);
 
-        // Bite after bite, its head goes in and tugs, lower as there is less left.
+        // Bite after bite, its mouth goes to the next place, closes on it, and is drawn back with what it tears off; it
+        // leans further in as there is less left.
         const taken = Math.min((wolf ? INTERRUPTED : BITES) - 1e-6, Math.max(0, (t - bites) / BITE));
         const b = taken % 1;
         const eating = t > bites && t < lastBite ? 1 : 0;
+        const [last, next] = [bitten[Math.max(0, Math.floor(taken) - 1)], bitten[Math.floor(taken)]];
+        const on = ease(0, 0.18, b);
+        const back = 1 - eating * on * (1 - ease(0.3, 0.5, b));
 
         p.graze = ease(eater.end - 0.15, bites, t) * (1 - ease(lastBite, lastBite + 0.6, t));
         p.low = (taken / BITES) ** 0.8;
+        p.aim = -(last[0] + (next[0] - last[0]) * on);
+        p.reach = far - (last[2] + (next[2] - last[2]) * on) - 0.022 * back;
+        p.height = last[1] + (next[1] - last[1]) * on + 0.02 * back;
         p.gape = eating * pulse(0, 0.17, 0.3, b);
         p.tug = eating * pulse(0.26, 0.42, 0.66, b);
         p.chew = Math.max(eating * ease(0.5, 0.62, b), ease(lastBite, lastBite + 0.4, t)) * (1 - ease(strike - 0.1, strike, t));

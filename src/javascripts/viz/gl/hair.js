@@ -17,10 +17,13 @@
 // that is undercoat), length, width, lift (how far it stands off the skin, of its length), hang, stray (how far locks
 // turn from the flow), clump (how strongly they gather), flow (the way it lies, a unit vector along the skin), light and
 // dark (the linear colours of its palest and darkest hair), mean (where between them the coat is, on average, in steps of
-// brightness), deep (how dark the depth is), skin (the colour beneath, and a fourth number for the skin's own shader) }.
-// dye() gives a mesh what lies beneath; groom() plants the wisps.
+// brightness), plain (whether each hair is of one colour from its root to its tip), deep (how dark the depth is), skin (the
+// colour beneath, and a fourth number for the skin's own shader) }. dye() gives a mesh what lies beneath; groom() plants
+// the wisps. A mesh that brings how open its vertices are to the light (`open`, occlusion.js) has a coat that is shaded in
+// its creases.
 import { RIG } from './figures';
 import { createBuffer, createMesh, drawMesh } from './gpu';
+import { bounced } from './occlusion';
 
 const SEGMENTS = 4;
 const FLOATS = 24;
@@ -223,6 +226,14 @@ const tagsOf = (mesh, v) => {
   return { bones: packed, bone: mesh.extra[v * 4 + 2] > 0.5 ? packed >> 4 : packed & 15, weight: mesh.extra[v * 4 + 2], material: Math.round(mesh.extra[v * 4 + 1]) & 15 };
 };
 
+// A colour of the coat where it is open to so much of the light (of colours that may be above 1: as white as hair is, in
+// a studio's light and through its tone curve, is about 2.6).
+const inShade = (colour, open) => {
+  const kept = bounced(open, colour.map(v => Math.min(0.94, v / 2.6)));
+
+  return colour.map((v, k) => v * kept[k]);
+};
+
 // The undercoat of a mesh, by its style: the colour and the length of the fur at each vertex, and the way it lies.
 export function dye(mesh, style) {
   const count = mesh.positions.length / 3;
@@ -239,6 +250,11 @@ export function dye(mesh, style) {
 
     // (Where nothing grows the skin keeps the numbers it came with: where on an eyeball a vertex is.)
     mesh.skin.set(s ? s.skin : given ? given.subarray(v * 4, v * 4 + 4) : [1, 1, 1, 0], v * 4);
+
+    if (mesh.open && s) {
+      mesh.skin.set(inShade(s.skin.slice(0, 3), mesh.open[v]), v * 4);
+    }
+
     mesh.flow.set(s ? s.flow : [0, 0, 0], v * 3);
   }
 
@@ -290,6 +306,13 @@ export function groom(mesh, style, count, seed = 1) {
     const place = mixed(p, i, w);
     const out = normal(i, w);
     const s = style(place, out, bone, material);
+
+    if (s && mesh.open) {
+      const open = w[0] * mesh.open[indices[i * 3]] + w[1] * mesh.open[indices[i * 3 + 1]] + w[2] * mesh.open[indices[i * 3 + 2]];
+
+      s.light = inShade(s.light, open);
+      s.dark = inShade(s.dark, open);
+    }
 
     if (s) {
       wisps.push({ place, out, s, bones, weight, under: random() < s.under });
@@ -368,7 +391,9 @@ export function groom(mesh, style, count, seed = 1) {
       const edge = Math.min(1, Math.max(0, (least / Math.max(second, 1e-6) - 0.45) / 0.55));
 
       run = along(flow.map((v, k) => v + ((best.place[k] + best.flow[k] * best.length - place[k]) / length - v) * pull), out);
-      chance = chance < 0.8 ? best.tone : (chance - 0.8) / 0.2;
+      const shared = s.plain ? 0.45 : 0.8;
+
+      chance = chance < shared ? best.tone : (chance - shared) / (1 - shared);
       lift *= best.rise * (1 - 0.35 * edge);
       curl += 0.35 * best.curl;
 
@@ -382,7 +407,7 @@ export function groom(mesh, style, count, seed = 1) {
     let turn = chance ** (1 / mean - 1);
 
     if (under) {
-      const middle = light.map((v, k) => 0.62 * dark[k] ** (1 - mean) * v ** mean);
+      const middle = light.map((v, k) => (s.plain ? 0.93 : 0.62) * dark[k] ** (1 - mean) * v ** mean);
 
       light = middle;
       dark = middle;
@@ -390,11 +415,19 @@ export function groom(mesh, style, count, seed = 1) {
       lift *= 0.5;
       width *= 1.35;
       turn = 1;
-    } else if (own(5) < 0.07) {
-      // A few single hairs stand out of the coat.
-      length *= 1.3;
-      lift *= 1.7;
-      width *= 0.55;
+    } else {
+      if (s.plain) {
+        // (Of its own colour all along, somewhere between the darkest and the palest.)
+        light = light.map((v, k) => dark[k] ** (1 - turn) * v ** turn);
+        dark = light;
+      }
+
+      if (own(5) < 0.07) {
+        // A few single hairs stand out of the coat.
+        length *= 1.3;
+        lift *= 1.7;
+        width *= 0.55;
+      }
     }
 
     data.set([...place, length, ...out, width, ...run, own(6), ...light, bones, ...dark, weight,

@@ -22,6 +22,7 @@ import { along, createHair, dye, groom } from './hair';
 import { linearRgb } from './math';
 import { concat, noise, sculpt } from './sculpt';
 import { lathe } from './shapes';
+import { MIRRORS, UNDERCOAT } from './skins';
 
 // How many wisps the coat has at its finest, for which the widths and densities below are meant.
 const WISPS = 96000;
@@ -541,7 +542,7 @@ function style([x, y, z], n, bone, material) {
 }
 
 // The skin beneath: the coat between the wisps, in streaks; wet eyes with their irises, a wet nose, the mouth.
-const SKIN = `
+const SKIN = `${UNDERCOAT}${MIRRORS}
 // How far a point of the nose is from the black of a nostril: under 0 within it. The nostril is round, with a slit that
 // curls out and up to the edge of the nose.
 float nostril(vec3 at) {
@@ -554,38 +555,9 @@ float nostril(vec3 at) {
   return at.z > 0.785 ? min(hole, slit) : 1.0;
 }
 
-void dress(inout vec4 colour, inout vec4 surface, inout vec2 detailed, inout float relief) {
+void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detailed, inout float relief, inout float ao) {
   if (vMaterial == 0 || vMaterial == 11) {
-    // The coat between the wisps: streaks along the way it lies (noise, smeared along the flow), as dark and as light as
-    // its hairs are, in wisps of a few millimetres and in single hairs; each only as long as the pixels can show it.
-    float pixel = length(fwidth(vLocal));
-    float broad = 1.0 - smoothstep(0.3, 0.9, pixel * 260.0);
-    float fine = 1.0 - smoothstep(0.3, 0.9, pixel * 800.0);
-    float h = 0.0;
-
-    if (broad > 0.0) {
-      float sum = 0.0;
-
-      for (int i = -3; i <= 3; i++) {
-        sum += noise3((vLocal + vFlow * float(i) * 0.0032) * 260.0);
-      }
-
-      h += (sum / 7.0 - 0.5) * 3.4 * broad;
-    }
-
-    if (fine > 0.0) {
-      float sum = 0.0;
-
-      for (int i = -2; i <= 2; i++) {
-        sum += noise3((vLocal + vFlow * float(i) * 0.0014) * 800.0);
-      }
-
-      h += (sum / 5.0 - 0.5) * 2.0 * fine;
-    }
-
-    colour.rgb *= vSkin.rgb * exp(h * vSkin.w * 0.6);
-    detailed.x = h;
-    relief = 0.0008;
+    undercoat(colour, detailed, relief);
   } else if (vMaterial == 3) {
     vec2 e = vSkin.xy;
     float r = length(e);
@@ -624,22 +596,19 @@ void dress(inout vec4 colour, inout vec4 surface, inout vec2 detailed, inout flo
   }
 }
 
-// What a wet surface mirrors: the sky above and the dark ground, the sun as a point, and the light that whoever
-// looks has over a shoulder (a glint in the eye from wherever it is seen).
+// What its wet eyes, nose, tongue and lips mirror.
 vec3 finish(vec3 n, vec3 v, float shadow) {
   if (vMaterial != 3 && vMaterial != 2 && vMaterial != 8 && vMaterial != 10) {
     return vec3(0.0);
   }
 
-  vec3 r = reflect(-v, n);
-  float f = pow(1.0 - max(dot(n, v), 0.0), 5.0);
   float eye = vMaterial == 3 ? 1.0 : 0.0;
+  vec4 m = mirrors(n, v, eye);
   vec3 sky = irradiance(vec3(0.0, 1.0, 0.0)) / PI * vec3(0.75, 0.95, 1.3);
-  float up = smoothstep(mix(-0.5, 0.0, eye), mix(0.9, 0.5, eye), r.y);
-  float sun = smoothstep(mix(0.9, 0.972, eye), mix(1.0, 0.985, eye), dot(r, uLightDir.xyz));
-  vec3 right = vec3(uView[0][0], uView[1][0], uView[2][0]);
-  vec3 above = vec3(uView[0][1], uView[1][1], uView[2][1]);
-  float lamp = smoothstep(mix(0.8, 0.955, eye), mix(1.0, 0.975, eye), dot(r, normalize(v * 0.62 + above * 0.62 - right * 0.48)));
+  float up = m.x;
+  float sun = m.y;
+  float lamp = m.z;
+  float f = m.w;
 
   // (The upper lid keeps the sky from the top of the eye.)
   up *= 1.0 - 0.85 * eye * smoothstep(0.15, 0.45, vSkin.y);
