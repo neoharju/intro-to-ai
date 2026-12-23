@@ -40,33 +40,23 @@ export const P = (shape, options) => ({ ...shape, ...options });
 // A paint on both sides, kept to the bones of each side.
 export const sides = (shape, left, right) => [{ ...mirrorShape(shape, 1), bones: left }, { ...mirrorShape(shape, -1), bones: right }];
 
-// Small vectors, for the joints of the sculptures.
+// Small vectors, for the joints of the sculptures, and the steps that blend them.
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const unit = a => mul(a, 1 / (Math.hypot(...a) || 1));
 export const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export const flip = a => [-a[0], a[1], a[2]];
+export const clamp = t => Math.min(1, Math.max(0, t));
+export const ease = (a, b, x) => {
+  const t = clamp((x - a) / (b - a));
+
+  return t * t * (3 - 2 * t);
+};
 
 // Details merged with the tags of a sculpture (sculpt.js): one bone, one material each.
 export const details = parts => merge(parts.map(([geometry, transform, [bone, material]]) => [geometry, transform, [bone, material, 0, 1]]));
-
-// An eye: the ball (iris, or white), and in front of it what makes it look: an iris and a round pupil, or (a goat's)
-// a pupil that is a bar. `axis` is where it looks (a unit vector); the parts as [geometry, transform, tag].
-export function eye(at, radius, axis, bone, { white = -1, iris, pupil, irisSize = 0.5, bar = false }) {
-  const yaw = Math.atan2(axis[0], axis[2]);
-  const pitch = -Math.asin(axis[1]);
-  const turn = [pitch, yaw, 0];
-  const front = k => add(at, mul(axis, radius * k));
-  const parts = [[ball, { at, scale: radius }, [bone, white >= 0 ? white : iris]]];
-
-  if (white >= 0) {
-    parts.push([ball, { at: front(0.93), scale: [radius * irisSize, radius * irisSize, radius * 0.14], turn }, [bone, iris]]);
-  }
-
-  parts.push([ball, { at: front(white >= 0 ? 1.0 : 0.94), scale: bar ? [radius * 0.62, radius * 0.2, radius * 0.1]
-    : [radius * irisSize * 0.45, radius * irisSize * 0.45, radius * 0.07], turn }, [bone, pupil]]);
-
-  return parts;
-}
 
 // How an eye's opening closes towards its corners: its height at a share c of the reach is 1 - c ** ALMOND.
 export const ALMOND = 1.8;
@@ -119,8 +109,9 @@ export function eyeball(at, radius, axis, side, slant, bone, material) {
 // The lids round an eye, as a ring: from the edge of the opening, wet against the ball, over the rim and out into the
 // face. The opening is an almond: `outer` and `inner` its reach to the two corners (the inner one long: the tear duct),
 // `upper` and `lower` its height above and below the middle; `rows` the ring's profile, each [how far out from the edge,
-// how far off the ball, its material] (where the material changes the row is given twice, once in each).
-export function eyelids(at, radius, axis, side, slant, { outer, inner, upper, lower, rows }, bone) {
+// how far off the ball, its material] (where the material changes the row is given twice, once in each). `lay`, if given,
+// is lay(point, row): where a point of that row (counted from the edge) goes, to run the lids out into the face.
+export function eyelids(at, radius, axis, side, slant, { outer, inner, upper, lower, rows }, bone, lay = null) {
   const N = 48;
   const [a, e, f] = eyeAxes(axis, side, slant);
   const positions = [];
@@ -135,13 +126,14 @@ export function eyelids(at, radius, axis, side, slant, { outer, inner, upper, lo
     const n = [x / (outer * inner), y / (upper * lower) + s * 1e-3];
     const l = Math.hypot(...n) || 1;
 
-    rows.forEach(([out, off]) => {
+    rows.forEach(([out, off], row) => {
       const px = x + (n[0] / l) * out;
       const py = y + (n[1] / l) * out;
       // (The inner corner, the tear duct, lies forward on the side of the nose; the outer one runs back into the face.)
       const pz = Math.sqrt(Math.max(radius * radius - px * px - py * py, radius * radius * (px < 0 ? 0.3 : 0.02))) + off;
+      const p = [at[0] + e[0] * px + f[0] * py + a[0] * pz, at[1] + e[1] * px + f[1] * py + a[1] * pz, at[2] + e[2] * px + f[2] * py + a[2] * pz];
 
-      positions.push(at[0] + e[0] * px + f[0] * py + a[0] * pz, at[1] + e[1] * px + f[1] * py + a[1] * pz, at[2] + e[2] * px + f[2] * py + a[2] * pz);
+      positions.push(...(lay ? lay(p, row) : p));
     });
   }
 

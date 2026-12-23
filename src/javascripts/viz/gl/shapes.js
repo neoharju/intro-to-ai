@@ -357,3 +357,84 @@ function finish(positions, normals, indices) {
     extra: null,
   };
 }
+
+// A surface of points: `at(u, v)` for u of 0 to 1 along it and v of 0 to 1 round it (or across it, if it is not `closed`:
+// a sheet), in m by n steps, each vertex with its bone and material (`tag`, or a function of u and v) and its skin (four
+// numbers, a function of u and v too). A closed one faces outwards, a sheet the way `up` (a direction) points.
+export function loft(m, n, at, tag, skin, { closed = true, up = null } = {}) {
+  const positions = [];
+  const skins = [];
+  const tags = [];
+  const indices = [];
+  const normals = new Float32Array((m + 1) * (n + 1) * 3);
+  const point = k => positions.slice(k * 3, k * 3 + 3);
+  const less = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const across = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const along = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+  for (let i = 0; i <= m; i++) {
+    for (let j = 0; j <= n; j++) {
+      positions.push(...at(i / m, closed ? (j % n) / n : j / n));
+      skins.push(...skin(i / m, j / n));
+      tags.push(...(typeof tag === 'function' ? tag(i / m, j / n) : tag), 0, 1);
+
+      if (i < m && j < n) {
+        const k = i * (n + 1) + j;
+
+        indices.push(k, k + 1, k + n + 2, k, k + n + 2, k + n + 1);
+      }
+    }
+  }
+
+  // (Outwards is where the volume within is positive.)
+  const from = point(0);
+  let volume = 0;
+
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => less(point(indices[t + k]), from));
+
+    volume += up ? along(across(less(b, a), less(c, a)), typeof up === 'function' ? up(point(indices[t])) : up) : along(a, across(b, c));
+  }
+
+  if (volume < 0) {
+    indices.reverse();
+  }
+
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => point(indices[t + k]));
+    const face = across(less(b, a), less(c, a));
+
+    [0, 1, 2].forEach(k => {
+      // (The last of a ring is its first again.)
+      const v = indices[t + k];
+      const twin = !closed ? v : v % (n + 1) === n ? v - n : v % (n + 1) === 0 ? v + n : v;
+
+      new Set([v, twin]).forEach(w => face.forEach((value, d) => {
+        normals[w * 3 + d] += value;
+      }));
+    });
+  }
+
+  for (let v = 0; v < normals.length; v += 3) {
+    const [x, y, z] = normals.subarray(v, v + 3);
+    const l = Math.hypot(x, y, z);
+
+    normals.set(l > 0 ? [x / l, y / l, z / l] : [0, 1, 0], v);
+  }
+
+  return {
+    positions: new Float32Array(positions), normals, skin: new Float32Array(skins), extra: new Float32Array(tags),
+    indices: positions.length / 3 > 65535 ? new Uint32Array(indices) : new Uint16Array(indices),
+  };
+}
+
+// The mesh on the other side of x = 0, its bones (packed as sculpt.js packs them) exchanged for those of `bones`.
+export function mirrored(mesh, bones = {}) {
+  const across = data => data.map((v, i) => (i % 3 ? v : -v));
+  const other = bone => bones[bone] ?? bone;
+
+  return {
+    ...mesh, positions: across(mesh.positions), normals: across(mesh.normals), indices: mesh.indices.slice().reverse(),
+    extra: mesh.extra.map((v, i) => (i % 4 ? v : other(v & 15) + 16 * other(v >> 4))),
+  };
+}
