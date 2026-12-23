@@ -76,8 +76,9 @@ const CHUNKS = 12 * KB;
 // first visit. Raised from 100 kB for the river's characters, from 108 kB for its wolf (his own sculpture and coat of
 // hair, matched to a photograph, wolf.js, hair.js and clay.js) and for the losing moves played out (meal.js), and from
 // 122 kB for its goat (goat.js) and its cabbage (cabbage.js, with the veins of its leaves painted on the GPU, venation.js),
-// matched to photographs too, and the shade of their creases (occlusion.js).
-const GL_CHUNKS = 140 * KB;
+// matched to photographs too, and the shade of their creases (occlusion.js). Raised from 140 kB for its farmer (farmer/: his
+// face, hair, hands, hat and boots) and for his clothes, which drape over him in a small simulation of cloth (cloth.js).
+const GL_CHUNKS = 160 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised

@@ -37,7 +37,8 @@
 // has been eaten).
 import { GOAL, ITEMS, meals, moves, side } from '../../river-core';
 import { CABBAGE } from '../cabbage';
-import { BOAT, FARMER, FISH, HULL, OAR, ROWING, lilyMesh, oarlock, riverside, trees } from '../characters';
+import { BOAT, FISH, HULL, OAR, ROWING, lilyMesh, oarlock, riverside, trees } from '../characters';
+import { FARMER } from '../farmer';
 import { createFigure } from '../figures';
 import { GOAT } from '../goat';
 import { BITES, planMeal } from '../meal';
@@ -1004,7 +1005,7 @@ export default function createRiverScene(engine, init) {
     g: GOAT.create(engine, 36000),
     c: CABBAGE.create(engine),
   };
-  const farmer = createFigure(engine, FARMER.mesh());
+  const farmer = FARMER.create(engine);
   const boat = createFigure(engine, BOAT.mesh());
   const lid = createFigure(engine, BOAT.lid(), { mask: true });
   const oarMesh = OAR.mesh();
@@ -1178,20 +1179,8 @@ export default function createRiverScene(engine, init) {
     GOAT.dress(figures.g, dark, shut);
     CABBAGE.dress(figures.c, dark);
 
-    // The farmer: skin, a checked shirt in his colour, denim, leather boots, a straw hat with a band, dark soles and
-    // pupils, brown hair and beard, the whites and grey-blue irises of his eyes, metal buttons, lips.
-    farmer.material(0, { color: lin(dark ? '#c99272' : '#d9a07d'), roughness: 0.5, sheen: 0.12, detail: [9, 60, 0.0003, 0] });
-    farmer.material(1, { color: c.item.f, roughness: 0.8, sheen: 0.25, detail: [3, 16, 0.0005, 0.6] });
-    farmer.material(2, { color: lin(dark ? '#3c5482' : '#34507e'), roughness: 0.85, sheen: 0.2, detail: [4, 110, 0.0004, 0] });
-    farmer.material(3, { color: lin('#5a3d27'), roughness: 0.45, detail: [6, 30, 0.001, 0] });
-    farmer.material(4, { color: lin('#dcbc72'), roughness: 0.8, sheen: 0.25, detail: [5, 70, 0.0008, 0] });
-    farmer.material(5, { color: lin('#7e2a1c'), roughness: 0.6 });
-    farmer.material(6, { color: lin('#1e1814'), roughness: 0.5 });
-    farmer.material(7, { color: lin('#5a3e2a'), roughness: 0.85, sheen: 0.3, detail: [10, 150, 0.0009, 0] });
-    farmer.material(8, { color: lin('#ebe6dc'), roughness: 0.12 });
-    farmer.material(9, { color: lin('#4e6b7b'), roughness: 0.1 });
-    farmer.material(10, { color: lin('#b9b1a3'), roughness: 0.3, metalness: 1 });
-    farmer.material(11, { color: lin(dark ? '#a86452' : '#b56f5e'), roughness: 0.45, sheen: 0.1 });
+    // (The farmer's shirt is a rust red that leans towards his colour.)
+    FARMER.dress(farmer, dark, mixed([0.42, 0.08, 0.02], c.item.f, 0.35));
 
     // The boat: painted planks outside, bare wood inside, dark trim, iron oarlocks; the oars of ash.
     boat.material(0, { color: lin(colour('boat', dark ? '#d98a12' : '#9a4a12')), roughness: 0.42, detail: [2, 14, 0.0005, 0] });
@@ -1247,8 +1236,6 @@ export default function createRiverScene(engine, init) {
 
       figure.joint(k + 1, px, py, pz, ax, ay, az, 0);
     });
-
-    farmer.skeleton(FARMER.skeleton);
 
     set(fish, FISH.joints, ['tail']);
   }
@@ -1859,9 +1846,12 @@ export default function createRiverScene(engine, init) {
     const f = pose.f;
     const g = stride(f.phase, f.walk, f.high);
     const seated = legTo(-(SEAT_HIP - ANKLE), FEET_OUT, THIGH, SHIN);
-    const legs = g.legs.map(leg => {
-      let hip = leg.hip - 1.25 * f.bend;
-      let knee = leg.knee + 2.0 * f.bend;
+    // Standing still, he puts his weight on his left leg: that hip is higher, the other knee gives a little.
+    const eased = (1 - f.walk) * (1 - f.sit) * (1 - f.bend) * (1 - joy);
+    const tilt = 0.045 * eased;
+    const legs = g.legs.map((leg, k) => {
+      let hip = leg.hip - 1.25 * f.bend - 0.13 * k * eased;
+      let knee = leg.knee + 2.0 * f.bend + 0.24 * k * eased;
 
       hip += (seated[0] - hip) * f.sit;
       knee += (seated[1] - knee) * f.sit;
@@ -1876,13 +1866,13 @@ export default function createRiverScene(engine, init) {
     f.lift = (-(HIP - ANKLE) - lowest) * M + hop;
     farmer.place(f.x, f.y + f.lift, f.z, f.yaw);
     farmer.scale(M, M, M);
-    farmer.pose(1, 0, g.twist, 0);
+    farmer.pose(1, 0, g.twist, tilt);
     farmer.pose(2, 0.04 * f.walk + (f.holding ? 0.07 : 0) + 0.62 * f.bend + 0.2 * Math.sin(Math.PI * f.sit) * (1 - rowed)
-      + (0.28 - 0.55 * finish) * rowed, -0.8 * g.twist, 0);
+      + (0.28 - 0.55 * finish) * rowed, -0.8 * g.twist, -1.5 * tilt);
     farmer.pose(3, 0.3 * f.bend - 0.1 * rowed + 0.16 * f.grief, 0.22 * Math.sin(t * 0.45) * (1 - f.walk) * (1 - rowed) * (1 - f.bend) * (1 - f.grief)
-      + 0.2 * Math.sin(t * 2.6) * f.grief, 0);
+      + 0.2 * Math.sin(t * 2.6) * f.grief, 0.8 * tilt);
     [[8, 9, 12, 1], [10, 11, 13, -1]].forEach(([thigh, knee, foot, side], k) => {
-      farmer.pose(thigh, legs[k][0], 0, 0.05 * side * f.sit);
+      farmer.pose(thigh, legs[k][0], 0, 0.05 * side * f.sit - tilt - 0.05 * k * eased);
       farmer.pose(knee, legs[k][1], 0, 0);
       farmer.pose(foot, legs[k][2], 0, 0);
     });
@@ -1896,7 +1886,7 @@ export default function createRiverScene(engine, init) {
       const resting = f.sit * (1 - rowed);
 
       farmer.pose(upper, joy ? -2.6 * joy : swing * (1 - resting) - 0.5 * resting, 0, joy ? 0 : down + 0.08 * side * resting);
-      farmer.pose(lower, joy ? -0.2 : -(0.12 + g.elbows[k] * f.walk) * (1 - resting) - 0.95 * resting, 0, 0);
+      farmer.pose(lower, joy ? -0.2 : -(0.2 + g.elbows[k] * f.walk) * (1 - resting) - 0.95 * resting, 0, 0);
       farmer.pose(hand, 0, 0, 0);
     });
 

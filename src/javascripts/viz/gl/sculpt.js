@@ -200,7 +200,8 @@ function cover(s, x, y, z, grow = 0) {
 }
 
 // The mesh of the sculpture: shapes melted together, paints, the grid's spacing (metres), and the skeleton
-// ([bone, parent, pivot, blend of the joint]) that says which bones melt into which.
+// ([bone, parent, pivot, blend of the joint]) that says which bones melt into which. With it comes its field, field(x, y,
+// z): how far a point is outside the surface (cloth.js lays things on it).
 export function sculpt({ shapes, paints = [], step = 0.012, skeleton = null }) {
   // The shapes in their layers (those that add, those that carve, then any that add after the carving); the sort
   // keeps their order within a layer.
@@ -343,7 +344,8 @@ export function sculpt({ shapes, paints = [], step = 0.012, skeleton = null }) {
     return d;
   };
 
-  const at = (x, y, z) => field(x, y, z, bucketAt(x, y, z));
+  // (Far from every shape it says how far one may go at least without reaching any.)
+  const at = (x, y, z) => Math.min(size, field(x, y, z, bucketAt(x, y, z)));
 
   // The field on the grid (far from every shape, simply "outside").
   const values = new Float32Array(nx * ny * nz);
@@ -616,6 +618,7 @@ export function sculpt({ shapes, paints = [], step = 0.012, skeleton = null }) {
     normals,
     indices: count > 65535 ? new Uint32Array(indices) : new Uint16Array(indices),
     extra,
+    field: at,
   };
 }
 
@@ -697,32 +700,6 @@ function agree(indices, first, second, mix) {
       }
     }
   }
-}
-
-// Where a sculpture's surface is, seen from far along a direction: the outermost of its vertices within `radius` of
-// the line through (x, y, z) along (dx, dy, dz) (a unit vector, pointing out of the surface), or null. For details
-// that must sit on the surface: a button on a bib, a bell on a collar.
-export function surface(mesh, [x, y, z], [dx, dy, dz], radius = 0.01) {
-  const p = mesh.positions;
-  let best = null;
-  let reach = -Infinity;
-
-  for (let i = 0; i < p.length; i += 3) {
-    const ox = p[i] - x;
-    const oy = p[i + 1] - y;
-    const oz = p[i + 2] - z;
-    const along = ox * dx + oy * dy + oz * dz;
-    const ax = ox - along * dx;
-    const ay = oy - along * dy;
-    const az = oz - along * dz;
-
-    if (ax * ax + ay * ay + az * az < radius * radius && along > reach) {
-      reach = along;
-      best = [x + along * dx, y + along * dy, z + along * dz];
-    }
-  }
-
-  return best;
 }
 
 // Meshes joined into one (each with its own tags, all of the same length; `skin`, four numbers a vertex, if one of

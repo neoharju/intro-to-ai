@@ -16,7 +16,7 @@
 // left hind leg (hip, stifle) and 13 its hock, 11-12 and 14 the right one, 15 the tail. Materials: 0 coat, 2 the nose,
 // 3 eyes, 6 claws, 7 the inside of the mouth, 8 tongue, 9 teeth, 10 the rims of the lids and the lips, 11 the lids'
 // skin, which grows hair as the coat does.
-import { ALMOND, C, E, after, ball, cone, cut, details, eyeball, eyelids, pair } from './clay';
+import { ALMOND, C, E, after, ball, clamp, cone, cut, details, ease, eyeball, eyelids, lerp as mix, pair } from './clay';
 import { createFigure } from './figures';
 import { along, createHair, dye, groom } from './hair';
 import { linearRgb } from './math';
@@ -183,13 +183,6 @@ function sculpted() {
 
 // --- The coat --------------------------------------------------------------------------------------------------------
 
-const clamp = t => Math.min(1, Math.max(0, t));
-const ease = (a, b, x) => {
-  const t = clamp((x - a) / (b - a));
-
-  return t * t * (3 - 2 * t);
-};
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const tone = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 // Between a dark hair's colour and a light one's, in steps of brightness (as hair.js mixes them).
 const blend = (a, b, t) => [0, 1, 2].map(i => a[i] ** (1 - t) * b[i] ** t);

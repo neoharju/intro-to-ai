@@ -13,11 +13,12 @@
 // Bones: as the wolf's (1 body, 2 neck, 3 head, 4 jaw, 5-8 the forelegs, 9-14 the hind legs, 15 the tail). Materials: 0
 // coat (and the bare skin of the nose and the lips), 2 hooves, 3 eyes, 4 horns, 5 the beard, 7 the inside of the mouth, 9
 // teeth, 10 the rims of the lids, 11 the lids' skin, 12 the inside of the ears.
-import { ALMOND, B, C, E, add, ball, cut, details, eyeAxes, eyeball, eyelids, mul, pair } from './clay';
+import { ALMOND, B, C, E, add, ball, clamp, cross, cut, details, dot, ease, eyeAxes, eyeball, eyelids, lerp as mix, mul, pair, unit } from './clay';
 import { createFigure } from './figures';
 import { along, createHair, dye, groom } from './hair';
 import { cellsOf, openness } from './occlusion';
 import { concat, noise, sculpt } from './sculpt';
+import { loft } from './shapes';
 import { MIRRORS, UNDERCOAT } from './skins';
 
 const TAU = 2 * Math.PI;
@@ -33,9 +34,6 @@ const tip = ([x, y, z]) => [x, y * NOD[0] - z * NOD[1], y * NOD[1] + z * NOD[0]]
 const level = ([x, y, z]) => [x, y * NOD[0] + z * NOD[1], z * NOD[0] - y * NOD[1]];
 const W = (x, y, z) => add(EYES, mul(tip([x, y, z]), HEAD));
 const H = ([x, y, z]) => mul(level([x, y - EYES[1], z - EYES[2]]), 1 / HEAD);
-const unit = v => mul(v, 1 / Math.hypot(...v));
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 // The eyes look to the side and a little ahead, between heavy lids; the openings slope down towards the nose.
 const EYE = { at: s => W(0.0425 * s, 0.0015, 0), radius: 0.0141 * HEAD, axis: s => unit([0.86 * s, 0.05, 0.5]), slant: 0.34 };
@@ -254,7 +252,7 @@ function horn(s) {
   const ring = u => 0.5 + 0.5 * Math.cos((TAU * u * LENGTH) / 0.0032 + 2.2 * Math.sin(u * 23));
   const winter = u => Math.exp(-(((u - 0.34) / 0.012) ** 2)) + 0.35 * Math.exp(-(((u - 0.58) / 0.014) ** 2));
 
-  return wound(260, 20, (u, v) => {
+  return loft(260, 20, (u, v) => {
     const p = spline(u);
     const run = unit(add(spline(Math.min(1, u + 0.01)), mul(spline(Math.max(0, u - 0.01)), -1)));
     const side = unit(along([0.93, 0, 0.37], run));
@@ -269,79 +267,8 @@ function horn(s) {
   }, [3, 4], (u, v) => [u * LENGTH, v, ring(u), winter(u)]);
 }
 
-// A tube of points as a mesh: `at(u, v)` for u of 0 to 1 along it and v of 0 to 1 round it, in m by n steps, each vertex with
-// its bone and material (`tag`) and its skin, its faces turned outwards.
-function wound(m, n, at, tag, skin) {
-  const positions = [];
-  const skins = [];
-  const indices = [];
-  const normals = new Float32Array((m + 1) * (n + 1) * 3);
-  const point = k => positions.slice(k * 3, k * 3 + 3);
-
-  for (let i = 0; i <= m; i++) {
-    for (let j = 0; j <= n; j++) {
-      positions.push(...at(i / m, (j % n) / n));
-      skins.push(...skin(i / m, j / n));
-
-      if (i < m && j < n) {
-        const k = i * (n + 1) + j;
-
-        indices.push(k, k + 1, k + n + 2, k, k + n + 2, k + n + 1);
-      }
-    }
-  }
-
-  // (Outwards is where the volume within is positive.)
-  const from = point(0);
-  let volume = 0;
-
-  for (let t = 0; t < indices.length; t += 3) {
-    const [a, b, c] = [0, 1, 2].map(k => add(point(indices[t + k]), mul(from, -1)));
-
-    volume += dot(a, cross(b, c));
-  }
-
-  if (volume < 0) {
-    indices.reverse();
-  }
-
-  for (let t = 0; t < indices.length; t += 3) {
-    const [a, b, c] = [0, 1, 2].map(k => point(indices[t + k]));
-    const face = cross(add(b, mul(a, -1)), add(c, mul(a, -1)));
-
-    [0, 1, 2].forEach(k => {
-      // (The last of a ring is its first again.)
-      const v = indices[t + k];
-      const twin = v % (n + 1) === n ? v - n : v % (n + 1) === 0 ? v + n : v;
-
-      new Set([v, twin]).forEach(w => face.forEach((value, d) => {
-        normals[w * 3 + d] += value;
-      }));
-    });
-  }
-
-  for (let v = 0; v < normals.length; v += 3) {
-    const [x, y, z] = normals.subarray(v, v + 3);
-    const l = Math.hypot(x, y, z);
-
-    normals.set(l > 0 ? [x / l, y / l, z / l] : [0, 1, 0], v);
-  }
-
-  return {
-    positions: new Float32Array(positions), normals, indices: new Uint16Array(indices), skin: new Float32Array(skins),
-    extra: new Float32Array((positions.length / 3) * 4).map((_, i) => [...tag, 0, 1][i % 4]),
-  };
-}
-
 // --- The coat --------------------------------------------------------------------------------------------------------
 
-const clamp = t => Math.min(1, Math.max(0, t));
-const ease = (a, b, x) => {
-  const t = clamp((x - a) / (b - a));
-
-  return t * t * (3 - 2 * t);
-};
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const blend = (a, b, t) => [0, 1, 2].map(i => a[i] ** (1 - t) * b[i] ** t);
 
 // The colours of its hair, the lightest and the darkest (how much light they must give back to look, in this studio and
@@ -585,11 +512,11 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
       detailed.x = mix(detailed.x, pebbles, bare);
       relief = mix(relief, 0.0004, bare);
     }
-  } else if (vMaterial == 3 && uSurface[3].x > 0.9) {
+  } else if (vMaterial == 3 && uColor[3].a > 0.9) {
     // The eye, shut: the skin of the lids over the ball, and the line of the lashes where they meet.
     float line = abs(vSkin.y + 0.34 - 0.3 * vSkin.x * vSkin.x);
 
-    colour.rgb *= mix(vec3(0.12, 0.07, 0.05), vec3(1.0), smoothstep(0.03, 0.1, line)) * (0.8 + 0.4 * noise3(vLocal * vec3(300.0, 900.0, 300.0)));
+    colour.rgb *= mix(vec3(0.12, 0.07, 0.05), vec3(1.0), smoothstep(0.05, 0.17, line)) * (0.8 + 0.4 * noise3(vLocal * vec3(300.0, 900.0, 300.0)));
   } else if (vMaterial == 3) {
     // The eye: amber, its fibres running to the bar of the pupil, darker towards its edge; round it the ball is brown. Lit
     // from above through the cornea, so brightest in its lower half, and in the shade of the lid at its top.
@@ -633,8 +560,8 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
   } else if (vMaterial == 7) {
     colour.rgb *= 0.35;
   } else if (vMaterial == 10) {
-    // The rims of the lids.
-    colour.rgb *= min(1.0, vSkin.b);
+    // The rims of the lids (which are not seen when it is shut).
+    colour.rgb = uColor[3].a > 0.9 ? uColor[3].rgb : colour.rgb * min(1.0, vSkin.b);
   }
 }
 
@@ -642,7 +569,7 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
 vec3 finish(vec3 n, vec3 v, float shadow) {
   float wet = vMaterial == 3 || vMaterial == 10 ? 1.0 : bareness() * min(1.0, vSkin.b * 1.6);
 
-  if (wet < 0.01 || (vMaterial == 3 && uSurface[3].x > 0.9)) {
+  if (wet < 0.01 || (vMaterial == 3 && uColor[3].a > 0.9)) {
     return vec3(0.0);
   }
 
