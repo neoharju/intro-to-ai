@@ -872,7 +872,8 @@ npm ci
 npm run build
 ```
 
-Then commit the changes in `javascripts/`, `stylesheets/` and `fonts/vendor/`. The build also makes the models of the river
+Then commit everything that changed: the files in `javascripts/`, `stylesheets/` and `fonts/vendor/`, and `sw.js`, whose
+version changes with them (the Check workflow fails when it does not match). The build also makes the models of the river
 crossing (`javascripts/models/`) when their code has changed; the pictures in `javascripts/stills/` are taken by
 `npm run stills` (see [The river crossing](#the-river-crossing)).
 
