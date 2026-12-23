@@ -134,6 +134,10 @@ export function createEngine(canvas, options, post) {
   let queryTail = 0;
   let hover = null;
   let press = null;
+  // The pointer that the scene holds while the reader draws on it (see held() below), and where it is; and the
+  // pointers that the camera has, in a scene that can hold one.
+  const grip = { id: null, x: 0, y: 0, t: 0, origin: new Float32Array(3), direction: new Float32Array(3) };
+  const fingers = new Set();
 
   const engine = {
     gl,
@@ -693,8 +697,74 @@ export function createEngine(canvas, options, post) {
     },
   };
 
+  // A press that the scene takes for itself, in a scene with press(), drag() and release(): the reader draws on it
+  // (the board of scenes/search.js), and the drag goes to the scene instead of turning the camera. A press that the
+  // scene does not take turns the camera as in every scene. A second finger makes a gesture of two, which is always
+  // the camera's (a pinch zooms): the scene lets go, with release(true) so that it can undo what the press did, and
+  // the camera gets both pointers. Returns true when the event was the scene's.
+  function held(event) {
+    if (event.kind === 'down') {
+      if (grip.id !== null) {
+        scene.release(true);
+        camera.input({ kind: 'down', pointerId: grip.id, x: grip.x, y: grip.y, t: grip.t });
+        fingers.add(grip.id);
+        grip.id = null;
+
+        return false;
+      }
+
+      // A pointer that comes down while the camera has one joins the camera's gesture.
+      if (fingers.size) {
+        return false;
+      }
+
+      camera.ray(event.x, event.y, grip.origin, grip.direction);
+
+      if (!scene.press(grip.origin, grip.direction, event.pointer)) {
+        return false;
+      }
+
+      grip.id = event.pointerId;
+      grip.x = event.x;
+      grip.y = event.y;
+      grip.t = event.t;
+
+      return true;
+    }
+
+    if (grip.id === null || event.pointerId !== grip.id) {
+      return false;
+    }
+
+    if (event.kind === 'move') {
+      grip.x = event.x;
+      grip.y = event.y;
+      grip.t = event.t;
+      camera.ray(event.x, event.y, grip.origin, grip.direction);
+      scene.drag(grip.origin, grip.direction);
+    } else if (event.kind === 'up' || event.kind === 'cancel') {
+      grip.id = null;
+      scene.release(event.kind === 'cancel');
+    }
+
+    return true;
+  }
+
   // The reader's input: the camera turns and zooms; a point under the pointer (hover) or a tap goes to the scene.
   function input(event) {
+    if (scene.press) {
+      if (held(event)) {
+        engine.redraw();
+        return;
+      }
+
+      if (event.kind === 'down') {
+        fingers.add(event.pointerId);
+      } else if (event.kind === 'up' || event.kind === 'cancel') {
+        fingers.delete(event.pointerId);
+      }
+    }
+
     if (event.kind === 'down') {
       press = { x: event.x, y: event.y, t: event.t, moved: false };
     } else if (event.kind === 'move' && press) {

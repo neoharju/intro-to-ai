@@ -47,9 +47,9 @@ Compared with the original material:
   week, from search algorithms and alpha-beta pruning to attention and Q-learning. The figures run the
   algorithms described in the text, in the browser; their code is in `src/javascripts/viz/`. A figure is
   built when it comes near the screen or when the browser is idle (`mountAll` in `viz/lib.js`), so it does
-  not hold up the loading of the page, and its animation runs only while it is on screen. Three of them are
-  real-time 3D scenes drawn in a worker (see "The 3D figures" below): Q-learning and the boids of Week 6 and
-  the multilayer perceptron of Week 4.
+  not hold up the loading of the page, and its animation runs only while it is on screen. Four of them are
+  real-time 3D scenes drawn in a worker (see "The 3D figures" below): the search of Week 1, the multilayer
+  perceptron of Week 4 and Q-learning and the boids of Week 6.
 - **Practice quiz:** `quiz/` has 20 multiple-choice questions for each week and 11 from the 2025 sample
   exam, each with an explanation.
 - **Extra sections on cost and performance:** Weeks 4 and 5 end with optional sections on time and memory
@@ -101,12 +101,16 @@ Compared with the original material:
 
 ## The 3D figures
 
-Three figures are drawn in 3D, where their ideas are spatial: Q-learning (Week 6) as a board of columns, one for
+Four figures are drawn in 3D, where their ideas are spatial: Q-learning (Week 6) as a board of columns, one for
 each cell, each as high as the value of its best action, so that the value of the goal spreads back over the board
 like a landscape filling in; the boids (Week 6) as a flock of 3000 birds (1400 on a narrow screen) in a box of space,
-whose shadow moves over the floor below; and the multilayer perceptron (Week 4) as the network's output over the
+whose shadow moves over the floor below; the multilayer perceptron (Week 4) as the network's output over the
 input plane, a surface that bends into shape while the network trains, with the decision boundary where it crosses
-one half. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
+one half; the search of Week 1 as a board of tiles that rise as the search takes them from `node_list`, in the order
+of the search and in its colours (bluer = later), with a glow that runs behind the search (a ring that spreads evenly
+for breadth-first search, a deep probe for depth-first search, a beam towards the goal for A\*), the frontier edged in
+yellow, walls standing, mud sunk and hatched, the start and the goal on pedestals and the path found as a lit tube.
+Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
 fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
 without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`.
 
@@ -121,7 +125,7 @@ without a library, built into `javascripts/gl/` by its own entry in `scripts/bui
   (`transferControlToOffscreen`) with a WebGL 2 context of its own, and runs everything else: the scene, its
   simulation (the Q-learning and the training of the network with the same code as their 2D figures,
   `qlearning-core.js` and `mlp-core.js`; the flock with the rules and constants of its 2D figure in three
-  dimensions, `boids-core.js`), the camera and the drawing, so the figures keep moving and answering whatever the
+  dimensions, `boids-core.js`; the search with that of its 2D figure, `search-core.js`), the camera and the drawing, so the figures keep moving and answering whatever the
   page is busy with. Each scene is a module of its
   own (`javascripts/gl/chunks/`), loaded when its figure is built. The worker is terminated when the page view
   ends.
@@ -129,7 +133,8 @@ without a library, built into `javascripts/gl/` by its own entry in `scripts/bui
   cell, stretched to its height and with its top coloured from its four Q-values in the fragment shader; the birds
   are instances of one mesh whose wings flap and roll into the turns in the vertex shader; and the network of Week 4
   is evaluated from its parameters in the shaders themselves, for the surface's height in the vertex shader and,
-  with its exact gradient, for its normal, colour and lines in every pixel.
+  with its exact gradient, for its normal, colour and lines in every pixel. The 351 tiles of the search are one
+  instanced call, each tile's state (its order, the frontier, its glow) coloured in the fragment shader.
 - *The compositor* only shows the canvas, and fades it in when its first frame is ready.
 
 **The frame.** The scene is drawn into a multisampled HDR target (RGBA16F, 4 samples) with a physically based
@@ -166,8 +171,13 @@ focusable, and the arrow keys turn the view, + and − zoom and 0 or Home go bac
 sideways swipe turns the view and a vertical one scrolls the page. The Q-learning board has a hidden grid of its
 cells: moving through it with the arrow keys shows each cell's values in the scene and reads them out, and the
 values are printed on the tops where they are large enough (as in the 2D figure) and in a card for the cell under
-the pointer or a tap. With reduced motion nothing moves by itself: the camera does not sway or glide, the flock
-does not start on its own, and the board's columns and the agent jump instead of moving.
+the pointer or a tap. The search has such a grid too: its tiles show the order of their visit
+(and on the frontier what the priority queue sorts by) where they are large enough, and its card gives a cell's path
+cost, h and, for A\*, their sum; in its grid Enter or Space draws on a cell with the tool and S and G move the start
+and the goal. The search's board is drawn on in 3D as in 2D: a press on a tile paints it, a press on S or G drags it,
+and a press beside the board turns the view (a pinch with two fingers always zooms). With reduced motion nothing moves by itself: the
+camera does not sway or glide, the flock does not start on its own, the board's columns and the agent jump instead
+of moving, and the search's tiles jump and its path appears whole.
 
 **Writing a 3D figure.** On the page, the figure's module builds its controls as for a 2D figure and calls
 `mountScene(stage, options)` from `viz/gl/mount.js`:
@@ -202,6 +212,7 @@ exports `camera`, the options of its orbit camera (`target`, `points` that must 
 | `draw(pass)` | to draw, in the pass `'shadow'` (depth only) and then `'color'` |
 | `overlay(width, height)` | optional: draws what is flat on the screen, after tone mapping |
 | `hover(origin, direction)`, `tap(origin, direction)` | optional: the ray under the pointer or a tap |
+| `press(origin, direction, pointer)`, `drag(…)`, `release(cancelled)` | optional: a scene that is drawn on; a press it takes (`true`) drags in the scene instead of turning the camera, and a second finger lets it go (`release(true)`) |
 | `theme()`, `motion()`, `resize()` | optional: the theme, the reduced-motion setting or the size changed |
 
 `engine` gives the scene the WebGL context (`gl`), the theme (`colors`, `dark`), `still` (reduced motion), the

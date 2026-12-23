@@ -64,8 +64,9 @@ const WEEK = 15.5 * KB;
 const WEEK_LIMITS = { 7: 18 * KB };
 const CHUNKS = 12 * KB;
 // The scenes of the 3D figures and the engine's code they share with worker.js (javascripts/gl/chunks/), each loaded
-// in the worker when its figure is built.
-const GL_CHUNKS = 30 * KB;
+// in the worker when its figure is built. Raised from 30 kB: the search of Week 1 (a board that is searched and drawn
+// on, its path as a lit tube, 8.2 kB with its shaders), never part of a first visit.
+const GL_CHUNKS = 40 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised

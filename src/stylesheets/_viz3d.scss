@@ -43,6 +43,27 @@
   }
 }
 
+// A 3D board that the reader draws on (Week 1's search, in a .vz-stage--draw, whose canvas takes every touch): the
+// cursor says what a press does where it is, as the scene reports it. A tile is drawn on, S or G is moved, and
+// beside the board the view turns.
+.vz-stage--draw.vz-gl {
+  .vz-gl__canvas {
+    cursor: grab;
+
+    &.is-dragging {
+      cursor: grabbing;
+    }
+  }
+
+  &.is-over-cell .vz-gl__canvas {
+    cursor: crosshair;
+  }
+
+  &.is-over-marker .vz-gl__canvas {
+    cursor: move;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vz-gl__canvas {
     transition: none;
