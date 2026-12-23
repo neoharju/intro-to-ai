@@ -41,9 +41,9 @@ const BOAT_Z = 0.78;
 // The size of the characters and of the boat (their meshes are modelled at the size of board-game figures).
 const SIZE = { f: 1.4, w: 1.4, g: 1.4, c: 1.5 };
 const BOAT_SIZE = 1.25;
-// The boat floats low, its rim above the water, and the pieces stand on its floor: the farmer at the stern, the cargo
-// at the bow.
-const FLOAT = 0.04;
+// The boat floats light, its floor inside above the water even where a wave lifts it (the water's surface would
+// show through it otherwise), and the pieces stand on its floor: the farmer at the stern, the cargo at the bow.
+const FLOAT = 0.075;
 const DECK = -0.04 * BOAT_SIZE;
 const SEAT_F = -0.19;
 const SEAT_CARGO = 0.19;
@@ -446,8 +446,11 @@ void main() {
   float churn = noise(vec2(p.x * 16.0, p.y * 9.0 - t * 0.9)) * 0.6 + noise(vec2(p.x * 37.0, p.y * 23.0 - t * 1.7)) * 0.4;
   float foam = max(smoothstep(0.84, 1.0, edge + (churn - 0.5) * 0.4), smoothstep(0.35, 0.8, steep) * 0.7);
 
-  // The trail of foam that the boat, the oars, the landings and the fish leave, broken into bubbles.
-  foam = max(foam, smoothstep(0.05, 0.55, trail * (0.55 + 0.9 * churn)) * 0.85);
+  // The trail of foam that the boat, the oars, the landings and the fish leave, broken into bubbles that thin out as
+  // it fades.
+  float bubbles = noise(p * vec2(58.0, 42.0) + vec2(0.0, -t * 0.4)) * 0.6 + noise(p * 131.0) * 0.4;
+
+  foam = max(foam, smoothstep(0.3, 0.75, trail * 1.3 + (bubbles - 0.5) * 0.9) * 0.78 * smoothstep(0.02, 0.12, trail));
 
   writeColor(mix(color, uFoam, foam * 0.6), 1.0);
 }
