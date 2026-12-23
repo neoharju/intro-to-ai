@@ -1,4 +1,4 @@
-import { button, el, fmt, frame, slider } from './lib';
+import { button, el, fmt, frame, prefersReducedMotion, slider } from './lib';
 
 // Next-token scores for the prompt "Artificial intelligence will". The numbers are made up for
 // illustration; a real model scores its whole vocabulary (50,257 tokens for GPT-2).
@@ -33,7 +33,22 @@ export default function mountSampling(figure) {
   let counts = CANDIDATES.map(() => 0);
   let last = null;
 
-  const bars = el('div', { class: 'vz-bars' });
+  // One row per candidate, made once: a change moves the bar and the tick of the samples (transforms, run by
+  // the compositor) and writes the numbers.
+  const rows = CANDIDATES.map(([token]) => {
+    const fill = el('div', { class: 'vz-bar__fill' });
+    const tick = el('div', { class: 'vz-bar__sample' });
+    const value = el('b', { class: 'vz-bar__value' });
+    const count = el('span', { class: 'vz-bar__count' });
+    const node = el('div', { class: 'vz-bar' },
+      el('span', { class: 'vz-bar__token' }, token.trim()),
+      el('div', { class: 'vz-bar__track' }, el('div', { class: 'vz-bar__clip' }, fill), tick),
+      value,
+      count);
+
+    return { node, fill, tick, value, count };
+  });
+  const bars = el('div', { class: 'vz-bars' }, rows.map(row => row.node));
   const text = el('p', { class: 'vz-generated', 'aria-live': 'polite' });
   const info = el('p', { class: 'vz-note' });
 
@@ -103,20 +118,28 @@ export default function mountSampling(figure) {
     // Bars and sample ticks share one scale, so a tick can sit past the end of its bar.
     const max = Math.max(...probs, ...(total ? counts.map(c => c / total) : []));
 
-    bars.replaceChildren(...CANDIDATES.map(([token], i) => {
+    rows.forEach((row, i) => {
       const excluded = probs[i] === 0;
       const share = total ? counts[i] / total : 0;
 
-      return el('div', { class: `vz-bar${excluded ? ' is-excluded' : ''}${i === last ? ' is-last' : ''}` },
-        el('span', { class: 'vz-bar__token' }, token.trim()),
-        el('div', { class: 'vz-bar__track' },
-          el('div', { class: 'vz-bar__fill', style: `width:${(100 * probs[i]) / max}%` }),
-          counts[i] ? el('div', { class: 'vz-bar__sample', style: `left:${(100 * share) / max}%`, title: `sampled ${counts[i]} times` }) : null),
-        el('b', { class: 'vz-bar__value' }, excluded ? 'cut by top_k' : `${fmt(100 * probs[i], 1)}%`),
-        el('span', { class: 'vz-bar__count' }, total ? `${counts[i]}×` : ''));
-    }));
+      row.node.className = `vz-bar${excluded ? ' is-excluded' : ''}${i === last ? ' is-last' : ''}`;
+      row.fill.style.transform = `translateX(${(100 * probs[i]) / max - 100}%)`;
+      row.tick.style.transform = `translateX(${(100 * share) / max}%)`;
+      row.tick.style.opacity = counts[i] ? '1' : '0';
+      row.tick.title = counts[i] ? `sampled ${counts[i]} times` : '';
+      row.value.textContent = excluded ? 'cut by top_k' : `${fmt(100 * probs[i], 1)}%`;
+      row.count.textContent = total ? `${counts[i]}×` : '';
+    });
 
-    text.replaceChildren(document.createTextNode(PROMPT), last === null ? el('span', { class: 'vz-generated__next' }, ' …') : el('mark', {}, CANDIDATES[last][0]));
+    const mark = last === null ? el('span', { class: 'vz-generated__next' }, ' …') : el('mark', {}, CANDIDATES[last][0]);
+
+    text.replaceChildren(document.createTextNode(PROMPT), mark);
+
+    // The token just drawn drops into place.
+    if (last !== null && mark.animate && !prefersReducedMotion()) {
+      mark.animate([{ opacity: 0, transform: 'translateY(-.4em) scale(.9)' }, { opacity: 1, transform: 'none' }],
+        { duration: 320, easing: 'cubic-bezier(.3, 1.3, .5, 1)' });
+    }
 
     info.textContent = `Entropy of the distribution: ${fmt(entropyBits(probs), 2)} bits (${fmt(Math.log2(CANDIDATES.length), 2)} bits would be uniform over all ${CANDIDATES.length}).`
       + (total ? ` The dark ticks show the share of ${total} samples drawn so far.` : '');

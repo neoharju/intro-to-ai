@@ -94,7 +94,7 @@
           <p class="page-hero__eyebrow"><b>Week 2</b><span>of 7</span></p>
           <h1 class="page-hero__title">Probabilistic inference</h1>
           <ul class="page-hero__meta" aria-label="About this page">
-            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>30 min read</li>
+            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>31 min read</li>
             <li><i class="fa fa-pencil" aria-hidden="true"></i>4 exercises</li>
             <li class="page-hero__progress"><i class="fa fa-check" aria-hidden="true"></i>0 of 4 done</li>
           </ul>
@@ -192,30 +192,27 @@
         </h1>
 
         <p>
-          In this section, we'll study methods that can cope with
-          uncertainty. The history of AI has seen various competing approaches
-          to handling uncertain and imprecise information: fuzzy logic,
-          non-monotonic logic, the theory of plausible reasoning <i> et
-            cetera</i>. In most cases, probability theory has turned out to be
-          the most principled and consistent paradigm for reasoning under
-          uncertainty.
+          In Week 1's search problems and games, nothing was hidden and nothing left to chance. In tic-tac-toe
+          you see the whole board, and every move has a definite result. The real world is rarely so obliging. A
+          doctor sees a fever but can't be sure of its cause. How should a machine reason when it can't be sure?
+          This section is about methods that cope with uncertainty.
         </p>
 
         <p>
-          If you want an objective and diplomatic view on the matter, don't
-          ask me. I'll just repeat a counter-argument made by a proponent of
-          fuzzy logic when he tried to get around a rigorous formal proof,
-          known as Cox's theorem, showing that any method of inference where
-          degrees of plausibility are represented as real numbers, and which
-          satisfies a few further requirements (among them, agreement with
-          ordinary two-valued logic), is equivalent to probability theory:
-          the <a href="http://sipi.usc.edu/~kosko/Fuzziness_Vs_Probability.pdf">response of the fuzzy
-            logic proponent</a> was that
-          since the proof is based on <i>ordinary (two-valued) logic, it
-            doesn't apply to fuzzy logic.</i> Now that is a counter-argument
-          that is hard to refute! (To be fair, fuzzy logic was designed to
-          model vagueness, that is, degrees of truth, rather than degrees of
-          belief about statements that are either true or false.)
+          AI has tried many competing ways of handling uncertain and imprecise information, among them fuzzy
+          logic, non-monotonic logic and the theory of plausible reasoning. In most cases, probability theory has
+          turned out to be the most principled and consistent of them.
+        </p>
+
+        <p>
+          We won't pretend to be diplomatic about this. A rigorous formal proof, known as Cox's theorem, shows
+          that any method of inference that represents degrees of plausibility as real numbers, and meets a few
+          further requirements (among them, agreement with ordinary two-valued logic), is equivalent to
+          probability theory. One proponent of fuzzy logic tried to get around it with a
+          <a href="http://sipi.usc.edu/~kosko/Fuzziness_Vs_Probability.pdf">simple response</a>: since the proof
+          is based on <i>ordinary (two-valued) logic, it doesn't apply to fuzzy logic.</i> Now that is a
+          counter-argument that's hard to refute! (To be fair, fuzzy logic was designed to model vagueness, that
+          is, degrees of truth, and not degrees of belief about statements that are either true or false.)
         </p>
 
         <h2 class="material-heading">
@@ -224,14 +221,9 @@
         </h2>
 
         <p>
-          We are working to add material about the basic concepts of
-          probability theory: probabilistic model, events, joint
-          probability, conditional probability, etc.
-        </p>
-
-        <p>
-          Since this section is not finished yet, feel free to refresh these
-          concepts from your favorite source. Two great examples are:
+          This section isn't finished yet. We're working on material about the basic concepts of probability
+          theory, such as probabilistic models, events, joint probability and conditional probability. Until it's
+          ready, please refresh these ideas from your favourite source. Here are two excellent ones:
         </p>
         <ul>
           <li>Ian Goodfellow, Yoshua Bengio & Aaron Courville: <a href="https://www.deeplearningbook.org/">Deep
@@ -240,15 +232,14 @@
               of Statistics</a> (Part I, Probability, is great)
         </ul>
         <p>
-          The Bayes rule (aka Bayes theorem) is the single most important tool
-          from probability calculus, and we'll be using it again and again for
-          building AI applications. Here is some more material about it
-          in particular:
+          Of all the tools that probability theory gives us, one matters more than any other. It's called Bayes
+          rule (or Bayes theorem), and we'll use it again and again to build AI applications. It deserves some
+          reading of its own:
         </p>
         <ul>
           <li><a href="https://en.wikipedia.org/wiki/Bayes%27_theorem#Drug_testing">Wikipedia: Bayes theorem (Section
               <i>Drug testing</i>)</a>
-          <li><a href="https://www.youtube.com/watch?v=tRE6mKAIkno">Youtube: Maths Doctor, A Level Statistics 1.5 Bayes'
+          <li><a href="https://www.youtube.com/watch?v=tRE6mKAIkno">YouTube: Maths Doctor, A Level Statistics 1.5 Bayes'
               Theorem and medical testing</a>
           <li>Better Explained: <a
               href="https://betterexplained.com/articles/understanding-bayes-theorem-with-ratios/">Understanding Bayes
@@ -545,8 +536,8 @@
         </h1>
 
         <p>
-          Now that the probability basics are in place, we will see how they
-          are used for inference in AI problems.
+          With the basics in place, we can put probability to work on inference in AI problems, which means
+          drawing conclusions from evidence.
         </p>
 
         <h2 class="material-heading">
@@ -555,13 +546,11 @@
         </h2>
 
         <p>
-          Bayes rule has a central role in statistical inference and machine
-          learning. The basis for this is that it can be applied in scenarios
-          where one of the random variables in the model corresponds to an
-          unknown "state" which we are interested to learn. If the model
-          includes other variables that correspond to "observations" that
-          can be made and that are dependent on the unknown state, we
-          can use the Bayes rule as follows
+          Bayes rule is central to statistical inference and machine learning. Here's why. Often one of the
+          random variables in our model is an unknown <i>state</i> that we'd like to learn, such as whether a
+          patient has a disease. Other variables are <i>observations</i> that we can make and that depend on the
+          state, such as the result of a medical test. Typically we know how likely each observation is in a
+          given state, but what we want is the reverse. Bayes rule turns one into the other:
         </p>
         <div class="math math--key">
           \underbrace{P(\text{state} \mid \text{observation})}_{\footnotesize\textsf{posterior probability}}
@@ -570,24 +559,28 @@
                 {\underbrace{P(\text{observation})}_{\footnotesize\textsf{the (annoying) denominator}}}
         </div>
         <p>
-          The left side of the equation is called the <strong>posterior
-            probability</strong> (probability after the observation).
-          The first factor in the numerator is called the <strong>prior
-            probability</strong> (probability prior to the observation),
-          the second factor is called the <strong>likelihood</strong>
-          (how likely the observation is when the state is given), and
-          the denominator has many names, of which
-          <strong>the annoying denominator</strong> may be the most
-          fitting. (Evidence and marginal likelihood are more
-          common.)
+          The left-hand side is the <strong>posterior probability</strong>, the probability of the state after
+          the observation. In the numerator, the first factor is the <strong>prior probability</strong>, the
+          probability of the state before the observation, and the second is the <strong>likelihood</strong>,
+          which says how likely the observation is when the state is given. The denominator goes by many names.
+          The common ones are the evidence and the marginal likelihood, but the most fitting may be
+          <strong>the annoying denominator</strong>, because computing it usually means adding up a term for
+          every possible state.
+        </p>
+
+        <p>
+          In words, Bayes rule takes our belief in the state before the observation, multiplies it by how well
+          the state accounts for what we observed, and rescales so that the probabilities of all the states add
+          up to one.
         </p>
 
         <figure class="viz" data-viz="bayes">
           <figcaption class="viz__caption">
-            The state is whether a person has a condition, and the observation is a positive test. The prior
-            is the share of people with the condition, the likelihoods are the probabilities of a positive test
-            with and without it, and the posterior is the share of people with the condition among those who
-            test positive. With a rare condition, most positive tests can be false even when the test is good.
+            Here the state is whether a person has a condition, and the observation is a positive test. The prior
+            is the share of people with the condition, the two likelihoods are the probabilities of a positive
+            test with and without it, and the posterior is the share of people with the condition among those who
+            test positive. Now make the condition rare. Even with a good test, most of the positive tests can then
+            be false.
           </figcaption>
         </figure>
 
@@ -599,25 +592,21 @@
           <div class="hint__body">
 
             <p>
-              As you may have noticed in the dice exercises above,
-              and as you will notice again later this week,
-              calculating the denominator may indeed be annoying.
+              You'll have noticed in the dice exercises above, and you'll notice again later this week, that the
+              denominator can indeed be annoying to calculate.
             </p>
 
             <p>
-              A nice trick that can sometimes save a lot of effort is to
-              calculate the <strong>ratio</strong> of posterior probabilities,
-              instead of the probabilities themselves. For example, consider
-              the following ratio
+              Happily, there's a trick that can sometimes save a lot of effort. Instead of the posterior
+              probabilities themselves, we calculate their <strong>ratio</strong>. Writing obs for the observation,
+              consider
             </p>
             <div class="math">
               R = \frac{P(\text{State} = 1 \mid \text{obs})}{P(\text{State} = 2 \mid \text{obs})}
             </div>
             <p>
-              where obs is an abbreviation for observation.
-              Applying Bayes rule to both the numerator and the denominator
-              in the ratio, we'll notice that the denominator <span class="math">P(\text{obs})</span>
-              cancels:
+              Apply Bayes rule to the top and the bottom of this ratio. Both pick up the same denominator
+              <span class="math">P(\text{obs})</span>, which cancels:
             </p>
             <div class="math">
               R = \frac{P(\text{State} = 1)\, P(\text{obs} \mid \text{State} = 1) \,/\, \cancel{P(\text{obs})}}
@@ -625,19 +614,19 @@
                 = \frac{P(\text{State} = 1)\, P(\text{obs} \mid \text{State} = 1)}{P(\text{State} = 2)\, P(\text{obs} \mid \text{State} = 2)}
             </div>
             <p>
-              In case the two states (1 and 2) are the only possibilities, we
-              have <span class="math">P(\text{State} = 2 \mid \text{obs}) = 1 - P(\text{State} = 1 \mid \text{obs})</span> (because one of
-              the events must happen and both cannot occur at the same time).
-              In this case, after calculating the above ratio, <span class="math">R</span>,
-              it can be mapped back into the posterior probability of state 1 by
+              You might worry that we've lost the probability we wanted. But if states 1 and 2 are the only
+              possibilities, then exactly one of them must happen, so
+              <span class="math">P(\text{State} = 2 \mid \text{obs}) = 1 - P(\text{State} = 1 \mid \text{obs})</span>. Once we've
+              calculated <span class="math">R</span>, we can turn it back into the posterior probability of
+              state 1:
             </p>
             <div class="math">
               P(\text{State} = 1 \mid \text{obs}) = \frac{R}{1 + R}
             </div>
             <p>
-              You can check that this is true by substituting the
-              fact <span class="math">P(\text{State} = 2 \mid \text{obs}) = 1 - P(\text{State} = 1 \mid \text{obs})</span>
-              into the definition of <span class="math">R</span>.
+              You can check this by substituting
+              <span class="math">P(\text{State} = 2 \mid \text{obs}) = 1 - P(\text{State} = 1 \mid \text{obs})</span> into the
+              definition of <span class="math">R</span>.
             </p>
 
 
@@ -650,33 +639,28 @@
         </h2>
 
         <p>
-          One of the most useful applications of the Bayes rule is the so
-          called <strong>naive Bayes classifier</strong>. It is a machine
-          learning technique that can be used to <strong> classify</strong>
-          objects such as text documents into two or more classes. The
-          classifier is trained by analysing a set of <strong>training
-            data</strong>, for which the correct classes are given.
+          Suppose we want a program that sorts email into spam and legitimate messages. We could try writing the
+          rules ourselves, but spam comes in endless varieties, and a neater idea is to let the program learn from
+          examples. One of the most useful applications of Bayes rule does exactly this. The <strong>naive Bayes
+          classifier</strong> is a machine learning technique that can <strong>classify</strong> objects, such as
+          text documents, into two or more classes. We train it by analysing a set of <strong>training
+          data</strong>, for which the correct classes are given.
         </p>
 
         <p>
-          The naive Bayes model is a probabilistic model that involves a class
-          variable -- this corresponds to the state variable above -- and a
-          number of feature variables. The assumption in the model is that the
-          feature variables are <strong> conditionally independent</strong>
-          given the class. (We will not discuss the exact meaning of
-          conditional independence on this course. You can find more about it
-          from the literature. For our purposes, it is enough to be able to
-          exploit conditional independence in building the classifier.)
+          The naive Bayes model is a probabilistic model with a class variable, which plays the part of the state
+          from the previous section, and a number of feature variables, which play the part of the observations.
+          The model assumes that the feature variables are <strong>conditionally independent</strong> given the
+          class. Roughly speaking, once we know the class, learning one feature tells us nothing new about the
+          others. This assumption is the "naive" in the name. (We won't discuss the exact meaning of conditional
+          independence in this course, and you can find more about it in the literature. For our purposes, it's
+          enough to be able to exploit it when we build the classifier.)
         </p>
 
         <p>
-          We will use a <strong>spam email filter</strong> as a running
-          example for illustrating the idea of the naive Bayes
-          classifier. Thus, the class variable indicates whether a message is
-          spam (or "junk email") or whether it is a legitimate message (also
-          called "ham"). The words in the message correspond to the feature
-          variables, so that the number of feature variables in the model
-          is determined by the length of the message.
+          Our running example will be a <strong>spam email filter</strong>. The class variable says whether a
+          message is spam (junk email) or a legitimate message, which is known as "ham". The feature variables are
+          the words of the message, so their number depends on how long the message is.
         </p>
 
         <svg class="dg" viewBox="0 0 760 262" style="max-width:760px" role="img" aria-label="The naive Bayes model as a Bayesian network: the class node, spam or ham, has an arrow to each word of the message, word 1, word 2, word 3 and so on up to word n. Given the class, the words are conditionally independent.">
@@ -701,11 +685,9 @@
         </svg>
 
         <p>
-          The naive Bayes model can be represented as a <strong>Bayesian
-            network</strong>, which encodes the conditional independence
-          between the feature variables (in this case, the words of the
-          email message) given the class variable as in the above diagram.
-          We'll return to Bayesian networks in <a href="../week3/">Week 3</a>.
+          The diagram draws the naive Bayes model as a <strong>Bayesian network</strong>, which encodes the
+          conditional independence of the feature variables (here, the words of the email) given the class
+          variable. We'll come back to Bayesian networks in <a href="../week3/">Week 3</a>.
         </p>
 
         <h3 class="material-heading">
@@ -714,39 +696,31 @@
         </h3>
 
         <p>
-          To define the naive Bayes model, we need to specify the distribution
-          of each variable. For the class variable, this is the distribution
-          of spam vs ham messages, which we can for simplicity assume to be
-          1:1, i.e., <span class="math">P(\text{spam}) = P(\text{ham}) = 0.5</span>.
+          So far we have the shape of the model, but none of its numbers. Where do they come from? To define the
+          model, we need to specify the distribution of each variable. The class variable is easy. Its
+          distribution is the proportion of spam to ham messages, and for simplicity we'll assume that it's 1:1,
+          so that <span class="math">P(\text{spam}) = P(\text{ham}) = 0.5</span>.
         </p>
 
         <p>
-          For the feature variables, we will define two distributions: one for
-          the spam messages and another one for the ham messages. In each case,
-          we will make the simplifying assumption that each of the words in the
-          message is distributed according to the same distribution. And as we
-          said above, we also assume that the words are independent of each
-          other given the spam/ham class.
+          For the words, we define two distributions, one for spam messages and one for ham. In each case we make
+          a simplifying assumption: every word of a message follows the same distribution, whatever its position
+          in the message. And, as we said above, we also assume that the words are independent of each other
+          given the spam/ham class.
         </p>
 
         <p>
-          The word distributions for the two classes are
-          best <strong>estimated</strong> from actual training data, i.e., a
-          corpus of spam messages and a corpus of legitimate messages. The
-          simplest way is to count how many times each word, <code>aardvark,
-  aardwolf, ..., Zyzzogeton</code>, appears in the corpus and dividing
-          the number by the total number of words in the corpus.
+          These word distributions are best <strong>estimated</strong> from real training data, that is, from a
+          corpus of spam messages and a corpus of legitimate ones. The simplest way is to count how many times
+          each word, <code>aardvark,
+  aardwolf, ..., Zyzzogeton</code>, appears in a corpus, and divide by the total number of words in that
+          corpus.
         </p>
 
         <p>
-          To illustrate the idea, let's assume that we have at our disposal
-          both a spam corpus and a ham corpus. You can easily obtain one
-          by saving a batch of your emails in two files.
-        </p>
-
-        <p>
-          Assume that we have calculated the number of occurrences of the
-          following words in the two classes of messages:
+          Let's see how this works. Suppose we have both a spam corpus and a ham corpus at our disposal. (You can
+          easily make your own by saving a batch of your emails in two files.) Suppose too that we've counted how
+          often the following words occur in the two classes of messages:
         </p>
         <table class="table">
           <thead>
@@ -763,20 +737,19 @@
 
         <div class="hint">
           <div class="hint__header">
-            <i class="fa fa-info-circle hint__icon"></i>Watch out for the Singularity!
+            <i class="fa fa-info-circle hint__icon"></i>The trouble with zeros
           </div>
 
           <div class="hint__body">
 
             <p>
-              One problem with estimating the probabilities directly from the
-              counts is that the zero counts lead to zero estimates. This can be
-              quite harmful for the performance of the classifier -- it easily
-              leads to situations where the ratio of the posterior probabilities
-              obtained as 0/0. That sounds dangerously close to the Singularity,
-              so we'd better find a better way. The simplest solution is to use a
-              small lower bound for all probability estimates. The value 0.000001,
-              for instance, does the job.
+              There's a snag with estimating probabilities straight from the counts. A count of zero gives an
+              estimate of zero, and this can do the classifier real harm. Look at the table above. The model would
+              say that a message containing both <code>adclick</code> and <code>conferences</code> can't be spam,
+              because of <code>conferences</code>, and can't be ham either, because of <code>adclick</code>. The
+              ratio of the posterior probabilities then comes out as 0/0, which isn't a number at all. The simplest
+              cure is to use a small lower bound for all probability estimates. The value 0.000001, for instance,
+              does the job.
             </p>
 
 
@@ -784,17 +757,15 @@
         </div>
 
         <p>
-          We can now estimate that the probability that a word in a spam
-          message is <code>million</code>, for example, is about
-          <span class="math">156 / 95791 \approx 0.0016285</span>. In other words, on the average, roughly every
-          614th word in a spam message is <code>million</code>. Likewise, we
-          get the estimate 0.0003198 for the probability that a word in a ham
-          message is <code>million</code>. Both of these probability estimates
-          are small but more importantly, the former is higher than the
-          latter. This turns out to be a sign that the word in question hints
-          towards the message being spam -- which sounds logical. Words for
-          which the ratio of the probabilities is the other way around, hint
-          towards the message being ham.
+          Take the word <code>million</code>, for example. From the table, we estimate the probability that a
+          word in a spam message is <code>million</code> to be about
+          <span class="math">156 / 95791 \approx 0.0016285</span>. In other words, on average roughly every 614th
+          word of a spam message is <code>million</code>. Likewise,
+          the probability that a word in a ham message is <code>million</code> comes out at 0.0003198. Both
+          estimates are small, but what matters more is that the first is about five times the second. This
+          turns out to be a sign that the word hints towards the message being spam, which sounds sensible
+          enough. Words whose probabilities are the other way round hint towards ham. We'll see shortly exactly
+          how this works.
         </p>
 
         <h3 class="material-heading">
@@ -803,12 +774,11 @@
         </h3>
 
         <p>
-          After the parameters of the model have been estimated, the
-          classifier is ready for use! When we are given a new message, we
-          will compute the posterior probability <span class="math">P(\text{spam} \mid \text{message})</span>,
-          where message is a place-holder for
-          the words in the message, for example, <span class="math">P(\text{spam} \mid \text{‘million’}, \text{‘conferences’})</span>
-          (which would be a really short message).
+          With its parameters estimated, the classifier is ready for use. When a new message arrives, we compute
+          the posterior probability <span class="math">P(\text{spam} \mid \text{message})</span>, where message
+          stands for the words in the message. An example is
+          <span class="math">P(\text{spam} \mid \text{‘million’}, \text{‘conferences’})</span>, although that
+          would be a rather short message.
         </p>
 
         <p>
@@ -818,70 +788,61 @@
           P(\text{spam} \mid \text{Word}_1 = \text{‘million’}, \text{Word}_2 = \text{‘conferences’})
         </div>
         <p>
-          which is abbreviated without a great risk of confusion -- but please
-          note that unlike <code>million</code> and <code>conferences</code>,
-          which are quoted ('like this') to indicate that they are words that occur
-          in the message, the term <code>spam</code> indicates
-          the <i>class</i> of the message, not the word "spam" -- as
+          which we'll abbreviate, without much risk of confusion, as
         </p>
         <div class="math">
           P(\text{spam} \mid \text{‘million’}, \text{‘conferences’})
         </div>
         <p>
-          By Bayes rule, we have
+          The quotation marks matter. The words <code>million</code> and <code>conferences</code> are quoted
+          (‘like this’) to show that they occur in the message, whereas <code>spam</code> is the <i>class</i> of
+          the message, not the word "spam". By Bayes rule, we have
         </p>
         <div class="math">
           P(\text{spam} \mid \text{‘million’}, \text{‘conferences’}) = \frac{P(\text{spam})\, P(\text{‘million’}, \text{‘conferences’} \mid \text{spam})}{P(\text{‘million’}, \text{‘conferences’})}
         </div>
         <p>
-          The numerator on the right side is the product of the prior
-          probability <span class="math">P(\text{spam})</span> and the likelihood
-          term <span class="math">P(\text{‘million’}, \text{‘conferences’} \mid \text{spam})</span>, whose meaning
-          is the probability that the first two words are <code>million</code>
-          and <code>conferences</code> given that the message is spam. The
-          denominator on the right side -- it's the annoying one -- is the
-          probability that the first two words are as stated when the spam/ham
-          status of the message is <strong>not</strong> given.
+          On the right, the numerator is the prior probability <span class="math">P(\text{spam})</span> times the
+          likelihood <span class="math">P(\text{‘million’}, \text{‘conferences’} \mid \text{spam})</span>, which is
+          the probability that the first two words are <code>million</code> and <code>conferences</code> given
+          that the message is spam. The denominator, the annoying one, is the probability that the first two
+          words are as stated when we're <i>not</i> told whether the message is spam or ham.
         </p>
 
         <p>
-          Let's look at the likelihood term first. The conditional independence
-          assumption, i.e., the naive Bayes assumption, implies that the
-          likelihood can be "factorized" as follows
+          Let's deal with the likelihood first. This is where the conditional independence assumption, which is
+          the naive Bayes assumption, earns its keep. It lets us "factorize" the likelihood into one factor for
+          each word:
         </p>
         <div class="math">
           P(\text{‘million’}, \text{‘conferences’} \mid \text{spam}) = P(\text{‘million’} \mid \text{spam})\, P(\text{‘conferences’} \mid \text{spam})
         </div>
         <p>
-          This is very useful since these are the kind of probabilities we
-          have estimated from the data. The same factorization rule can be
-          applied no matter how many words there are in the message.
+          This is just what we need, because these are exactly the kind of probabilities that we estimated from
+          the data. And the same factorization works however many words the message has.
         </p>
 
         <p>
-          Next up is the annoying denominator. However, we'll use the hint above
-          and avoid calculating the denominator (at least explicitly). To achieve
-          this, we consider the ratio of posteriors:
+          Next comes the annoying denominator. Here we'll take the hint from earlier and avoid calculating it, at
+          least explicitly. Instead, we consider the ratio of the posteriors:
         </p>
         <div class="math">
           \frac{P(\text{spam} \mid \text{‘million’}, \text{‘conferences’})}{P(\text{ham} \mid \text{‘million’}, \text{‘conferences’})}
           = \frac{P(\text{spam})\, P(\text{‘million’}, \text{‘conferences’} \mid \text{spam}) \,/\, \cancel{Z}}{P(\text{ham})\, P(\text{‘million’}, \text{‘conferences’} \mid \text{ham}) \,/\, \cancel{Z}}
         </div>
         <p>
-          where <span class="math">Z = P(\text{‘million’}, \text{‘conferences’})</span>
-          is the annoying denominator which cancels out just as promised in the hint.
+          where <span class="math">Z = P(\text{‘million’}, \text{‘conferences’})</span> is the annoying
+          denominator. It cancels, just as the hint promised.
         </p>
 
         <p>
-          The term <span class="math">P(\text{‘million’}, \text{‘conferences’} \mid \text{ham})</span> is treated in the exact
-          same manner as the corresponding term for spam (see above), and the
-          numbers required to calculate its value are available since we have
-          estimated them from the training data.
+          The ham likelihood, <span class="math">P(\text{‘million’}, \text{‘conferences’} \mid \text{ham})</span>,
+          is handled in exactly the same way as the spam one, and we have the numbers it needs, because we
+          estimated those from the training data too.
         </p>
 
         <p>
-          The following exercises will demonstrate the use of the naive Bayes
-          model.
+          The following exercises show the naive Bayes model in action.
         </p>
 
         <div class="exercise">
@@ -1023,15 +984,13 @@
         </h3>
 
         <p>
-          The above exercise should make it relatively straightforward to see
-          how the filter can be implemented by programming: the key insight is
-          the routine nature of the word-by-word calculations.
+          After the exercise above, you can probably see how to program the filter. The calculation is a routine
+          one, repeated word by word.
         </p>
 
         <p>
-          A convenient way to group the computations is obtained by slight
-          reshuffling of the terms. Consider still our example two-word message,
-          and the following formula for the ratio of the posterior probabilities
+          With a slight reshuffle of the terms, we can group the computation in a convenient way. Take our
+          two-word message once more, and write the ratio of the posterior probabilities as
         </p>
         <div class="math">
           \begin{aligned}
@@ -1040,9 +999,8 @@
           \end{aligned}
         </div>
         <p>
-          Since the ratio of products is equal to the product of ratios &ndash; i.e.,
-          for example, <span class="math">ABC/(DEF) = (A/D) \cdot (B/E) \cdot (C/F)</span> &ndash;
-          we can group the above terms as
+          A ratio of products is the same as a product of ratios (for example,
+          <span class="math">ABC/(DEF) = (A/D) \cdot (B/E) \cdot (C/F)</span>), so we can regroup the terms as
         </p>
         <div class="math">
           R = \frac{P(\text{spam})}{P(\text{ham})} \cdot \frac{P(\text{‘million’} \mid \text{spam})}{P(\text{‘million’} \mid \text{ham})} \cdot \frac{P(\text{‘conferences’} \mid \text{spam})}{P(\text{‘conferences’} \mid \text{ham})}
@@ -1059,24 +1017,22 @@
         </p>
 
         <p>
-          Intuitively, the above formula encodes the rule that any word whose
-          probability is higher in spam messages than in ham messages will
-          increase the ratio R, and vice versa. For example, in our two-word
-          message, for <span class="math">i = 1</span>, we have <span class="math">\text{word}_1 = \text{‘million’}</span>,
-          and the ratio of the word probabilities is given by
+          Each word contributes one factor, the ratio of its probabilities in spam and in ham. So any word that is
+          more probable in spam messages than in ham messages increases the ratio R, and vice versa. In our
+          two-word message, for example, for <span class="math">i = 1</span> we have
+          <span class="math">\text{word}_1 = \text{‘million’}</span>, and the ratio of the word probabilities is
         </p>
         <div class="math">
           \frac{P(\text{word}_1 \mid \text{spam})}{P(\text{word}_1 \mid \text{ham})} = \frac{P(\text{‘million’} \mid \text{spam})}{P(\text{‘million’} \mid \text{ham})} \approx \frac{0.0016285}{0.0003198} \approx 5.1
         </div>
         <p>
-          Thus, each occurrence of the word <code>'million'</code> in the message
-          leads to roughly a five-fold increase in the posterior probability ratio.
+          Each occurrence of the word <code>'million'</code> in a message therefore multiplies the posterior
+          probability ratio by roughly five. This is the precise sense in which the word hints at spam.
         </p>
 
         <p>
-          Putting things together, here's a pseudocode sketch of the classification
-          stage where we assume that the probability estimates have already been
-          calculated from training data.
+          Putting all this together, here's a pseudocode sketch of the classification stage. We assume that the
+          probability estimates have already been calculated from the training data.
         </p>
 
         <pre class="sh_pseudo code-highlight"><code>    spamicity(words, estimates):
@@ -1087,12 +1043,11 @@
 </code></pre>
 
         <p>
-          Here <code>estimates</code> is an object that stores the estimated
-          probabilities: <code>estimates.prior_spam</code> is the probability that
-          a message is spam, <span class="math">P(\text{spam})</span>, <code>estimates.prior_ham</code> the same
-          for ham; <code>estimates.spam_prob(w)</code> is the probability
-          <span class="math">P(\text{Word} = w \mid \text{spam})</span>, and <code>estimates.ham_prob(w)</code>
-          the same for ham.
+          Here <code>estimates</code> is an object that stores the estimated probabilities. The probability that a
+          message is spam, <span class="math">P(\text{spam})</span>, is <code>estimates.prior_spam</code>, and
+          <code>estimates.prior_ham</code> is the same for ham. Similarly, <code>estimates.spam_prob(w)</code> is
+          the probability <span class="math">P(\text{Word} = w \mid \text{spam})</span>, and
+          <code>estimates.ham_prob(w)</code> is the same for ham.
         </p>
 
         <div class="hint">
@@ -1103,35 +1058,37 @@
           <div class="hint__body">
 
             <p>
-              When dealing with long messages, the posterior probability ratio becomes
-              a product with very many terms. This can easily lead to trouble because
-              products are creatures that easily grow very very large or very very small
-              (close to zero); the mathematical term is 'exponential rate'.
+              For a long message, the posterior probability ratio is a product of very many terms, and that spells
+              trouble. Products are creatures that easily grow very, very large or very, very small (close to
+              zero), at what mathematicians call an exponential rate. Floating-point numbers can't follow them
+              far. A number too large to store overflows, and one too close to zero underflows, losing digits and
+              eventually becoming exactly zero.
             </p>
 
             <p>
-              In order to reduce the risk of under- and overflows in the floating
-              point arithmetics, it is a good idea to carry out the computations
-              in log-scale. That is, instead of computing the ratio, <span class="math">R</span>, you
-              should compute its logarithm, <span class="math">\log R</span>. (Store the log-ratio in a variable
-              like <code>logR</code>.)
+              To reduce the risk of under- and overflows in floating-point arithmetic, it's a good idea to do the
+              computation on a log scale. That is, instead of computing the ratio <span class="math">R</span>, you
+              compute its logarithm, <span class="math">\log R</span>, and store it in a variable such as
+              <code>logR</code>.
             </p>
 
             <p>
-              The important thing to recall about logarithms is that they convert
-              multiplication into addition, <span class="math">\log(AB) = \log A + \log B</span>, and similarly,
-              division becomes subtraction, <span class="math">\log(A/B) = \log A - \log B</span>. Using these,
-              we can write the log-ratio as
+              The thing to remember about logarithms is that they turn multiplication into addition,
+              <span class="math">\log(AB) = \log A + \log B</span>, and division into subtraction,
+              <span class="math">\log(A/B) = \log A - \log B</span>. Using these, we can write the log-ratio as
             </p>
             <div class="math">
               \log R = \log P(\text{spam}) - \log P(\text{ham}) + \sum_{i=1}^{N} \bigl[\log P(\text{word}_i \mid \text{spam}) - \log P(\text{word}_i \mid \text{ham})\bigr]
             </div>
             <p>
-              The base of the logarithm (natural, 2, 10, ...) is not
-              consequential. The important thing is to map the end result back to
-              the ratio by exponentiating the log-ratio with the same base. So if
-              you use natural logarithms, for instance, then you should
-              exponentiate the log-ratio by <code>exp(logR)</code> to get R.
+              This sum is far better behaved. It grows at most in proportion to the number of words.
+            </p>
+
+            <p>
+              The base of the logarithm (natural, 2, 10, ...) doesn't matter. What matters is that you map the end
+              result back to the ratio by exponentiating the log-ratio with the same base. So if you use natural
+              logarithms, for instance, you get R back as <code>exp(logR)</code>. (For a very long message, even
+              this last step can overflow. The bonus section shows how to avoid that.)
             </p>
 
 
@@ -1141,11 +1098,11 @@
         <figure class="viz" data-viz="underflow">
           <figcaption class="viz__caption">
             The words of this made-up message have probabilities between about <span class="math">10^{-5}</span> and
-            <span class="math">10^{-2}</span> under each class. Multiplied directly in 64-bit floating point (Python's
-            <code>float</code>), the products become subnormal (losing digits) after 86 words and are exactly 0
-            after 91 and 96 words, while the sum of logarithms stays accurate. The chart uses base-10 logarithms
-            so that its axis reads as powers of ten; the read-outs use the natural logarithm, like
-            <code>math.log</code> in Python. The values are computed in your browser.
+            <span class="math">10^{-2}</span> under each class. Multiply them directly in 64-bit floating point (Python's
+            <code>float</code>), and the first product becomes subnormal (losing digits) after 86 words. The two
+            products are exactly 0 after 91 and 96 words, while the sum of logarithms stays accurate throughout.
+            The chart uses base-10 logarithms, so that its axis reads as powers of ten, but the read-outs use the
+            natural logarithm, like <code>math.log</code> in Python. All the values are computed in your browser.
           </figcaption>
         </figure>
 
@@ -1242,8 +1199,7 @@
         <!-- Exercise 2.4 -->
 
         <p>
-          Here is some additional material on naive Bayes spam filtering that you
-          may like to take a look at:
+          If you'd like to read more about naive Bayes spam filtering, here are two good places to start:
         </p>
         <ul>
           <li>Sebastian Raschka (2014). <a href="https://arxiv.org/abs/1410.5329">Naive Bayes and Text
@@ -1257,17 +1213,17 @@
           <p class="bonus__badge">Bonus &middot; outside the course</p>
           <h1 class="material-heading">Bonus: Bayes beyond the basics</h1>
           <p class="bonus__note">
-            This section is optional extra material for the curious. It is <b>not part of the course
-            requirements</b>: you do not need it for the exercises or the exam.
+            The spam filter above cuts a few corners. This section, for the curious, looks at them closely.
+            None of it is a course requirement, or needed for the exercises or the exam.
           </p>
 
           <h2 class="material-heading">Smoothing done properly</h2>
 
           <p>
-            The lower bound of <span class="math">10^{-6}</span> used in the exercises works, but it is a patch.
-            The standard remedy for zero counts is <b>additive smoothing</b>: pretend that every word of the
-            vocabulary <span class="math">V</span> was seen <span class="math">\alpha</span> extra times in each
-            class,
+            The lower bound of <span class="math">10^{-6}</span> that we used in the exercises works, but it's a
+            patch. The standard remedy for zero counts is <b>additive smoothing</b>. We pretend that every word of
+            the vocabulary <span class="math">V</span> was seen <span class="math">\alpha</span> extra times in
+            each class, which gives
           </p>
 
           <div class="math">
@@ -1276,12 +1232,12 @@
 
           <p>
             where <span class="math">n_{w,c}</span> is the number of times word <span class="math">w</span>
-            occurs in class <span class="math">c</span> and <span class="math">N_c</span> is the total number of
-            words in that class. With <span class="math">\alpha = 1</span> this is <b>Laplace smoothing</b>. It is
-            Bayes rule once more: the estimate is the posterior mean of the word probabilities under a uniform
-            (Dirichlet) prior. A word that never occurs in ham, such as <code>adclick</code>, now gets a small
-            probability instead of zero; with a vocabulary of 50,000 words it is
-            <span class="math">1 / (306438 + 50000) \approx 2.8 \times 10^{-6}</span>.
+            occurs in class <span class="math">c</span>, and <span class="math">N_c</span> is the total number of
+            words in that class. With <span class="math">\alpha = 1</span>, this is called <b>Laplace
+            smoothing</b>. It is Bayes rule in disguise. The estimate is the posterior mean of the word
+            probabilities under a uniform (Dirichlet) prior. A word that never occurs in ham, such as
+            <code>adclick</code>, now gets a small probability instead of zero. With a vocabulary of 50,000 words,
+            it's <span class="math">1 / (306438 + 50000) \approx 2.8 \times 10^{-6}</span>.
           </p>
 
           <pre class="sh_python code-highlight"><code>def word_probability(word, counts, total, vocabulary_size, alpha=1.0):
@@ -1291,12 +1247,13 @@
           <h2 class="material-heading">From log-odds back to a probability, safely</h2>
 
           <p>
-            The spam filter computes <span class="math">\log R</span>, the logarithm of the posterior odds.
-            Since <span class="math">R / (1 + R) = 1 / (1 + e^{-\log R})</span>, the probability is the logistic
-            (sigmoid) function of the log-odds, the same function that you will meet in logistic regression in
-            Week 3. Written naively it can still fail: Python's <code>math.exp</code> raises
-            <code>OverflowError</code> above about 709, so <code>1 / (1 + math.exp(-log_r))</code> crashes for
-            <code>log_r = -1000</code>. Evaluate it on the side where the exponential is small:
+            Our spam filter computes <span class="math">\log R</span>, the logarithm of the posterior odds, but in
+            the end we want a probability. Since <span class="math">R / (1 + R) = 1 / (1 + e^{-\log R})</span>, the
+            probability is the logistic (or sigmoid) function of the log-odds, the same function that you'll meet
+            in logistic regression in Week 3. Written naively, though, even this can fail. Python's
+            <code>math.exp</code> raises <code>OverflowError</code> above about 709, so
+            <code>1 / (1 + math.exp(-log_r))</code> crashes for <code>log_r = -1000</code>. The cure is to
+            evaluate it on whichever side keeps the exponential small:
           </p>
 
           <pre class="sh_python code-highlight"><code>import math
@@ -1310,11 +1267,11 @@ def spam_probability(log_r):
 
           <p>
             With more than two classes, such as the ten digits of the naive Bayes classifier in Week 3, the same
-            idea is called the <b>log-sum-exp trick</b>: subtract the largest log score before exponentiating.
-            The scores <span class="math">-1000, -1002, -1010</span> all underflow to 0 with
-            <code>math.exp</code>, so normalising them directly divides 0 by 0; shifted by the maximum they give
-            the probabilities 0.881, 0.119 and 0.00004. The softmax in the attention layers of Week 5 is computed
-            in exactly this way.
+            idea is called the <b>log-sum-exp trick</b>. We subtract the largest log score before
+            exponentiating. The scores <span class="math">-1000, -1002, -1010</span>, for example, all underflow
+            to 0 with <code>math.exp</code>, so normalizing them directly means dividing 0 by 0. Shifted by the
+            maximum, they give the probabilities 0.881, 0.119 and 0.00004. The softmax in the attention layers of
+            Week 5 is computed in exactly this way.
           </p>
 
           <pre class="sh_python code-highlight"><code>def posterior_from_logs(log_scores):
@@ -1328,23 +1285,25 @@ def spam_probability(log_r):
 
           <p>
             Words are obviously not independent given the class: "click" and "here" travel together. Yet naive
-            Bayes classifies well. Domingos and Pazzani (1997) showed why: a classifier only needs the
-            <i>largest</i> posterior to be in the right place, and naive Bayes is optimal under zero-one loss in a
-            far larger set of situations than the ones where its independence assumption holds. The price is in
-            the probabilities. Correlated words are counted as independent evidence, so the posteriors pile up
-            near 0 and 1; the underflow figure above reports
+            Bayes classifies well. How can a method built on a false assumption get away with it? Domingos and
+            Pazzani (1997) showed why. A classifier only needs the <i>largest</i> posterior to be in the right
+            place, and naive Bayes is optimal under zero-one loss in a far larger set of situations than the ones
+            where its independence assumption holds. The price is in the probabilities. Correlated words are
+            counted as independent evidence, so the posteriors pile up near 0 and 1. The underflow figure above
+            reports
             <span class="math">P(\text{spam} \mid \text{message}) = 1 - 1.97 \times 10^{-14}</span> after only 60
-            words, which no honest model of email should claim. Use the ranking, not the number, or calibrate the
-            probabilities on held-out data.
+            words, which no honest model of email should claim. So use the ranking rather than the number, or
+            calibrate the probabilities on held-out data.
           </p>
 
           <h2 class="material-heading">Two puzzles for your intuition</h2>
 
           <p>
-            <b>The rare disease.</b> One person in a thousand has a disease. A test detects it 99% of the time, and
-            gives a false positive for 5% of healthy people. You test positive. How likely is it that you have the
-            disease? Guess first, then calculate, and check with the interactive figure above (set
-            P(condition) to 0.1%).
+            The first puzzle is about a rare disease. One person in a thousand has it. A test detects it 99% of
+            the time, and gives a false positive for 5% of healthy people. You test positive. How likely is it
+            that you have the disease? Guess first, then calculate, and check your answer with the interactive
+            figure above by setting P(condition) to 0.1%, P(positive | condition) to 99% and
+            P(positive | no condition) to 5%.
           </p>
 
           <details>
@@ -1354,24 +1313,25 @@ def spam_probability(log_r):
               = \frac{0.00099}{0.05094} \approx 0.019
             </div>
             <p>
-              About 2%. In natural frequencies: of 100,000 people, 100 are ill and 99 of them test positive,
-              but so do 4,995 of the 99,900 healthy people. Only 99 of the 5,094 positives are ill. The prior
-              matters.
+              About 2%. It's easier to see in natural frequencies. Of 100,000 people, 100 are ill, and 99 of them
+              test positive. But so do 4,995 of the 99,900 healthy people, so only 99 of the 5,094 positives are
+              ill. The prior matters.
             </p>
           </details>
 
           <p>
-            <b>Monty Hall.</b> A car is behind one of three doors and goats are behind the others. You pick door 1.
-            The host, who knows where the car is, always opens a door that you did not pick and that hides a goat,
-            choosing at random when he can choose. He opens door 3. Should you switch to door 2?
+            The second is the famous Monty Hall problem. A car is behind one of three doors, and goats are behind
+            the other two. You pick door 1. The host, who knows where the car is, always opens a door that you
+            didn't pick and that hides a goat, choosing at random when there's a choice. The host opens door 3.
+            Should you switch to door 2?
           </p>
 
           <details>
             <summary>Show the answer</summary>
             <p>
-              Yes. The prior is <span class="math">1/3</span> for each door. The likelihood of the host opening
-              door 3 is <span class="math">1/2</span> if the car is behind door 1, 1 if it is behind door 2
-              (he can open neither door 2 nor your door 1), and 0 if it is behind door 3. Bayes rule gives
+              Yes. The prior is <span class="math">1/3</span> for each door. The likelihood that the host opens
+              door 3 is <span class="math">1/2</span> if the car is behind door 1, 1 if it's behind door 2 (the host
+              can open neither door 2 nor your door 1), and 0 if it's behind door 3. Bayes rule gives
             </p>
             <div class="math">
               P(\text{car behind 2} \mid \text{door 3 opened})
@@ -1379,8 +1339,8 @@ def spam_probability(log_r):
               = \frac{1/3}{1/2} = \frac23 .
             </div>
             <p>
-              Switching wins two times out of three. Note the annoying denominator: the probability that the host
-              opens door 3 at all, which is <span class="math">1/2</span>.
+              So switching wins two times out of three. Notice the annoying denominator, the probability that the
+              host opens door 3 at all, which is <span class="math">1/2</span>.
             </p>
           </details>
 
@@ -1388,7 +1348,7 @@ def spam_probability(log_r):
 
           <ul>
             <li>3Blue1Brown, <a href="https://www.3blue1brown.com/lessons/bayes-theorem/" target="_blank" rel="noopener"><i>Bayes' theorem</i></a>
-              (2019): a short, visual derivation with the prior, the likelihood and the posterior as areas.</li>
+              (2019): a short, visual derivation, with the prior, the likelihood and the posterior drawn as areas.</li>
             <li>Paul Graham (2002), <a href="https://www.paulgraham.com/spam.html" target="_blank" rel="noopener"><i>A Plan for Spam</i></a>:
               the essay that made Bayesian filtering the standard way to fight spam.</li>
             <li>Allen B. Downey, <a href="https://allendowney.github.io/ThinkBayes2/" target="_blank" rel="noopener"><i>Think Bayes</i></a>,

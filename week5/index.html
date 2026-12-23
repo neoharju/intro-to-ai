@@ -94,7 +94,7 @@
           <p class="page-hero__eyebrow"><b>Week 5</b><span>of 7</span></p>
           <h1 class="page-hero__title">Modern Architectures and Foundation-Model Applications</h1>
           <ul class="page-hero__meta" aria-label="About this page">
-            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 7 min read</li>
+            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 11 min read</li>
             <li><i class="fa fa-pencil" aria-hidden="true"></i>6 exercises</li>
             <li class="page-hero__progress"><i class="fa fa-check" aria-hidden="true"></i>0 of 6 done</li>
           </ul>
@@ -187,7 +187,7 @@
 
 	        <!-- Teaching content: Episodes 9 to 11 -->
         <h1 class="material-heading" id="week5-overview">Week 5 overview: from neural networks to foundation models</h1>
-        <p>Week 4 explained how networks compute, learn, and build representations. Week 5 asks how those foundations support modern language, vision, and generative systems. The organizing thread is not a list of model names: it is how a representation gains context, how a reusable model is trained, and how that model is adapted and used.</p>
+        <p>Week 4 showed how networks compute, learn and build representations. This week puts them to work in modern language, vision and generative systems. Instead of a parade of model names, we'll follow three questions: how a representation gains context, how a reusable model is trained, and how that model is adapted and used.</p>
         <table class="table">
           <thead><tr><th scope="col">Part of this week</th><th scope="col">Central question</th><th scope="col">Connection to the next part</th></tr></thead>
           <tbody>
@@ -197,20 +197,20 @@
           <tr><td>Multimodal and generative applications</td><td>How do models represent and generate text, images, and other data?</td><td>Latent representations, autoencoders, and GANs provide complementary perspectives on generation and its limitations.</td></tr>
           <tr><td>Practical exercises</td><td>What do these mechanisms look like when we run and inspect models?</td><td>The existing pipeline, local-model, nanoGPT, and generative activities connect abstractions to observable behaviour.</td></tr>
           </tbody></table>
-        <p><b>Core route:</b> understand attention intuitively; distinguish encoder-style and autoregressive decoder-style training; explain pretraining versus adaptation; and interpret generation as learned statistical structure rather than guaranteed knowledge. Detailed architecture variants and implementation studies offer further depth. The practical activities retain their existing instructions and assessment requirements.</p>
-        <p><b>Bridge to <a href="../week6/">Week 6</a>:</b> a model can predict or generate without deciding how to act in an environment. Agents add observations, memory, tools, objectives, and an action loop. Reinforcement learning then asks how consequences can improve action over time. This distinction keeps model architecture, learning method, and deployed system separate.</p>
-        <p><b>Terminology from Week 4:</b> <a href="../week4/#model-categories">representations, objectives and architectures describe different aspects of a model</a>. Word2vec learns word vectors; sequence-to-sequence specifies an input/output framework; an autoencoder learns reconstruction; and a Transformer supplies attention-based architecture. A Transformer can perform sequence-to-sequence translation without being an autoencoder. Its encoder usually retains one contextual vector per input position. <a href="#generative-adversarial-networks">GANs</a> later in this week introduce a different, adversarial training framework.</p>
+        <p>The core route is short. Get an intuitive feel for attention, tell encoder-style training from the autoregressive training of a decoder, and understand how pretraining differs from adaptation. Above all, see generated output for what it is: learned statistical structure, which is no guarantee of knowledge. Architecture variants and implementation studies add depth, and the practical exercises keep their existing instructions and assessment.</p>
+        <p><a href="../week6/">Week 6</a> takes the next step. A model can predict or generate without deciding how to act in an environment. An agent adds observations, memory, tools, objectives and an action loop, and reinforcement learning asks how consequences can improve action over time. Keep these three apart: a model's architecture, its learning method and the system we deploy.</p>
+        <p>A word on terminology from Week 4: <a href="../week4/#model-categories">representations, objectives and architectures describe different aspects of a model</a>. Word2vec learns word vectors, sequence-to-sequence is an input–output framework, an autoencoder learns to reconstruct its input, and a Transformer is an architecture built on attention. A Transformer can translate without being an autoencoder, and its encoder usually keeps one contextual vector per input position. <a href="#generative-adversarial-networks">GANs</a>, later this week, add an adversarial training framework.</p>
 
         <h1 class="material-heading">Attention and self-attention</h1>
         <p>
-          Week 4 introduced embeddings as learned vector representations. A static embedding cannot adapt its meaning
-          to the surrounding sequence. Attention solves this problem by letting each position select and combine
-          information from other positions. This section develops this mechanism and shows why it became the foundation
-          of the Transformer.
+          In Week 4 we met embeddings, learned vectors that represent words. But a static embedding gives a word the
+          same vector wherever it appears, whatever its neighbours. Attention fixes this: each position
+          picks out information from the other positions and blends it into its own. Let's see how, and why it became
+          the Transformer's foundation.
         </p>
 
         <h2 class="material-heading">One word, different context</h2>
-        <p>Consider the word <i>bank</i> in “the bank approved the loan” and “we sat on the river bank.” A static lookup gives the same initial vector in both sentences. Attention creates a contextual representation by combining information from the surrounding tokens with different strengths.</p>
+        <p>Take the word <i>bank</i> in “the bank approved the loan” and “we sat on the river bank”. You tell them apart at once; a static lookup gives them the same initial vector. Attention builds a contextual representation by mixing in information from the surrounding tokens, some strongly, some weakly.</p>
         <svg class="dg" viewBox="0 0 960 345" role="img" aria-label="Attention connects the word bank to different words in two sentences: in &quot;the bank approved the loan&quot; mostly to loan and approved, in &quot;we sat on the river bank&quot; mostly to river.">
           <text class="dg-heading" x="480" y="26">Context changes which words matter</text>
           <path class="dg-curve dg-curve--violet" style="stroke-width:10px;opacity:.85" d="M280 145 Q580 -39 880 145"/>
@@ -233,41 +233,37 @@
 	<h2 class="material-heading">Why Do We Need Attention?</h2>
 	
 	<p>
-	  First, let's recall that before 2017 (when the original paper introducing the transformer architecture was published), 
-	  the primary approach for handling sequences was using recurrent neural networks (RNNs). However, this approach has 
-	  several well-known limitations:
+	  Before 2017, when the paper that introduced the Transformer was published, the usual way to handle a sequence
+	  was a <b>recurrent neural network</b> (RNN). An RNN reads a sequence one step at a time and carries everything it
+	  has seen so far in a single vector, its <i>hidden state</i>, which it updates at every step. It's a natural idea,
+	  but it has two well-known problems.
 	</p>
-	
-	<ul>
-	  <li>
-	    <b>Memory bottleneck:</b> RNNs store all information about the sequence in a hidden state, 
-	    which is updated at each step. If the model needs to "remember" something that happened 
-	    hundreds of steps earlier, this information must be retained in the hidden state without being 
-	    replaced by new data. This means either having an extremely large hidden state or accepting 
-	    inevitable information loss.
-	  </li>
-	
-	  <li>
-	    <b>Sequential processing:</b> Training recurrent networks is difficult to parallelize. 
-	    To compute the hidden state of the RNN layer at step <span class="math">i + 1</span>,
-	    you must first compute the state for step <span class="math">i</span>. Thus, processing a batch 
-	    of sequences with a length of 1000 requires 1000 sequential operations, 
-	    making training time-consuming and inefficient on GPUs, which are optimized for parallel computations.
-	  </li>
-	</ul>
-	
+
 	<p>
-	  An RNN carries information forward in its hidden state. That state has to carry any earlier detail still needed
-	  later. For example, in “I spread jam on my toast,” the hidden state after “my” has to retain enough about
-	  “spread” and “jam” to help predict “toast.”
+	  The first is a memory bottleneck. Whatever the model will need later has to survive in the hidden state without
+	  being overwritten by newer data. In “I spread jam on my toast”, the hidden state after “my” must still hold
+	  enough about “spread” and “jam” to help predict “toast”. Over six words that's no great feat. But if the clue
+	  came hundreds of steps earlier, we would need an enormous hidden state, or else accept that some information
+	  will inevitably be lost.
 	</p>
-	
+
 	<p>
-	  Self-attention gives the model another way to use earlier context. At the position “my,” a GPT-style model can give different weights to “spread,” “jam,” and the other available tokens. It uses those weights to mix information from their vectors. The model learns which information is useful for predicting the next token; it is not guaranteed to keep or recover every earlier detail.
+	  The second problem is that an RNN is hard to parallelize. To compute its hidden state at step
+	  <span class="math">i + 1</span>, you must first compute the state at step <span class="math">i</span>, so a
+	  batch of sequences of length 1000 needs 1000 operations, one after another. Training is slow, and it wastes
+	  GPUs, which are built to do many computations in parallel.
 	</p>
-	
+
 	<p>
-	  Below is the architecture of the transformer model, as presented in the original 
+	  Self-attention gives the model another way to use earlier context. At the position “my”, a GPT-style model can
+	  look straight back at “spread”, “jam” and the other tokens available to it, give each of them a weight, and mix
+	  information from their vectors according to those weights. The model learns which information helps it to
+	  predict the next token. I should stress that nothing guarantees it will keep or recover every earlier detail.
+	  But nothing has to squeeze through a single hidden state either.
+	</p>
+
+	<p>
+	  Here is the architecture of the Transformer, as presented in the original
 	  <a href="https://arxiv.org/pdf/1706.03762" target="_blank" rel="noopener">paper</a>:
 	</p>
 	
@@ -373,7 +369,7 @@
 	<h3>Transformer Encoder and Decoder</h3>
 	
 	<p>
-	  On the left side of the diagram, we see the structure of the encoder. It sequentially applies <span class="math">N</span> blocks to the input sequence:
+	  On the left of the diagram is the encoder. It applies <span class="math">N</span> blocks to the input sequence, one after another:
 	</p>
 	
         <svg class="dg" viewBox="0 0 900 470" role="img" aria-label="Left, the encoder applies N blocks one after another to a sequence of n vectors; every block outputs a sequence of the same length n. Right, one block: multi-head attention, then Add &amp; Norm, then a feed-forward layer, then Add &amp; Norm. Each Add &amp; Norm adds the input of the layer back to its output, a residual connection, and normalizes the sum: LayerNorm(x + F(x)).">
@@ -434,48 +430,43 @@
         </svg>
 	
 	<p>
-	  Each block outputs a sequence of the same length. It contains two key layers: 
-	  <b>multi-head attention</b> and <b>feed-forward</b>. 
-	  After each of these layers, the input is added back to the output (this standard approach 
-	  is called a <i>residual connection</i>), and then the activations pass through a 
-	  <b>layer normalization</b> layer. This part is labeled as "Add & Norm" in the diagram.
+	  Each block outputs a sequence of the same length as its input. Inside are two layers,
+	  <b>multi-head attention</b> and a <b>feed-forward</b> network. After each of them, the layer's input is added
+	  back to its output, a standard trick called a <i>residual connection</i>, and the sum then passes through
+	  <b>layer normalization</b>. That's what the boxes labelled “Add &amp; Norm” in the diagram mean.
 	</p>
-	
+
 	<p>
-	  The decoder follows a similar structure, but each of its <span class="math">N</span> blocks contains  
-	  two <b>multi-head attention</b> layers, one of which incorporates the encoder's outputs.
+	  The decoder on the right is built in much the same way, except that each of its <span class="math">N</span>
+	  blocks has two <b>multi-head attention</b> layers, and one of them looks at the encoder's outputs.
 	</p>
-	
+
 	<p>
-	  Now, let's take a closer look at each of the key components of this mechanism.
+	  Let's now take these pieces one at a time.
 	</p>
 
 	<h2 class="material-heading">Attention Layer</h2>
 	
 	<p>
-	  The first part of the Transformer block is the <b>self-attention layer</b>. 
-	  Unlike standard attention mechanisms, its output consists of new representations for 
-	  elements from the same input sequence, where each element directly interacts with every 
-	  other element.
+	  The first part of the Transformer block is the <b>self-attention layer</b>. Most earlier attention mechanisms let one
+	  sequence look at another. In self-attention, each element of a sequence interacts directly with every other
+	  element of the same sequence, and the output is a new representation of each one.
 	</p>
-	
+
 	<p>
-	  More specifically, the computation of attention for a sequence involves three trainable 
-	  matrices: <span class="math">W_Q, W_K, W_V</span>. Each input element representation
-	  <span class="math">x_i</span> is multiplied by these matrices, producing row vectors
+	  How does an element decide which others matter? The layer has three trainable matrices,
+	  <span class="math">W_Q, W_K, W_V</span>. Multiplying the representation
+	  <span class="math">x_i</span> of each input element by them gives three row vectors,
 	  <span class="math">q_i = x_i W_Q,\ k_i = x_i W_K,\ v_i = x_i W_V</span> (where <span class="math">i</span> is the index of
-	  the element). These vectors are referred to as <b>query, key, and value</b>, respectively.
+	  the element), called the <b>query</b>, the <b>key</b> and the <b>value</b>.
 	</p>
-	
+
 	<p>
-	  Their roles can be loosely described as follows:
+	  The names come from databases. The query <span class="math">q_i</span> is what we ask for, the key
+	  <span class="math">k_i</span> is what a stored value is looked up by, and the value <span class="math">v_i</span>
+	  is what is stored. A database returns the value whose key matches; attention returns a blend of all the values,
+	  weighted by how well each key matches the query.
 	</p>
-	
-	<ul>
-	  <li><span class="math">q_i</span> — the query to a database.</li>
-	  <li><span class="math">k_i</span> — the keys of stored values in the database, used for lookup.</li>
-	  <li><span class="math">v_i</span> — the actual stored values.</li>
-	</ul>
 	
         <svg class="dg" viewBox="0 0 960 470" role="img" aria-label="Self-attention for the word &quot;it&quot; in &quot;a robot must obey the orders given it&quot;, with illustrative numbers. Every word has a key vector and a value vector. The query vector of &quot;it&quot; is compared with the key of every word by a dot product, which gives a score: 2.8 for &quot;a&quot;, 3.3 for &quot;robot&quot;, -2.9 for &quot;must&quot; and &quot;obey&quot;, and between 0.1 and 1.7 for the other words. A softmax turns the scores into weights that sum to 100 percent: 50 percent for &quot;robot&quot;, 30 percent for &quot;a&quot;, 10 percent for &quot;orders&quot;, 4 percent or less for the others, and 0.1 percent each for &quot;must&quot; and &quot;obey&quot;. The output for &quot;it&quot; is the sum of the values, each multiplied by its weight, so it is made mostly of the values of &quot;robot&quot; and &quot;a&quot;.">
           <text class="dg-large" x="196" y="26">a</text>
@@ -554,7 +545,8 @@
         </svg>
 
 	<p>
-	  The closeness of a query to a key can be determined using a dot product:
+	  A dot product measures how well a query matches each key, and a softmax turns the scaled products into
+	  weights:
 	</p>
 	
 	<div class="math">
@@ -562,14 +554,14 @@
 	</div>
 	
 	<p>
-	  where <span class="math">C</span> is a normalization constant. In the original paper, the normalization constant was chosen as
+	  where <span class="math">C</span> is a normalization constant. The original paper chose
 	  <span class="math">1 / \sqrt{d_k}</span>, where <span class="math">d_k</span> is the dimension of the queries and keys.
 	</p>
-	
+
 	<p>
-	  Now, we sum the values with the obtained coefficients: the output for element <span class="math">i</span> is
-	  <span class="math">\sum_j w_{ij} v_j</span>. This is the output of the self-attention
-	  layer. In matrix form, it can be written as:
+	  The output for element <span class="math">i</span> is then the sum of the values, weighted by these
+	  coefficients: <span class="math">\sum_j w_{ij} v_j</span>. And that's the whole layer. In matrix
+	  form,
 	</p>
 	
 	<div class="math math--key">
@@ -577,35 +569,37 @@
 	</div>
 	
 	<p>
-	  where <span class="math">Q, K, V</span> are matrices of queries, keys, and values, respectively, with <span class="math">q_i, k_i, v_i</span>
-	  stored as row vectors, and softmax is applied row-wise.
+	  where the matrices <span class="math">Q, K, V</span> have the vectors <span class="math">q_i, k_i, v_i</span>
+	  as their rows, and the softmax acts on each row.
 	</p>
 
 	<p>
-	  Nothing in this formula depends on the order of the tokens: if the input tokens are shuffled, the
-	  outputs are shuffled in the same way. On its own, self-attention therefore ignores word order.
+	  Notice that nothing in this formula depends on the order of the tokens: shuffle the input, and the outputs are
+	  shuffled in the same way. On its own, self-attention can't tell “dog bites man” from “man bites dog”!
 	  Transformers fix this by adding <b>positional information</b> to the token representations. The
-	  original paper added fixed sinusoidal <b>positional encodings</b> to the input embeddings, BERT and GPT
-	  learn an embedding for each position, and many recent models rotate the queries and keys according to
-	  their positions (rotary position embeddings, RoPE).
+	  original paper added fixed sinusoidal <b>positional encodings</b> to the input embeddings, BERT and GPT learn an
+	  embedding for each position, and many recent models rotate the queries and keys by angles that depend on their
+	  positions (rotary position embeddings, RoPE).
 	</p>
 
 	<figure class="viz" data-viz="posenc">
 	  <figcaption class="viz__caption">
 	    The fixed encodings of the original Transformer, here with <span class="math">d = d_{\text{model}} = 64</span>:
 	    <span class="math">\mathrm{PE}(pos, 2i) = \sin\bigl(pos / 10000^{2i/d}\bigr)</span> and
-	    <span class="math">\mathrm{PE}(pos, 2i+1) = \cos\bigl(pos / 10000^{2i/d}\bigr)</span>. The wavelengths grow geometrically from
-	    2&pi; in the first dimensions to about 10000&middot;2&pi; in the last, so every position gets its own pattern,
-	    which is added to the token embedding. Point at a cell, or click a column to plot that dimension.
+	    <span class="math">\mathrm{PE}(pos, 2i+1) = \cos\bigl(pos / 10000^{2i/d}\bigr)</span>. The wavelengths grow
+	    geometrically, from 2&pi; in the first dimensions to about
+	    7500&middot;2&pi; in the last (the paper's 10000&middot;2&pi; is the limit for a very wide model), so every
+	    position gets a pattern of its own, which is added to the token embedding. Point at a cell, or click a column
+	    to plot that dimension.
 	  </figcaption>
 	</figure>
 
 	<h2 class="material-heading">Attention Layer in the Decoder</h2>
 	
 	<p>
-	  As mentioned earlier, one of the attention layers in the decoder is a 
-	  <b>cross-attention layer</b>, where the queries are taken from the output 
-	  sequence, while the keys and values come from the input (i.e., from the encoder's outputs).
+	  One of the two attention layers in each decoder block is a <b>cross-attention layer</b>: its queries come from
+	  the output sequence, while its keys and values come from the input, through the encoder's outputs. Think of a
+	  translator glancing back at the original before writing each new word.
 	</p>
 	
         <svg class="dg" viewBox="0 0 880 430" role="img" aria-label="Cross-attention in the decoder. The multi-head attention layer in the middle of a decoder block takes its keys K and values V from the output of the encoder, that is, from the input sequence, and its queries Q from the decoder itself, that is, from the output sequence produced so far.">
@@ -651,15 +645,18 @@
         </svg>
 	
 	<p>
-	  During training we already have the whole sentence. When the model is learning to predict “toast” from “I spread jam on my,” it must not be able to look at “toast” or anything after it. Otherwise it could use information it will not have when generating a new sentence.
+	  The decoder's other attention layer needs a rule of its own. During training we already have the whole
+	  sentence. When the model learns to predict “toast” from “I spread jam on my”, it mustn't be able to look at
+	  “toast” or anything after it. Otherwise it would learn to rely on information that it won't have when it
+	  generates a new sentence, like a student who practises with the answers printed beside the questions.
 	</p>
-	
+
 	<p>
 	  A <b>causal mask</b> enforces this rule in decoder self-attention, both during training and when a prompt is
-	  processed during generation: a position can attend to itself and earlier positions, but not to later ones. To
-	  implement the mask, the attention scores for later positions are set to <span class="math">-\infty</span> before
-	  the softmax, which gives those positions zero attention weight. In the diagram below, the allowed positions form a
-	  triangle.
+	  processed during generation: a position can attend to itself and to earlier positions, but never to later ones.
+	  The implementation is simple: before the softmax, the scores for later positions are set to
+	  <span class="math">-\infty</span>, and since <span class="math">e^{-\infty} = 0</span>, those positions get no
+	  weight. In the diagram below, the allowed positions form a triangle.
 	</p>
 	
         <svg class="dg" viewBox="0 0 940 420" role="img" aria-label="The causal attention mask for the five tokens &quot;a robot must obey orders&quot;. Left, the attention scores: each row is the query of one token and each column the key of one token; every score above the diagonal, where the key belongs to a later token, is set to minus infinity. Right, the weights after the softmax of each row: the masked weights are 0 and each row sums to 1, so the matrix is lower triangular and a token never uses later tokens.">
@@ -766,33 +763,31 @@
 	
 	<figure class="viz" data-viz="attention">
 	  <figcaption class="viz__caption">
-	    The same word gets the same query, key and value vectors in both sentences, so it starts from the same
-	    static embedding; the attention weights <span class="math">\softmax(QK^\top / \sqrt{d_k})</span> and
-	    therefore the output depend on the other words. With the causal mask, scores for later tokens are set to
-	    &minus;&infin; before the softmax, so the weight matrix becomes lower triangular. The table follows one
-	    query row step by step, from the dot products to the weighted sum of the values. The vectors are small
-	    toy examples chosen by hand to show the mechanism, not taken from a trained model, and they include no
-	    positional information: that is why the two copies of &ldquo;the&rdquo; get identical rows in the
-	    bidirectional matrix, the order-blindness that positional encodings remove.
+	    A word has the same query, key and value vectors in both sentences, so &ldquo;bank&rdquo; starts from the same
+	    static embedding. What changes is the company it keeps: the attention weights
+	    <span class="math">\softmax(QK^\top / \sqrt{d_k})</span>, and therefore the output, depend on the other words.
+	    Switch to the causal mask and the scores for later tokens become &minus;&infin; before the softmax, which makes
+	    the weight matrix lower triangular. The table follows one query row step by step, from the dot products to the
+	    weighted sum of the values. The vectors are toy examples, chosen by hand to show the mechanism. They don't come
+	    from a trained model, and they carry no positional information. That's why the two copies of &ldquo;the&rdquo;
+	    get identical rows in the bidirectional matrix: the order-blindness that positional encodings remove.
 	  </figcaption>
 	</figure>
 
 	<h2 class="material-heading">Multi-Head Attention</h2>
 	
 	<p>
-	  A single set of matrices <b>Q</b>, <b>K</b>, and <b>V</b> can capture only one type 
-	  of dependencies between tokens, and these matrices extract only a limited range 
-	  of information from the input representations. To address this limitation, 
-	  the authors of the Transformer architecture introduced the concept of 
-	  <b>multi-head attention</b>.
+	  In “the cat that the dog chased ran away”, the word “chased” must find the chaser and the chased. Yet a
+	  single set of matrices <b>Q</b>, <b>K</b> and <b>V</b> can capture only one type of dependency between tokens,
+	  and extracts only a limited range of information from the input representations. The Transformer's authors
+	  solved this with <b>multi-head attention</b>.
 	</p>
-	
+
 	<p>
-	  Instead of using a single attention mechanism, multiple parallel attention 
-	  layers (or "heads") with different learned weights are applied simultaneously. 
-	  The results from all heads are then concatenated and passed through a 
-	  linear transformation. This allows the model to attend to different 
-	  parts of the input sequence and capture multiple relationships in parallel.
+	  Several attention layers, called <b>heads</b>, run in parallel, each with its own learned weights: one head
+	  might find the subject of a verb, another its object. The outputs of all the heads are concatenated and passed
+	  through a linear transformation. The model can then attend to different parts of the sequence, and capture
+	  several relationships, at once.
 	</p>
 	
         <svg class="dg" viewBox="0 0 940 500" role="img" aria-label="Multi-head attention. The queries, keys and values go to h heads. Each head has its own linear projections of Q, K and V and computes scaled dot-product attention in a smaller space. The outputs of the heads are concatenated and passed through a final linear layer.">
@@ -879,32 +874,29 @@
 	<h2 class="material-heading">Efficiency</h2>
 	
 	<p>
-	  The approach of processing entire sequences using attention eliminates the concept 
-	  of a hidden state that updates recurrently. Instead, each token can directly 
-	  "read" any part of the sequence that is most useful for prediction. In particular, 
-	  the absence of recurrence allows us to apply the layer to the entire sequence 
-	  simultaneously, leveraging matrix multiplications that parallelize efficiently.
+	  Let's take stock. Attention has done away with the hidden state that is updated step by step. Instead, each token
+	  can “read” directly whichever parts of the sequence are most useful for its prediction. And with no recurrence,
+	  the layer can process the entire sequence at once, as matrix multiplications that parallelize efficiently.
 	</p>
-	
+
 	<p>
-	  However, we must consider memory and time complexity costs: since each element in 
-	  the sequence interacts with every other element, it is easy to show that the 
-	  computational complexity of self-attention is 
-	  <span class="math">O(n^2)</span> with respect to sequence length. Additionally, 
-	  naive implementations that construct a full attention matrix also require 
+	  This doesn't come for free. Since every element interacts with every other, it's easy to show that the
+	  computational cost of self-attention grows as
+	  <span class="math">O(n^2)</span> in the sequence length: double the length, and the work goes up four times. A
+	  naive implementation, which builds the full attention matrix, also needs
 	  <span class="math">O(n^2)</span> memory.
 	</p>
-	
+
 	<p>
-	  Optimizing the computational efficiency of attention has led to numerous 
-	  research efforts, both engineering-focused and architectural. Some approaches 
-	  reduce self-attention runtime to linear complexity or significantly improve 
-	  memory efficiency by leveraging GPU memory hierarchy.
+	  Making attention cheaper has kept many researchers busy, in engineering and in architecture. Some methods
+	  bring the running time of self-attention down to linear in the sequence length, and others save a lot of memory
+	  by clever use of the GPU's memory hierarchy (see the <a href="#transformer-cost">extra section</a> at the
+	  end of this page).
 	</p>
-	
+
 	<p>
-	  For example, the graphs below compare the runtime and memory consumption of 
-	  a standard transformer with the mechanism introduced in 
+	  For example, the graphs below compare the running time and memory use of a standard Transformer with those of
+	  the mechanism introduced in
 	  <a href="https://arxiv.org/abs/2004.05150" target="_blank" rel="noopener">Longformer</a>:
 	</p>
 	
@@ -970,13 +962,13 @@
         </svg>
 
         <div class="hint"><div class="hint__header"><i class="fa fa-info-circle hint__icon"></i>Checkpoint</div>
-        <div class="hint__body"><ul><li>What distinct roles do queries, keys and values play?</li><li>Why does self-attention need positional information?</li><li>What is gained and lost when every token can attend to every other token?</li></ul></div></div>
+        <div class="hint__body"><ul><li>What different jobs do queries, keys and values do?</li><li>Why does self-attention need to be told where each token is?</li><li>What do we gain, and what do we pay, when every token can attend to every other token?</li></ul></div></div>
 
         <h1 class="material-heading">Transformers, BERT and GPT</h1>
         <p>
-          Attention is one component of a Transformer block. This section examines how attention, feed-forward layers,
-          residual connections and normalization form complete encoder and decoder architectures. It then compares
-          BERT-style representation learning with GPT-style autoregressive generation and considers applications beyond text.
+          Attention is only one part of a Transformer block. In this section we see how attention, feed-forward layers,
+          residual connections and normalization fit together into complete encoders and decoders. Then we compare
+          BERT's representation learning with GPT's autoregressive generation, and look beyond text.
         </p>
 
         <h2 class="material-heading">From tokens to contextual predictions</h2>
@@ -1003,22 +995,20 @@
           <text class="dg-title" x="926" y="102">task</text>
           <text class="dg-large" x="926" y="128">output</text>
         </svg>
-        <p>The same general pipeline supports different objectives. An encoder can produce contextual representations for classification or retrieval. An autoregressive decoder uses a causal mask and predicts the next token repeatedly. Encoder-decoder models transform one sequence into another, as in translation. The details below explain the operations repeated inside each block.</p>
+        <p>This one pipeline serves different objectives. An encoder produces contextual representations for classification or retrieval. An autoregressive decoder uses a causal mask to predict the next token, again and again. An encoder–decoder model turns one sequence into another, as in translation. Let's open up the block that all of them repeat.</p>
 	<h2 class="material-heading">Inside the Transformer block</h2>
 	
 	<p>
-	  The second component of the transformer block is the <strong>feed-forward network (FFN)</strong>, 
-	  which consists of two fully connected layers applied independently to each element of the 
-	  input sequence. In modern architectures, the size of the intermediate representation 
-	  (i.e., the output of the first layer) is often significantly larger—typically four times 
-	  the output size of the block.
+	  The second component of the Transformer block is the <strong>feed-forward network (FFN)</strong>: two fully
+	  connected layers, applied to each element of the input sequence independently. Attention moves information
+	  between positions, and the FFN then works on each position by itself. In modern architectures its intermediate
+	  representation (the output of the first layer) is usually much larger, typically four times the output size of
+	  the block.
 	</p>
-	
+
 	<p>
-	  Because of this, the computational cost of FFN should not be underestimated: despite 
-	  the quadratic complexity of self-attention, in large models or for short sequences, 
-	  the FFN can take significantly more time than self-attention. Mathematically, the FFN is 
-	  represented as:
+	  So don't underestimate what the FFN costs. Self-attention may be the part with quadratic complexity, but in large
+	  models, or for short sequences, the FFN can take a good deal more time. Written out, the FFN is
 	</p>
 	
 	<div class="math">
@@ -1026,10 +1016,10 @@
 	</div>
 	
 	<p>
-	  The activation function <span class="math">\operatorname{act}</span> in the FFN has varied over time. 
-	  Initially, ReLU was widely used, but the community later adopted 
+	  The activation function <span class="math">\operatorname{act}</span> has changed over the years. ReLU was the
+	  early favourite, but the community later adopted
 	  <a href="https://arxiv.org/abs/1606.08415v4" target="_blank" rel="noopener">GELU</a>
-	  (Gaussian Error Linear Unit), which follows the formula:
+	  (Gaussian Error Linear Unit),
 	</p>
 	
 	<div class="math">
@@ -1038,9 +1028,10 @@
 	
 	<p>
 	  where <span class="math">\Phi</span> is the cumulative distribution function
-	  of the standard normal distribution. Many recent large language models, such as Llama, instead use
-	  a gated variant called <a href="https://arxiv.org/abs/2002.05202" target="_blank" rel="noopener">SwiGLU</a>, which
-	  multiplies the activated output elementwise by a second linear projection of the input.
+	  of the standard normal distribution. As the figure shows, GELU is a smooth cousin of ReLU, with a small dip below
+	  zero. Many recent large language models, such as Llama, use a gated variant called
+	  <a href="https://arxiv.org/abs/2002.05202" target="_blank" rel="noopener">SwiGLU</a> instead, which multiplies the
+	  activated output, element by element, by a second linear projection of the input.
 	</p>
 	
         <svg class="dg" viewBox="0 0 760 400" style="max-width:760px" role="img" aria-label="Three activation functions for x from -4 to 3. ReLU is 0 for negative inputs and x for positive ones. ELU follows x for positive inputs and falls smoothly towards -1 for negative ones. GELU, x times the standard normal distribution function of x, is smooth: it is close to 0 for very negative inputs, dips to about -0.17 near x = -0.75 and approaches x for large inputs.">
@@ -1079,19 +1070,19 @@
         </svg>
 
 	<p>
-	  Let's say a few words about <strong>layer normalization</strong>: as demonstrated in 
-	  several research <a href="https://aclanthology.org/2020.emnlp-main.463/" target="_blank" rel="noopener">papers</a>, its placement within the residual connection is crucial.
-	  The standard transformer architecture employs the <strong>PostLN</strong> formulation, 
-	  where normalization is applied <em>after</em> the residual connection.
+	  Now a few words about <strong>layer normalization</strong>. Exactly where it sits relative to the residual
+	  connection matters a great deal, as several research
+	  <a href="https://aclanthology.org/2020.emnlp-main.463/" target="_blank" rel="noopener">papers</a> have shown.
+	  The original Transformer uses the <strong>PostLN</strong> arrangement, which normalizes <em>after</em> the
+	  residual connection.
 	</p>
-	
+
 	<p>
-	  However, this approach can be quite unstable when training deep models with 
-	  a large number of layers. Instead, an alternative approach, 
-	  <strong>PreLN</strong> (shown on the right in the image below),
-	  applies normalization to the <em>input</em> of each sub-layer (attention or FFN) inside the residual
-	  branch, <span class="math">x + F\bigl(\operatorname{LN}(x)\bigr)</span>, so that the residual connection itself skips the
-	  normalization.
+	  Sadly, PostLN can be quite unstable when we train deep models with many layers. The alternative,
+	  <strong>PreLN</strong> (on the right in the figure below), normalizes the <em>input</em> of each sub-layer
+	  (attention or FFN) inside the residual branch, <span class="math">x + F\bigl(\operatorname{LN}(x)\bigr)</span>, so
+	  that the residual connection itself skips the normalization. The main path through the network is then left
+	  clear, from one layer to the next.
 	</p>
 	
         <svg class="dg" viewBox="0 0 800 600" style="max-width:720px" role="img" aria-label="Two Transformer layers. (a) Post-LN, the original placement: the output of multi-head attention is added to the input x and the sum is normalized, then the same for the feed-forward network, so every layer normalization sits on the main path: x + F(x), then LayerNorm. (b) Pre-LN: the input of each sub-layer is normalized inside its branch, and the branch output is added to the unnormalized main path: x + F(LayerNorm(x)), so the residual path from x_l to x_l+1 has no normalization on it.">
@@ -1161,33 +1152,26 @@
 	<h2 class="material-heading">BERT and GPT</h2>
 	
 	<p>
-	  Transformer-based models wouldn’t be as interesting if almost all modern NLP tasks 
-	  weren’t being solved using this architecture. The rapid rise in popularity of 
-	  <strong>self-attention</strong> was driven by two well-known model families: 
-	  <strong>BERT</strong> and <strong>GPT</strong>. These can be seen as the 
-	  <em>encoder</em> and <em>decoder</em> of the Transformer, which later evolved 
-	  into independent architectures.
+	  Transformers wouldn't be half so interesting if they weren't behind nearly every modern NLP task. The rapid rise
+	  of <strong>self-attention</strong> was driven by two famous families of models, <strong>BERT</strong> and
+	  <strong>GPT</strong>. Think of them as the <em>encoder</em> and the <em>decoder</em> of the Transformer,
+	  each of which later became an architecture in its own right.
 	</p>
-	
+
 	<p>
-	  Chronologically, <a href="https://openai.com/research/language-unsupervised" 
-	  target="_blank" rel="noopener"><strong>GPT</strong></a> (Generative Pretrained Transformer)
-	  was introduced first. It is a standard language model implemented as a stack 
-	  of Transformer <strong>decoder</strong> layers.
+	  <a href="https://openai.com/research/language-unsupervised" target="_blank" rel="noopener"><strong>GPT</strong></a>
+	  (Generative Pretrained Transformer) came first. It is a standard language model, built as a stack of Transformer
+	  <strong>decoder</strong> layers, and its training objective is simply <strong>next-token prediction</strong>: at
+	  each step it performs a multi-class classification over the vocabulary. The one ingredient it can't do without is a
+	  <em>lower-triangular attention mask</em>. Remove the mask and each position can see the future, including the very token it
+	  is meant to predict. The model learns to copy the answer instead of predicting it, a classic case of data leakage.
 	</p>
-	
+
 	<p>
-	  The training objective is simply <strong>next-token prediction</strong>, 
-	  meaning it performs multi-class classification over a vocabulary at each step.
-	  A key feature of GPT is the use of a <em>lower-triangular attention mask</em>: 
-	  without it, future tokens would be visible to past ones, causing a data leakage issue.
-	</p>
-	
-	<p>
-	  The trained model can be used for <strong>text generation</strong> and tasks 
-	  that rely on it. Even <strong>ChatGPT</strong> has the same architecture as the base GPT model.
-	  What differs is the additional training: fine-tuning on instructions and example dialogues, and
-	  reinforcement learning from human feedback (RLHF), which change the model's behaviour substantially.
+	  The trained model can be used for <strong>text generation</strong> and for tasks that rely on it. Even
+	  <strong>ChatGPT</strong> has the same architecture as the base GPT model. What differs is the extra training:
+	  fine-tuning on instructions and example dialogues, and reinforcement learning from human feedback (RLHF), which
+	  change the model's behaviour substantially. We'll meet RLHF again in Week 6.
 	</p>
 	
         <svg class="dg" viewBox="0 0 900 330" role="img" aria-label="GPT is trained to predict the next word. After the words &quot;Attention is not too&quot;, likely next words such as &quot;hard&quot; and &quot;shabby&quot; should get a high probability, and unlikely ones such as &quot;road&quot; and &quot;cat&quot; a low probability.">
@@ -1228,8 +1212,8 @@
         </svg>
 
 	<p>
-	  In code, the loss is the cross-entropy between the predicted distribution and the real next token, at every
-	  position of every sequence in the batch:
+	  In code, the loss is the cross-entropy between the predicted distribution and the token that really comes next,
+	  at every position of every sequence in the batch:
 	</p>
 
 	<pre class="sh_python code-highlight"><code>import torch.nn.functional as F
@@ -1244,31 +1228,19 @@ def gpt_loss(preds, targets):
     return F.cross_entropy(preds.view(B * T, C), targets.view(B * T))</code></pre>
 
 	<p>
-	  As the name suggests, the <strong>Bidirectional Encoder Representations from Transformers (BERT)</strong> 
-	  model differs from GPT in its <strong>bidirectional attention</strong>: this means that while processing 
-	  the input sequence, all tokens can leverage information from each other.
+	  <strong>Bidirectional Encoder Representations from Transformers (BERT)</strong> differs from GPT in just the way
+	  its name suggests, through its <strong>bidirectional attention</strong>. While it processes the input sequence,
+	  every token can use information from every other token, before it and after it.
 	</p>
-	
+
 	<p>
-	  This makes BERT particularly suitable for tasks where predictions need to be made based on 
-	  the entire input without text generation. Examples include <strong>sentence classification</strong> 
-	  and <strong>document similarity search</strong>. However, BERT does not generate text from scratch. 
+	  This makes BERT a natural fit for tasks where a prediction depends on the whole input and no text needs to be
+	  generated, such as <strong>sentence classification</strong> and <strong>document similarity search</strong>. BERT
+	  doesn't generate text from scratch, and it isn't trained to: its training uses two other tasks. In
+	  <strong>masked language modelling</strong> (MLM) it predicts randomly masked words from the context around them,
+	  as the figure below illustrates. In <strong>next sentence prediction</strong> (NSP) it decides whether two
+	  fragments of text really follow one another.
 	</p>
-	
-	<p>
-	  Instead, BERT is trained with two key objectives:
-	</p>
-	
-	<ul>
-	  <li>
-	    <strong>Masked Language Modeling (MLM):</strong> Predicting randomly masked words based on their 
-	    surrounding context (illustrated in the image below).
-	  </li>
-	  <li>
-	    <strong>Next Sentence Prediction (NSP):</strong> Determining whether two text fragments logically 
-	    follow each other.
-	  </li>
-	</ul>
 	
         <svg class="dg" viewBox="0 0 960 500" role="img" aria-label="Masked language modelling, the main training task of BERT. In the input &quot;[CLS] Let’s stick to improvisation in this skit&quot;, 15 percent of the tokens are chosen at random; here &quot;improvisation&quot; is replaced by [MASK]. BERT reads the whole sequence in both directions, and the output at the masked position goes through a feed-forward layer and a softmax over all the words of the vocabulary; training raises the probability of the right word, here 10 percent for &quot;improvisation&quot;.">
           <defs><marker id="dg-bertmlm-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-arrowhead" d="M0,0 L10,5 L0,10 z"/></marker></defs>
@@ -1345,9 +1317,9 @@ def gpt_loss(preds, targets):
         </svg>
 
 	<p>
-	  The key difference between <strong>BERT</strong> and <strong>GPT</strong> models is not just in their training objectives 
-	  or applications but primarily in the <strong>type of attention mechanisms</strong> they use. This distinction is illustrated 
-	  in the image below.
+	  Their objectives and uses differ, but the deepest difference between <strong>BERT</strong> and
+	  <strong>GPT</strong> is the <strong>type of attention</strong> they use, as the figure below shows. In BERT every
+	  position sees every other; in GPT a position sees only itself and the positions before it.
 	</p>
 	
         <svg class="dg" viewBox="0 0 960 420" role="img" aria-label="Two stacks of Transformer layers over four input embeddings E1 to E4 with outputs T1 to T4. Left, BERT: every position of a layer receives information from every position of the layer below, in both directions. Right, GPT: a position receives information only from itself and earlier positions, never from later ones.">
@@ -1437,21 +1409,23 @@ def gpt_loss(preds, targets):
 	<h2 class="material-heading">Training Transformers: building on Week 4</h2>
 
 	<p>
-	  The foundations of mini-batches, epochs, learning rates and optimizers are now introduced in
-	  <a href="../week4/#optimization">Week 4</a>. Transformer training uses the same forward, loss, backward and
-	  update loop. Architecture, scale and the task determine the appropriate settings.
+	  The good news is that training a Transformer needs very little that is new. Mini-batches, epochs, learning rates and
+	  optimizers were all introduced in <a href="../week4/#optimization">Week 4</a>, and a Transformer uses
+	  the same loop: forward pass, loss, backward pass, update. The right settings depend on the architecture, the
+	  scale and the task.
 	</p>
 
 	<p>
-	  Large models may use <b>gradient accumulation</b>: compute gradients on several smaller micro-batches and
-	  combine them before one optimizer update. This can approximate a larger effective batch when one batch will
-	  not fit in memory, provided loss scaling and averaging are handled consistently.
+	  Large models may use <b>gradient accumulation</b>. When one batch won't fit in memory, we compute gradients on
+	  several smaller micro-batches and combine them before one optimizer update. This approximates a larger
+	  effective batch, provided the loss is scaled and averaged consistently.
 	</p>
 
 	<p>
-	  The original Transformer used Adam with a warm-up and decay schedule. These are design choices rather than a
-	  rule that SGD can never train a Transformer. Batch size, initialization, normalization and the learning-rate
-	  schedule interact. For the original setup and equations, see
+	  The original Transformer was trained with Adam and a learning rate that warms up and then decays. These
+	  were design choices, not a law of nature: nothing says SGD can't train a Transformer. Batch size,
+	  initialization, normalization and the learning-rate schedule all interact. For the original setup and
+	  equations, see
 	  <a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Vaswani et al. (2017), Section 5</a>.
 	  Today most large Transformers are trained with AdamW, a variant of Adam with decoupled weight decay.
 	</p>
@@ -1459,32 +1433,31 @@ def gpt_loss(preds, targets):
 	<details>
 	  <summary>Further reading: large-batch optimization</summary>
 	  <p>
-	    <a href="https://arxiv.org/abs/1904.00962" target="_blank" rel="noopener">LAMB</a> is an example of research on
-	    training with large batches. It is not needed for this week’s exercises.
+	    <a href="https://arxiv.org/abs/1904.00962" target="_blank" rel="noopener">LAMB</a> is one example of research on
+	    training with large batches. You won't need it for this week's exercises.
 	  </p>
 	</details>
 
 	<h2 class="material-heading">Transformers Beyond Text</h2>
 	
 	<p>
-	  Naturally, the remarkable success of this family of architectures in various text-related tasks 
-	  did not go unnoticed by researchers in other domains. One of the most prominent areas where 
-	  Transformer-based models have found new applications is undoubtedly <strong>computer vision</strong>.
+	  A success like this doesn't go unnoticed for long. Researchers in other fields soon wanted Transformers of their
+	  own, and one of the most prominent places where they have found new work is <strong>computer vision</strong>.
 	</p>
-	
+
 	<p>
-	  For example, the <a href="https://arxiv.org/abs/2010.11929" target="_blank" rel="noopener">ViT (Vision Transformer)</a>
-	  architecture once broke classification accuracy records on image datasets by leveraging the 
-	  self-attention mechanism for images divided into multiple <strong>patches</strong>—square-shaped segments.
+	  But how do you feed a picture to a model built for sentences? The
+	  <a href="https://arxiv.org/abs/2010.11929" target="_blank" rel="noopener">ViT (Vision Transformer)</a> cuts the
+	  image into square <strong>patches</strong> and treats each patch as a token. By applying self-attention to these
+	  patches, ViT once broke the records for classification accuracy on image datasets.
 	</p>
-	
+
 	<p>
-	  As the authors of the paper explain, the idea of using Transformer architecture in vision 
-	  emerged after observing the success of such models in <strong>NLP</strong>. 
-	  The use of a general approach like <strong>self-attention</strong> allows architectures to 
-	  bypass the need for explicitly encoding task-specific properties (also known as 
-	  <em>inductive bias</em>), provided there is sufficient training time, 
-	  a large number of parameters, and an extensive dataset.
+	  As the paper's authors explain, the idea came from the success of Transformers in <strong>NLP</strong>. A
+	  convolutional network has assumptions about images built into it, for instance that nearby pixels are related.
+	  Such task-specific assumptions are called <em>inductive bias</em>. A general mechanism like
+	  <strong>self-attention</strong> lets an architecture do without them, provided there is enough training time, a
+	  large number of parameters and an extensive dataset.
 	</p>
 
         <svg class="dg" viewBox="0 0 960 470" role="img" aria-label="The Vision Transformer. An image is cut into 9 square patches. Each patch is flattened and mapped by the same linear projection to a vector, and a position embedding numbered 1 to 9 is added. An extra learnable class embedding at position 0 is put in front. The Transformer encoder processes the 10 vectors, and an MLP head turns the output at position 0 into the class of the image, such as bird, ball or car.">
@@ -1582,25 +1555,25 @@ def gpt_loss(preds, targets):
 	<h2 class="material-heading">Transformers in Image Generation and Reinforcement Learning</h2>
 	
 	<p>
-	  Transformers also serve as the foundation for the generative component of the first <strong>DALL-E</strong> (2021),
-	  a model that sparked a wave of research in text-to-image generation. Conceptually, 
-	  it is quite simple: it can be viewed as an autoregressive <strong>"language model"</strong> 
-	  that generates an image one <strong>"visual token"</strong> at a time. (Its successors DALL-E 2 and 3, like
-	  Stable Diffusion, are diffusion models; their denoising networks also use attention.)
+	  Transformers can draw, too. The generative part of the first <strong>DALL-E</strong> (2021), the model that set
+	  off a wave of research in text-to-image generation, is a Transformer, and the idea is surprisingly simple: think
+	  of it as an autoregressive <strong>“language model”</strong> that generates an image one
+	  <strong>“visual token”</strong> at a time. (Its successors DALL-E 2 and 3, like Stable Diffusion, are diffusion
+	  models; their denoising networks use attention too.)
 	</p>
-	
+
 	<p>
-	  Transformers are also applied in <strong>reinforcement learning</strong>. A notable example is the 
-	  <a href="https://arxiv.org/abs/2106.01345" target="_blank" rel="noopener">Decision Transformer</a> paper,
-	  which proposes using autoregressive modeling with this architecture to construct an agent.
+	  Transformers have even reached <strong>reinforcement learning</strong>, which we'll meet in Week 6. A good example
+	  is the <a href="https://arxiv.org/abs/2106.01345" target="_blank" rel="noopener">Decision Transformer</a> paper,
+	  which builds an agent from an autoregressive Transformer.
 	</p>
-	
+
 	<p>
-	  The authors demonstrated that the same approach used for text generation can be applied to 
-	  predicting actions in a dynamic environment. As shown in the image below, the model
-	  sequentially receives triplets of encoded returns-to-go (the total reward still to be collected
-	  from that step on), states and actions, and at each step, it outputs the next action. At test
-	  time, the first return-to-go is set to the return we want the agent to achieve.
+	  Its authors showed that the approach used to generate text can also predict actions in a dynamic environment.
+	  As the figure below shows, the model receives a sequence of encoded triplets, each made of a return-to-go (the
+	  total reward still to be collected from that step on), a state and an action, and at each step it outputs the
+	  next action. The clever part comes at test time. We set the first return-to-go to the return we want the agent
+	  to achieve: in effect, we tell the agent how well we would like it to do.
 	</p>
 	
         <svg class="dg" viewBox="0 0 900 380" style="max-width:860px" role="img" aria-label="The Decision Transformer reads a trajectory as a sequence of tokens: for each time step the return-to-go R-hat, the state s and the action a. Each token gets an embedding plus a positional encoding, a causal Transformer processes the sequence, and a linear decoder turns the output at each state token into a prediction of the action of that step.">
@@ -1822,12 +1795,11 @@ print(generator("The best way to learn programming is", max_new_tokens=20, do_sa
 	<h2 class="material-heading">Running Language Models Locally</h2>
 
         <p>
-          The exercises below let you run language models on your own computer.
-          Running a small or quantized model does not require an expensive GPU.
-          Training a modern large language model from scratch is a very different
-          task: it requires enormous datasets, memory, and costly clusters of GPUs.
-          We will therefore use small models to explore the same basic ideas on an
-          accessible scale.
+          In the exercises below you'll run language models on your own computer. You don't need an expensive GPU:
+          a small model, or a quantized one (stored with fewer bits per number), runs on an ordinary
+          machine. Training a modern large language model from scratch is another matter: it takes enormous
+          datasets, a great deal of memory and costly clusters of GPUs. So we'll use small models, which show the same
+          basic ideas at a scale we can afford.
         </p>
 
         <!-- Exercise 5.1 -->
@@ -2031,24 +2003,22 @@ for result in generator(
         <p>
           Andrej Karpathy's
           <a href="https://github.com/karpathy/nanoGPT" target="_blank" rel="noopener">nanoGPT</a>
-          is deprecated and no longer maintained. The repository is still useful
-          because it is small enough to inspect. The core ideas are still the ones
-          used in modern GPT systems: Transformer blocks, causal self-attention,
-          next-token prediction, sampling, and fine-tuning.
+          is deprecated and no longer maintained, so why use it? Because it is small enough to read, and its core
+          ideas are still the ones that modern GPT systems use: Transformer blocks, causal self-attention, next-token
+          prediction, sampling and fine-tuning.
         </p>
 
         <p>
-          To make these exercises reproducible, use the fixed commit shown below
-          instead of the changing default branch. We use the smallest GPT-2
-          checkpoint and short runs so a laptop CPU is enough.
+          So that everyone gets the same results, use the fixed commit shown below, not the default branch, which
+          keeps changing. We use the smallest GPT-2 checkpoint and short runs, so a laptop CPU is enough.
         </p>
 
         <figure class="viz" data-viz="sampling">
           <figcaption class="viz__caption">
-            How nanoGPT picks the next token: it divides the model's scores (logits) by the
-            <code>temperature</code>, keeps only the <code>top_k</code> largest, turns them into probabilities with
-            softmax, and draws one token at random. Low temperatures concentrate the probability on the most likely
-            tokens; high temperatures spread it out. The scores here are made up for illustration.
+            How does nanoGPT pick the next token? It divides the model's scores (the logits) by the
+            <code>temperature</code>, keeps only the <code>top_k</code> largest, turns them into probabilities with a
+            softmax and draws one token at random. Turn the temperature down and the probability piles up on the most
+            likely tokens; turn it up and it spreads out. The scores here are made up for illustration.
           </figcaption>
         </figure>
 
@@ -2350,24 +2320,24 @@ I do this to you:</pre>
 
 
         <div class="hint"><div class="hint__header"><i class="fa fa-info-circle hint__icon"></i>Checkpoint</div>
-        <div class="hint__body"><ul><li>Why does an autoregressive decoder use a causal mask?</li><li>How do the training objectives of BERT and GPT differ?</li><li>Which parts of the Transformer remain useful for images, actions or other non-text data?</li></ul></div></div>
+        <div class="hint__body"><ul><li>Why does an autoregressive decoder need a causal mask?</li><li>How does the training objective of BERT differ from that of GPT?</li><li>Which parts of the Transformer stay useful when the data are images, actions or anything else that isn't text?</li></ul></div></div>
 
         <h1 class="material-heading">Foundation models and generative applications</h1>
         <h2 class="material-heading">From task-specific models to foundation models</h2>
         <p>
-          A task-specific model is trained for one defined input-output problem. A <b>foundation model</b> is pretrained
-          on broad data at sufficient scale to support many downstream tasks. The term was developed systematically in
-          the <a href="https://arxiv.org/abs/2108.07258" target="_blank" rel="noopener">Stanford report on foundation models</a>.
-          The same base model can be adapted for
-          classification, retrieval, generation, question answering or interaction. This reuse changes the unit of
-          AI development: practitioners increasingly select, prompt, adapt and evaluate pretrained models rather than
-          train every system from scratch.
+          Suppose you need a spam filter. Traditionally, you'd train one: a <i>task-specific</i> model, built for one
+          well-defined input–output problem. A <b>foundation model</b> is different. It is pretrained on broad data, at
+          a scale large enough to support many downstream tasks. The term was developed systematically in the
+          <a href="https://arxiv.org/abs/2108.07258" target="_blank" rel="noopener">Stanford report on foundation models</a>.
+          One base model can be adapted for classification, retrieval, generation, question answering or interaction,
+          and this reuse has changed AI development. More and more, practitioners select, prompt, adapt and evaluate
+          pretrained models instead of training every system from scratch.
         </p>
         <p>
-          Scale alone does not define a foundation model. The central feature is broad transfer. Pretraining learns
-          representations and behavioural regularities from a general objective, such as predicting missing or next
-          tokens. Downstream use then specifies the task through prompts, demonstrations, retrieved context or
-          additional training.
+          Size alone doesn't make a foundation model. What defines it is broad transfer. Pretraining with a general
+          objective, such as predicting missing or next tokens, teaches the model representations and regularities of
+          behaviour. The downstream use then specifies the task, through prompts, demonstrations, retrieved context or
+          further training.
         </p>
 
         <svg class="dg" viewBox="0 0 980 300" role="img" aria-label="A foundation model is pretrained on broad data with a general objective; the same model then supports many downstream uses: prompting or retrieval, fine-tuning or adaptation, and embedding or generation.">
@@ -2392,22 +2362,24 @@ I do this to you:</pre>
           <tr><td>Parameter-efficient tuning</td><td>A small set of added or selected parameters</td><td>Cheaper adaptation with less freedom than full fine-tuning</td></tr>
         </table>
         <p>
-          Transfer works when knowledge acquired during pretraining is relevant to the new task. It can fail under
-          domain shift, unfamiliar languages or modalities, and tasks requiring knowledge absent from the training
-          data. Adaptation must therefore be evaluated on the actual population and setting in which the system will operate.
+          Transfer works when what the model learned in pretraining is relevant to the new task. It can fail under
+          domain shift, in unfamiliar languages or modalities, and on tasks that need knowledge the training data never
+          contained. So an adapted model must be tested on the population, and in the setting, where it will actually
+          work.
         </p>
 
         <h2 class="material-heading">Multimodal foundation models</h2>
         <p>
-          Multimodal models connect representations from text, images, audio, video, actions or sensor data. Some map
-          different modalities into a shared embedding space, making cross-modal retrieval possible. Others accept
-          several modalities as context and generate text, images, audio or actions. A vision-language model, for
-          example, may answer questions about an image because visual features have been aligned with language representations.
+          Multimodal models connect representations of text, images, audio, video, actions or sensor data. Some map
+          different modalities into one shared embedding space, so that a photo and its caption land close together,
+          making cross-modal retrieval possible. Others take several modalities as context and generate text, images,
+          audio or actions. A vision-language model, for example, can answer questions about an image because its
+          visual features have been aligned with language representations.
         </p>
         <p>
-          Multimodality does not guarantee a unified understanding of the world. Models may rely on shortcuts, miss
-          spatial or temporal relations, or produce fluent descriptions unsupported by the input. Evaluation should
-          test grounding, robustness and performance across modalities rather than assess language quality alone.
+          Multimodality doesn't guarantee a unified understanding of the world. A model may rely on shortcuts, miss
+          spatial or temporal relations, or fluently describe things that aren't in the input. So test its grounding,
+          robustness and performance in every modality, not just its language.
         </p>
 
         <svg class="dg" viewBox="0 0 960 300" role="img" aria-label="Text, images, audio and video or actions are connected through a shared or aligned representation.">
@@ -2424,32 +2396,29 @@ I do this to you:</pre>
 
         <h2 class="material-heading">Generative models</h2>
         <div class="hint"><div class="hint__header"><i class="fa fa-info-circle hint__icon"></i>Connection to Week 4</div>
-          <div class="hint__body"><p>The encoder–decoder and latent-code introduction
-            now appears in <a href="../week4/#autoencoders">Week 4's autoencoder section</a>.
-            Here we extend that foundation to sampling and generative models.
-            Reconstruction by a standard autoencoder alone does not guarantee that
-            random latent vectors produce realistic new samples. The graded
-            autoencoder exercise below remains in Week 5.</p></div></div>
+          <div class="hint__body"><p>Encoders, decoders and latent codes were introduced in
+            <a href="../week4/#autoencoders">Week 4's autoencoder section</a>. Here we build on them to sample new
+            data with generative models. One warning before we start: an autoencoder that reconstructs its inputs
+            well gives no guarantee that random latent vectors will decode to realistic new samples. The graded
+            autoencoder exercise is still here in Week 5, below.</p></div></div>
 
 	
 	<p>
-	  Up until now, you have studied machine learning models that primarily predict certain characteristics of objects, 
-	  such as class labels or regression targets. These types of tasks are referred to as 
-	  <strong>discriminative modeling</strong>.
+	  So far, most of the models in this course have predicted some property of an object: its class label, say, or a
+	  regression target. Tasks like these are called <strong>discriminative modelling</strong>.
 	</p>
-	
+
 	<p>
-	  However, there are also inverse problems where an object needs to be created based on certain characteristics 
-	  or the probability distribution of objects needs to be estimated. This is known as 
-	  <strong>generative modeling</strong>—the key aspects of which we will explore in this section.
+	  Now turn the problem around. Can we create an object that has given characteristics? Or can we estimate the
+	  probability distribution of the objects themselves? This is <strong>generative modelling</strong>,
+	  and it's the subject of this section.
 	</p>
-	
+
 	<p>
-	  Training generative models is significantly more challenging than training discriminative models. 
-	  The latter operate with much simpler distributions. For instance, predicting the probability of a specific digit 
-	  appearing in an image is much easier than generating an image with the desired digit. 
-	  Despite these challenges, generative models have achieved remarkable success in recent years, 
-	  enabling the creation of images that are nearly indistinguishable from real photographs.
+	  It's a much harder problem, because discriminative models deal with far simpler distributions. Saying which digit
+	  an image shows means choosing among ten answers. Drawing a convincing image of a given digit means making every
+	  pixel fit with all the others. Even so, generative models have been remarkably successful in recent years, and
+	  can now create images that are nearly indistinguishable from real photographs.
 	</p>
 	
         <svg class="dg" viewBox="0 0 960 400" role="img" aria-label="Left, a discriminative model learns the boundary between dogs (circles) and cats (squares): it answers which class an example belongs to. Right, a generative model learns where the examples of each class lie, the distribution of the data, shown as contours; it can say how probable an example is and sample a new example, such as the new cat marked with a star.">
@@ -2482,74 +2451,67 @@ I do this to you:</pre>
         </svg>
 
 	<p>
-	  Generative models help solve a variety of tasks, which we will explore further. 
-	  The most fundamental task is approximating the data distribution and generating new data.
+	  Generative models can do many things, as we'll see. The most basic is to approximate the distribution of the
+	  data and to generate new data from it.
 	</p>
-	
+
 	<p>
-	  Suppose we have a dataset of handwritten digit images. We assume that this dataset is sampled 
-	  from a larger population (i.e., the entire set of possible images). Our goal is to model the 
-	  distribution of this population in some way.
+	  Suppose we have a dataset of images of handwritten digits. We assume that it was sampled from a much larger
+	  population, the set of all possible images, and our goal is to model the distribution of that population. There
+	  are two ways to go about it.
 	</p>
-	
-	<p>
-	  We can achieve this using two approaches:
-	</p>
-	
+
 	<ul>
 	  <li>
-	    <strong>Explicit modeling:</strong> In this case, we construct and estimate the probability 
-	    density function <span class="math">p(x)</span>. From this distribution, we can sample new objects. 
-	    Autoregressive models and normalizing flows can compute <span class="math">p(x)</span> exactly; variational
-	    autoencoders and diffusion models are trained on a lower bound of <span class="math">\log p(x)</span>, so their
-	    density is only approximate.
-	    Examples of such models include:
+	    In <strong>explicit modelling</strong> we construct and estimate the probability density function
+	    <span class="math">p(x)</span>, and then sample new objects from it. Autoregressive models and normalizing flows
+	    can compute <span class="math">p(x)</span> exactly; variational autoencoders and diffusion models are trained on
+	    a lower bound of <span class="math">\log p(x)</span>, so their density is only approximate. The main families
+	    are these:
 	    <ul>
-	      <li>Autoregressive models (e.g., 
-	        <a href="https://arxiv.org/pdf/1701.05517" target="_blank" rel="noopener">PixelCNN++</a>,
+	      <li>Autoregressive models (for example
+	        <a href="https://arxiv.org/pdf/1701.05517" target="_blank" rel="noopener">PixelCNN++</a> and the
 	        <a href="https://arxiv.org/pdf/1906.02634" target="_blank" rel="noopener">Video Transformer</a>)</li>
 	      <li>Diffusion models</li>
 	      <li>Models based on normalizing flows</li>
 	      <li>Variational autoencoders</li>
 	    </ul>
 	  </li>
-	  
+
 	  <li>
-	    <strong>Implicit modeling:</strong> In this approach, we do not directly estimate the 
-	    probability density function, but we can still sample new objects from the learned 
-	    distribution. In our example of handwritten digits, we would be able to generate similar 
-	    images. A notable example of such models is 
-	    <strong>Generative Adversarial Networks (GANs)</strong>.
+	    In <strong>implicit modelling</strong> we never estimate the density directly, but we can still sample new
+	    objects from the learned distribution. In our example, we could generate new images of digits without being able
+	    to say how probable any particular image is. The best-known example is the <strong>generative adversarial
+	    network (GAN)</strong>.
 	  </li>
 	</ul>
-	
+
 	<h3>Discriminative vs. Generative Models</h3>
-	
+
 	<p>
-	  Let's formalize the difference between discriminative and generative tasks. In discriminative 
-	  modeling, given an object <span class="math">x</span> and a label <span class="math">y</span>, we typically want to 
-	  estimate the conditional probability <span class="math">p(y \mid x)</span>.
+	  Let's make the difference precise. In discriminative modelling we are given an object <span class="math">x</span>
+	  and a label <span class="math">y</span>, and we usually want to estimate the conditional probability
+	  <span class="math">p(y \mid x)</span>: given this picture, how likely is it to show a cat?
 	</p>
-	
+
 	<p>
-	  In generative modeling, the goal is the opposite: to recover the probability 
-	  <span class="math">p(x)</span> or <span class="math">p(x \mid y)</span>. Here, <span class="math">y</span> can represent either a class 
-	  label or another object. For example, if we aim to generate images based on a textual 
-	  description, the images would be <span class="math">x</span>, and the text would be <span class="math">y</span>.
+	  Generative modelling goes the other way. Its goal is to recover <span class="math">p(x)</span> or
+	  <span class="math">p(x \mid y)</span>: what do pictures of cats look like? Here <span class="math">y</span> can be a
+	  class label or another object altogether. If we want to generate images from a text description, for example,
+	  the images are <span class="math">x</span> and the text is <span class="math">y</span>.
 	</p>
 
 	<h2 class="material-heading">Interpolations in Latent Space</h2>
 	
 	<p>
-	  Most generative models allow sampling of new objects. Typically, after training a generative 
-	  model, we obtain a <strong>generator</strong>—a function that outputs an object.
+	  Most generative models let us sample new objects. Training one usually leaves us with a
+	  <strong>generator</strong>, a function whose output is an object.
 	</p>
-	
+
 	<p>
-	  In models such as <strong>Generative Adversarial Networks (GANs)</strong>, 
-	  <strong>diffusion models</strong>, and <strong>variational autoencoders (VAEs)</strong>, the 
-	  generator takes a vector of random values from a simple probability distribution (e.g., normal 
-	  or uniform) as input. This can be expressed as:
+	  In <strong>generative adversarial networks (GANs)</strong>, <strong>diffusion models</strong> and
+	  <strong>variational autoencoders (VAEs)</strong>, the generator takes as its input a vector of random values,
+	  drawn from a simple probability distribution such as a normal or a uniform distribution. In symbols,
 	</p>
 	
 	<div class="math">
@@ -2557,20 +2519,20 @@ I do this to you:</pre>
 	</div>
 	
 	<p>
-	  where <span class="math">x</span> is the generated object, <span class="math">G</span> is the generator function, and 
-	  <span class="math">z</span> is the vector of random values. The space in which <span class="math">z</span> exists is 
+	  where <span class="math">x</span> is the generated object, <span class="math">G</span> is the generator and
+	  <span class="math">z</span> is the vector of random values. The space where <span class="math">z</span> lives is
 	  called the <strong>latent space</strong>.
-	</p>
-	
-	<p>
-	  The distribution of <span class="math">z</span> is usually predefined before model training and remains 
-	  unchanged during the process. Since we know the distribution, we can sample as many different 
-	  <span class="math">z</span> values as needed.
 	</p>
 
 	<p>
-	  Consider two vectors <span class="math">z_1</span> and <span class="math">z_2</span> from the latent space and their 
-	  corresponding generated objects:
+	  We usually fix the distribution of <span class="math">z</span> before training, and it stays the same throughout.
+	  Since we know it, we can draw as many different values of <span class="math">z</span> as we like, and each gives
+	  us a new object.
+	</p>
+
+	<p>
+	  Now for something rather lovely. Take two vectors <span class="math">z_1</span> and <span class="math">z_2</span> in
+	  the latent space, and the objects they generate,
 	</p>
 	
 	<div class="math">
@@ -2578,31 +2540,28 @@ I do this to you:</pre>
 	</div>
 	
 	<p>
-	  Since <span class="math">z_1</span> and <span class="math">z_2</span> are two points in the latent space, we can draw a 
-	  line between them. The points on this line also belong to the latent space. If we move along 
-	  this line and use these intermediate points as input to the generator, we obtain a smoothly 
-	  transitioning generated object.
+	  Since <span class="math">z_1</span> and <span class="math">z_2</span> are points in the latent space, we can draw a
+	  straight line between them, and every point on the line belongs to the latent space too. Walk along the line,
+	  feeding each point to the generator, and the generated object changes smoothly from one to the other. In the
+	  picture below, one face turns gradually into another:
 	</p>
 
 	<img src="../img/material/part5/latent_interpolation-1200.webp" srcset="../img/material/part5/latent_interpolation-1200.webp 1200w, ../img/material/part5/latent_interpolation.webp 2082w" sizes="(min-width: 992px) 583px, 70vw" 
 	     alt="Latent Space Interpolation" width="70%" loading="lazy" decoding="async" style="aspect-ratio: 2082 / 820">
 
 	<p>
-	  In the example above, we considered movement along a straight line, but in practice, 
-	  interpolation can follow a more complex trajectory.
+	  Here we walked along a straight line, but in practice the path of an interpolation can be more complicated.
 	</p>
-	
+
 	<p>
-	  Manipulations in the latent space allow not only for smooth transitions between objects 
-	  but also for <strong>editing generated objects</strong>. Typically, in such cases, it is 
-	  necessary to identify directions in the latent space that correspond to specific attributes 
-	  of the generated objects.
+	  The latent space is good for more than smooth transitions: we can also use it to <strong>edit generated
+	  objects</strong>. For this we usually need to find directions in the latent space that correspond to particular
+	  attributes of the objects.
 	</p>
-	
+
 	<p>
-	  For example, one could find a direction responsible for <strong>hair color</strong> or 
-	  <strong>smiling expressions</strong> in human face generation. We will explore these 
-	  methods in more detail in the sections dedicated to specific models.
+	  In a model that generates human faces, for example, one direction might control <strong>hair colour</strong>
+	  and another a <strong>smile</strong>. We'll touch on this kind of control again when we come to GANs.
 	</p>
 
         <!-- Exercise 5.5 -->
@@ -2749,62 +2708,61 @@ I do this to you:</pre>
 	<h2 class="material-heading">Applications of Generative Models</h2>
 	
 	<p>
-	  Why would one need to generate new data or estimate its density? The simplest example is 
-	  <strong>data augmentation</strong>, which helps prevent overfitting and improves the 
-	  generalization ability of a model.
+	  Why would anyone want to generate new data, or estimate its density? The simplest answer is
+	  <strong>data augmentation</strong>, which helps to prevent overfitting and improves how well a model
+	  generalizes.
 	</p>
-	
+
 	<p>
-	  Simple data augmentations such as random shifts, rotations, scaling, color, and contrast 
-	  adjustments are widely used in almost all machine learning methods. However, 
-	  <strong>generative models</strong> provide a more advanced form of data augmentation that 
-	  can significantly expand a dataset or enrich it with completely new elements.
+	  Simple augmentations, such as random shifts, rotations and scaling, or changes of colour and contrast, are used
+	  almost everywhere in machine learning. A cat that has been rotated a little is still a cat, so the model gets a
+	  new training example for free. <strong>Generative models</strong> take the idea much further: they can expand a
+	  dataset enormously, or enrich it with completely new examples.
 	</p>
-	
+
 	<p>
-	  For instance, a generative model that applies <strong>style transfer</strong>—transferring 
-	  the style of one image onto another—can be used to train more robust classification models. 
-	  In <a href="https://www.nature.com/articles/s41598-019-52737-x" target="_blank" rel="noopener">
-	  a study by Sandfort et al.</a>, generative neural networks were used for data augmentation 
-	  to improve the quality of segmentation in CT scans.
+	  A generative model that performs <strong>style transfer</strong>, painting the style of one image onto
+	  another, can be used to train classifiers that cope better with unfamiliar images. In
+	  <a href="https://www.nature.com/articles/s41598-019-52737-x" target="_blank" rel="noopener">a study by Sandfort et al.</a>,
+	  generative neural networks were used for data augmentation to improve the segmentation of CT scans.
 	</p>
-	
+
 	<p>
-	  Additionally, generative models are widely applied in various 
-	  <strong>image editing tasks</strong>. They are used to <strong>enhance image resolution</strong>, 
-	  a problem known as <em>super-resolution</em>.
+	  Generative models are also used for many kinds of <strong>image editing</strong>. One of them is to
+	  <strong>increase the resolution of an image</strong>, a problem known as <em>super-resolution</em>.
 	</p>
-	
+
 	<p>
-	  In the image below, the original picture (original) was first reduced in size by a factor 
-	  of four and then restored to its original dimensions using different methods. It is evident 
-	  that <strong>SRGAN</strong>—a method based on Generative Adversarial Networks (GANs)—performs 
-	  significantly better than the traditional bicubic interpolation method, which often results 
-	  in a blurry image.
+	  In the image below, the original picture (on the right) was first shrunk by a factor of four and then restored
+	  to its original size by different methods. You can see at a glance that <strong>SRGAN</strong>, a method based
+	  on generative adversarial networks, does far better than traditional bicubic interpolation, which leaves the
+	  image blurry. But look at the first number in brackets, the PSNR (peak signal-to-noise ratio), which measures
+	  the error pixel by pixel. By that measure SRGAN does slightly worse than bicubic interpolation. A pixel-by-pixel
+	  error punishes sharp detail that is plausible but not exactly right, and lets blur, which hedges its bets, off
+	  lightly. Our eyes judge the other way round.
 	</p>
 	
 	<img src="../img/material/part5/super-resolution-1200.webp" srcset="../img/material/part5/super-resolution-1200.webp 1200w, ../img/material/part5/super-resolution.webp 2542w" sizes="(min-width: 992px) 583px, 70vw" alt="Super-resolution example using SRGAN" width="70%" loading="lazy" decoding="async" style="aspect-ratio: 2542 / 1216">
 
 	<p>
-	  Generative models can be used to <strong>fill in missing parts of images</strong>. 
-	  This is particularly useful when we want to remove unwanted objects or people 
-	  from a photo and need to seamlessly fill the empty spaces left after their removal. 
-	  This feature is already available in some modern smartphones.
+	  Generative models can also <strong>fill in missing parts of images</strong>. Suppose a stranger has wandered into
+	  your holiday photo. You remove them, and the model fills the hole they leave with a background that looks as if
+	  it had always been there. Some modern smartphones already do this.
 	</p>
 	
 	<img src="../img/material/part5/image-inpainting-1200.webp" srcset="../img/material/part5/image-inpainting-1200.webp 1200w, ../img/material/part5/image-inpainting.webp 1616w" sizes="(min-width: 992px) 583px, 70vw" alt="Example of image inpainting using generative models" width="70%" loading="lazy" decoding="async" style="aspect-ratio: 1616 / 1084">
 
 	<p>
-	  In recent years, models that generate images based on textual descriptions 
-	  have significantly improved. Some of the most well-known models include:
+	  Models that generate images from text descriptions have improved enormously in recent years. Here are some of
+	  the best known:
 	</p>
-	
+
 	<ul>
 	  <li>
-	    <strong>Stable Diffusion</strong> – Openly available models from Stability AI. The first version (2022)
+	    <strong>Stable Diffusion</strong> – openly available models from Stability AI. The first version (2022)
 	    brought text-to-image generation to people's own computers. The latest, Stable Diffusion 3.5 (2024), is
-	    free for research and for organisations with less than $1 million in annual revenue (Stability AI Community
-	    License), so it is not open source in the OSI sense.
+	    free for research and for organizations with less than $1 million in annual revenue (Stability AI Community
+	    License), so it isn't open source in the OSI sense.
 	    <a href="https://github.com/Stability-AI/sd3.5" target="_blank" rel="noopener">GitHub</a>
 	  </li>
 	  <li>
@@ -2813,10 +2771,10 @@ I do this to you:</pre>
 	    <a href="https://en.wikipedia.org/wiki/GPT_Image" target="_blank" rel="noopener">More Info</a>
 	  </li>
 	  <li>
-	    <strong>Midjourney</strong> – Available via its website and Discord.
+	    <strong>Midjourney</strong> – available through its website and Discord.
 	  </li>
 	  <li>
-	    <strong>Imagen</strong> – A text-to-image model by Google AI. 
+	    <strong>Imagen</strong> – a text-to-image model by Google AI.
 	    <a href="https://imagen.research.google/" target="_blank" rel="noopener">More Info</a>
 	  </li>
 	</ul>
@@ -2825,32 +2783,32 @@ I do this to you:</pre>
 
 	<div class="note">
 	  <p>
-	    <b>Note:</b> Text-to-image generation has changed a lot since this section was written. As of November 2026,
-	    the best-known image generators are built into multimodal chat assistants: OpenAI's GPT Image in ChatGPT and
-	    Google's Gemini image models, known as "Nano Banana". Because the model that follows the conversation also
-	    makes the picture, you can refine an image over several turns, and text in images now usually comes out
-	    spelled right. OpenAI describes its image generation as autoregressive, like the first DALL-E above, rather
-	    than as a diffusion model.
+	    This field moves fast, and text-to-image generation has changed a lot since this section was first written. As
+	    of November 2026, the best-known image generators are built into multimodal chat assistants: OpenAI's GPT
+	    Image in ChatGPT and Google's Gemini image models, known as “Nano Banana”. Because the model that follows the
+	    conversation also makes the picture, you can refine an image over several turns, and text in images now
+	    usually comes out spelled correctly. OpenAI describes its image generation as autoregressive, like the first
+	    DALL-E above, and not as a diffusion model.
 	  </p>
 	  <p>
-	    Leading openly available models, such as
+	    The leading openly available models, such as
 	    <a href="https://github.com/black-forest-labs/flux2" target="_blank" rel="noopener">FLUX.2</a> from Black
 	    Forest Labs (founded by researchers behind Stable Diffusion) and
 	    <a href="https://github.com/QwenLM/Qwen-Image" target="_blank" rel="noopener">Qwen-Image</a> from Alibaba,
-	    still turn noise into an image step by step, as diffusion models do, but they replace the convolutional
-	    U-Net of the original Stable Diffusion with a Transformer, the architecture from the first part of this
-	    week. Similar models now generate video with sound, for example Google's Veo and OpenAI's Sora.
+	    still turn noise into an image step by step, as diffusion models do. But they replace the convolutional U-Net
+	    of the original Stable Diffusion with a Transformer, the architecture from the first part of this week.
+	    Similar models now generate video with sound, for example Google's Veo and OpenAI's Sora.
 	  </p>
 	</div>
 
 	<p>
-	  There are now dedicated databases for AI-generated images:
+	  There are now whole databases of AI-generated images, such as
 	  <a href="https://lexica.art/" target="_blank" rel="noopener">Lexica</a> and
 	  <a href="https://openart.ai/" target="_blank" rel="noopener">Openart</a>.
 	</p>
-	
+
 	<p>
-	  The availability of such models has led to numerous applications, including:
+	  With such models widely available, the applications have multiplied. Here are a few:
 	</p>
 	
 	<ul>
@@ -2875,14 +2833,14 @@ I do this to you:</pre>
 	</ul>
 	
 	<p>
-	  Additionally, some models allow combining multiple tasks, such as inpainting based on text descriptions. 
-	  For example, removing an object from an image and instructing the model on what should be drawn in its place.
+	  Some models combine several tasks, such as inpainting guided by text: you remove an object from an image and
+	  tell the model, in words, what to draw in its place.
 	</p>
 	
 	<img src="../img/material/part5/ai-image-editing-1200.webp" srcset="../img/material/part5/ai-image-editing-1200.webp 1200w, ../img/material/part5/ai-image-editing.webp 2560w" sizes="(min-width: 992px) 583px, 70vw" alt="AI-powered image editing" width="70%" loading="lazy" decoding="async" style="aspect-ratio: 2560 / 512">
 
 	<p>
-	  Based on this technology, several image editors with built-in generative models have emerged:
+	  Several image editors with generative models built in have grown out of this technology:
 	</p>
 	
 	<ul>
@@ -2902,56 +2860,50 @@ I do this to you:</pre>
 
 	<div class="note">
 	  <p>
-	    <b>Note:</b> As of November 2026, removing objects with inpainting is a standard feature of the photo apps on
-	    phones, for example Magic Eraser in Google Photos, Generative Edit on Samsung Galaxy phones and Clean Up in
-	    Apple Photos. The chat assistants in the note above go further: they edit an image from an instruction
-	    alone, such as "remove the people in the background and make it evening", without the user marking the area
-	    to change. Openly available models such as FLUX.1 Kontext and Qwen-Image-Edit can do this too.
+	    As of November 2026, removing objects by inpainting is a standard feature of the photo apps on phones, for
+	    example Magic Eraser in Google Photos, Generative Edit on Samsung Galaxy phones and Clean Up in Apple Photos.
+	    The chat assistants of the earlier note go further. They edit an image from an instruction alone, such as
+	    “remove the people in the background and make it evening”, without the user having to mark the area to
+	    change. Openly available models such as FLUX.1 Kontext and Qwen-Image-Edit can do this too.
 	  </p>
 	</div>
-	
+
 	<p>
-	  Modern generative models have achieved remarkable quality and are now being actively used
-	  in real-world applications, as we have described throughout this section.
+	  As this tour has shown, modern generative models produce remarkably good results, and they are now used in
+	  earnest, in real applications.
 	</p>
 
         <h2 class="material-heading" id="generative-adversarial-networks">Generative adversarial networks</h2>
 	
 	<p>
-	  Generative Adversarial Networks (GANs) are a broad class of generative models 
-	  that are trained alongside another network that attempts to distinguish 
-	  generated objects from real ones. 
+	  How do you teach a network to make convincing images when nobody can say what makes an image convincing? Hire a
+	  critic. <strong>Generative adversarial networks</strong> (GANs) are a broad class of generative models, each
+	  trained alongside a second network that tries to tell generated objects from real ones.
 	</p>
 
 	<p>
-	  <b>Original source:</b>
+	  The idea goes back to
 	  <a href="https://arxiv.org/abs/1406.2661" target="_blank" rel="noopener">Goodfellow et al. (2014), Generative
-	  Adversarial Networks</a>. A GAN specifies competing generator and discriminator objectives. It does not
-	  prescribe one particular neural architecture.
-	</p>
-	
-	<p>
-	  In this section, we will cover the fundamentals of GANs, provide an intuitive 
-	  explanation of their working principles, and explore numerous techniques 
-	  and modifications that enhance the original approach in the most successful models.
-	</p>
-	
-	<p>
-	  Additionally, we will showcase various practical applications where 
-	  Generative Adversarial Networks have been effectively utilized.
+	  Adversarial Networks</a>. A GAN specifies competing objectives for a generator and a discriminator, and
+	  prescribes no particular neural architecture.
 	</p>
 
 	<p>
-	  The simplest and most effective design of generative models that can only sample 
-	  but not estimate density is the transformation of one set of random variables into another.
+	  In this section we'll cover the fundamentals of GANs, explain intuitively how they work, look at the techniques
+	  and modifications that improve on the original approach in the most successful models, and see where GANs have
+	  been put to use.
+	</p>
+
+	<p>
+	  If a model only has to sample, never to estimate a density, the simplest and most effective design transforms
+	  one set of random variables into another: noise in, image out.
 	</p>
 
 	<h3 class="material-heading">Fundamentals of GAN training</h3>
 	
 	<p>
-	  Generative Adversarial Networks (GANs) are implicit generative models. 
-	  This means they do not explicitly estimate the probability density of the data 
-	  but instead learn to sample from the data distribution.
+	  GANs are <em>implicit</em> generative models. They never write down the probability density of the data; what
+	  they learn is how to sample from it.
 	</p>
 	
         <svg class="dg" viewBox="0 0 960 470" role="img" aria-label="The training of a GAN. Random noise z goes into the generator G, the counterfeiter, which turns it into fake examples G(z). The discriminator D, the police, gets fake examples and real examples from the training data and gives the probability that its input is real. Two updates close the loop: D is trained to call real examples real and fake ones fake, and G is trained, through the judgement of D, to make D call its fakes real. On the generator stands a cartoon counterfeiter holding a 3-euro note, on the discriminator a police officer with a magnifying glass.">
@@ -3015,78 +2967,72 @@ I do this to you:</pre>
         </svg>
 	
 	<p>
-	  A classical analogy for how GANs learn is the scenario of a counterfeiter and a policeman. 
-	  The counterfeiter's goal is to create counterfeit banknotes that the policeman cannot distinguish from real ones. 
-	  The policeman's task is to learn how to differentiate the counterfeit banknotes from the authentic ones.
+	  The classic way to picture how a GAN learns is a story about a counterfeiter and a police officer. The
+	  counterfeiter wants to print banknotes that the police can't tell from real ones. The officer wants to learn to
+	  tell them apart.
 	</p>
-	
+
 	<p>
-	  To understand how GANs train, imagine the following thought experiment:
-	  Suppose the counterfeiter and the policeman are friends who decide to improve their skills together. 
-	  The counterfeiter creates several fake banknotes and shows them to the policeman. 
-	  The policeman then evaluates them and informs the counterfeiter which ones he thinks are fake and which ones appear real. 
-	  The counterfeiter remembers this feedback and improves the fake banknotes accordingly for the next round. 
-	  At the same time, the policeman also learns: he keeps track of the fake notes he has seen to refine his ability to distinguish real from fake.
+	  Now add a twist. Suppose the two are friends, and they decide to get better at their jobs together. The
+	  counterfeiter prints a few fake notes and shows them to the officer, who studies them and says which look fake
+	  and which look real. The counterfeiter takes this feedback to heart and makes better fakes for the next round.
+	  Meanwhile the officer is learning too, keeping track of the fakes seen so far and getting better at telling real
+	  from fake.
 	</p>
-	
+
 	<p>
-	  Imagine that this process repeats multiple times. 
-	  What happens as a result? Each time, the counterfeiter produces banknotes that become harder and harder to differentiate from real ones. 
-	  Similarly, the policeman's ability to detect counterfeit money improves continuously.
+	  Repeat this many times, and what happens? Round after round, the counterfeiter's notes become harder to tell
+	  from real ones, and round after round the officer gets better at spotting fakes. (Judging by the 3-euro note in
+	  the figure, our counterfeiter is still in the early rounds.)
 	</p>
-	
+
 	<p>
-	  The key question for understanding GANs: 
-	  At what point can we say that the counterfeiter is truly skilled at forging banknotes?
+	  Here is the question that matters for understanding GANs. When can we say that the counterfeiter is truly good
+	  at forging banknotes?
 	</p>
-	
+
 	<p>
-	  The answer: When the counterfeiter is able to fool even a highly trained policeman. 
-	  At the beginning of the experiment, the policeman may not be very skilled at detecting counterfeits, 
-	  so low-quality fake banknotes might deceive him. 
-	  However, our ultimate goal is to develop a counterfeiter who can produce banknotes 
-	  that are indistinguishable from the original ones, even for a professional expert.
+	  When the fakes fool even a highly trained officer. At the start, the officer isn't very good at spotting
+	  counterfeits, so crude fakes might get through. That's not what we're after. What we want in the end is a
+	  counterfeiter whose notes can't be told from real ones, even by an expert. In a GAN, the generator plays the
+	  counterfeiter and the discriminator plays the police. We train both, and at the end we keep the counterfeiter.
 	</p>
 	      
 	<p>
-	  While GANs are powerful, they come with several challenges:
+	  Powerful as they are, GANs can be temperamental. The generator may suffer <strong>mode collapse</strong>,
+	  producing only a few kinds of output instead of the full variety of the data: a generator of digits that has
+	  learned to draw a perfect 1 might see no reason to draw anything else. Training is also
+	  <strong>unstable</strong>, because the generator and the discriminator must stay evenly matched, and if one
+	  improves too quickly, the other may fail to learn. And if the discriminator becomes too good, the generator's
+	  gradients can <strong>vanish</strong>, leaving it without useful feedback on how to improve.
 	</p>
-	
-	<ul>
-	  <li><strong>Mode Collapse:</strong> The generator may learn to produce limited variations of outputs instead of generating diverse samples.</li>
-	  <li><strong>Training Instability:</strong> The generator and discriminator must remain balanced—if one improves too quickly, the other may fail to learn.</li>
-	  <li><strong>Vanishing Gradients:</strong> If the discriminator becomes too good, the generator may stop receiving meaningful feedback for improvement.</li>
-	</ul>
-	
+
 	<p>
-	  To address these challenges, researchers have introduced various modifications to the standard GAN framework:
+	  Researchers have proposed many modifications of the standard GAN, some to tame these problems and some to do new
+	  things. Four well-known ones:
 	</p>
-	
+
 	<ul>
-	  <li><strong>Wasserstein GAN (WGAN):</strong> Improves stability by changing the loss function, making training more efficient.</li>
-	  <li><strong>Conditional GAN (cGAN):</strong> Allows control over the generated output by conditioning on additional input (e.g., class labels).</li>
-	  <li><strong>StyleGAN:</strong> Used for high-quality image generation, particularly in human face synthesis.</li>
-	  <li><strong>CycleGAN:</strong> Enables image-to-image translation without paired training data (e.g., converting horse images to zebra images).</li>
+	  <li><strong>Wasserstein GAN (WGAN)</strong> changes the loss function, which makes training more stable and more efficient.</li>
+	  <li><strong>Conditional GAN (cGAN)</strong> controls the output by conditioning it on an extra input, such as a class label: ask for a 7 and you should get one.</li>
+	  <li><strong>StyleGAN</strong> generates high-quality images, and is best known for its human faces.</li>
+	  <li><strong>CycleGAN</strong> translates images from one domain to another without paired training data, turning pictures of horses into pictures of zebras, for example.</li>
 	</ul>
-	
+
 	<h3> Applications of GANs</h3>
-	
+
 	<p>
-	  GANs have numerous real-world applications, including:
+	  GANs have found many real-world uses. They can synthesize realistic human faces, artwork and objects, augment
+	  the datasets used to train other machine learning models, apply artistic styles to photos or change features of
+	  an image, and add detail and clarity to low-resolution images (super-resolution). Less happily, they are also used
+	  for deepfakes, which replace the faces in videos with generated ones.
 	</p>
-	
-	<ul>
-	  <li><strong>Image Synthesis:</strong> Generating realistic human faces, artwork, and objects.</li>
-	  <li><strong>Data Augmentation:</strong> Enhancing datasets for training machine learning models.</li>
-	  <li><strong>Style Transfer:</strong> Applying artistic styles to photos or modifying image features.</li>
-	  <li><strong>Super-Resolution:</strong> Enhancing low-resolution images to improve detail and clarity.</li>
-	  <li><strong>Deepfake Technology:</strong> Replacing faces in videos with AI-generated counterparts.</li>
-	</ul>
-	
+
 	<p>
-	  GANs demonstrated that an adversarial objective can produce highly realistic synthetic data and remain important
-	  in areas such as image translation and controllable synthesis. Their unstable training and limited mode coverage
-	  also help explain why other generative approaches are often preferred for general-purpose generation today.
+	  GANs showed that an adversarial objective can produce highly realistic synthetic data, and they remain important
+	  in areas such as image translation and controllable synthesis. But their unstable training, and their habit of
+	  covering only some of the modes of the data, also help to explain why other generative approaches are often
+	  preferred for general-purpose generation today.
 	</p>
 
         <!-- Exercise 5.6 -->
@@ -3259,23 +3205,23 @@ I do this to you:</pre>
 
 
         <div class="hint"><div class="hint__header"><i class="fa fa-info-circle hint__icon"></i>Checkpoint</div>
-        <div class="hint__body"><ul><li>What makes a pretrained model a foundation model rather than merely a large model?</li><li>When would prompting, retrieval or fine-tuning be the appropriate adaptation?</li><li>How should a multimodal model be tested for grounding?</li></ul></div></div>
+        <div class="hint__body"><ul><li>A foundation model is large, but size isn't what makes it a foundation model. What does?</li><li>When would you adapt a model by prompting, when by retrieval, and when by fine-tuning?</li><li>How would you test whether a multimodal model is grounded in its input?</li></ul></div></div>
 
         <section class="bonus" aria-label="Bonus material">
           <p class="bonus__badge">Bonus &middot; outside the course</p>
           <h1 class="material-heading">Bonus: Transformers under the hood</h1>
           <p class="bonus__note">
-            This section is optional extra material for the curious. It is <b>not part of the course
-            requirements</b>: you do not need it for the exercises or the exam.
+            This section is for the curious. It isn't part of the course requirements, and nothing in it will turn
+            up in the exercises or the exam, so feel free to skip it.
           </p>
 
           <h2 class="material-heading">Self-attention in a dozen lines of NumPy</h2>
 
           <p>
-            The formula <span class="math">\softmax(QK^\top / \sqrt{d_k})\,V</span> is short in code too. The
-            function below adds the causal mask of a decoder and subtracts each row's maximum before
-            exponentiating, the trick that keeps softmax from overflowing. With the toy vectors of the interactive
-            figure it reproduces the figure's numbers for "bank".
+            The formula <span class="math">\softmax(QK^\top / \sqrt{d_k})\,V</span> is short on paper and in
+            code. The function below applies the causal mask of a decoder, and subtracts the maximum of each row
+            before exponentiating, a trick that keeps the softmax from overflowing without changing its result. Feed
+            it the toy vectors of the interactive figure and it reproduces the figure's numbers for “bank”.
           </p>
 
           <pre class="sh_python code-highlight"><code>import numpy as np
@@ -3305,17 +3251,18 @@ print(output[1].round(3))    # bank's output:  [0.683 0.097]</code></pre>
           <p>
             A real layer computes <span class="math">Q</span>, <span class="math">K</span> and
             <span class="math">V</span> from the token vectors with learned matrices, runs several such heads side
-            by side on smaller slices of the vectors, and concatenates their outputs: multi-head attention is this
-            function, a few matrix multiplications and a reshape.
+            by side on smaller slices of the vectors, and concatenates their outputs. Multi-head attention is this
+            function plus a few matrix multiplications and a reshape.
           </p>
 
           <h2 class="material-heading">Why generation is fast: the KV cache</h2>
 
           <p>
-            A decoder generates one token at a time, and the causal mask means that the keys and values of the
-            earlier tokens never change. So they are computed once and kept in a <b>KV cache</b>: each new token
-            only computes its own query, key and value and attends to the cache, instead of re-running the whole
-            sequence. The price is memory. A model shaped like Llama&nbsp;2&nbsp;7B (32 layers of width 4096, 16-bit
+            A decoder generates text one token at a time, and each new token means another pass through the network.
+            Must each step redo the work for the whole sequence? Happily not. Thanks to the causal mask, the
+            keys and values of the earlier tokens never change, so we compute them once and keep them in a
+            <b>KV cache</b>. Each new token then computes only its own query, key and value, and attends to the cache.
+            The price is memory. A model shaped like Llama&nbsp;2&nbsp;7B (32 layers of width 4096, 16-bit
             numbers) stores
           </p>
 
@@ -3324,23 +3271,24 @@ print(output[1].round(3))    # bank's output:  [0.683 0.097]</code></pre>
           </div>
 
           <p>
-            so a 4096-token conversation needs 2 GiB of cache on top of the weights. This is why long contexts are
-            expensive, and why newer models share keys and values between groups of heads (grouped-query
-            attention): with 8 key-value heads of size 128, as in Llama&nbsp;3&nbsp;8B, the cache shrinks to 128 KiB
-            per token. Keep this in mind when you run models locally, as in the Ollama exercise.
+            so a conversation of 4096 tokens needs 2 GiB of cache on top of the weights. This is why long contexts are
+            expensive, and why newer models let groups of heads share their keys and values (grouped-query
+            attention). With 8 key-value heads of size 128, as in Llama&nbsp;3&nbsp;8B, the cache shrinks to 128 KiB
+            per token. Bear this in mind when you run models locally, as in the Ollama exercise.
           </p>
 
           <h2 class="material-heading">Scaling laws in one paragraph</h2>
 
           <p>
-            Training a dense Transformer with <span class="math">N</span> parameters on <span class="math">D</span>
-            tokens costs about <span class="math">6ND</span> floating-point operations: for GPT-3,
+            What does it cost to train a big model? A dense Transformer with <span class="math">N</span> parameters
+            needs about <span class="math">6ND</span> floating-point operations to train on <span class="math">D</span>
+            tokens: for GPT-3,
             <span class="math">6 \times 175 \cdot 10^{9} \times 300 \cdot 10^{9} \approx 3 \cdot 10^{23}</span>.
             Kaplan et al. (2020) found that the loss falls as a smooth power law in model size, data and compute.
-            Hoffmann et al. (2022) asked how to split a fixed budget between <span class="math">N</span> and
+            Hoffmann et al. (2022) asked how best to split a fixed budget between <span class="math">N</span> and
             <span class="math">D</span>, and found that models of the time were too large for the data they saw:
             their 70-billion-parameter Chinchilla, trained on 1.4 trillion tokens (about 20 tokens per parameter),
-            beat the 280-billion-parameter Gopher trained with the same compute.
+            beat the 280-billion-parameter Gopher, trained with the same compute.
           </p>
 
           <h2 class="material-heading">Further reading and watching</h2>
@@ -3353,7 +3301,7 @@ print(output[1].round(3))    # bank's output:  [0.683 0.097]</code></pre>
             <li>Alexander Rush, <a href="https://nlp.seas.harvard.edu/annotated-transformer" target="_blank" rel="noopener"><i>The Annotated
               Transformer</i></a>: the paper with a line-by-line PyTorch implementation.</li>
             <li>Andrej Karpathy, <a href="https://karpathy.ai/zero-to-hero.html" target="_blank" rel="noopener"><i>Neural Networks: Zero to
-              Hero</i></a>: the lecture "Let's build GPT" writes a small GPT from an empty file.</li>
+              Hero</i></a>: the lecture “Let's build GPT” writes a small GPT, starting from an empty file.</li>
             <li>Hoffmann et al. (2022), <a href="https://arxiv.org/abs/2203.15556" target="_blank" rel="noopener"><i>Training
               Compute-Optimal Large Language Models</i></a> (the Chinchilla paper).</li>
           </ul>
@@ -3363,18 +3311,18 @@ print(output[1].round(3))    # bank's output:  [0.683 0.097]</code></pre>
           <p class="bonus__badge">Extra &middot; outside the course</p>
           <h1 class="material-heading" id="transformer-cost">Extra: what a Transformer costs, and how to make it cheaper</h1>
           <p class="bonus__note">
-            This section is optional extra material for readers who are interested in algorithms and performance
-            engineering. It is <b>not part of the course requirements</b>: you do not need it for the exercises or the
-            exam.
+            This section is for readers who enjoy algorithms and performance engineering. Like the bonus, it isn't part
+            of the course requirements, or needed for the exercises or the exam.
           </p>
 
           <p>
-            The Efficiency section above says that self-attention costs <span class="math">O(n^2)</span> in the sequence
-            length <span class="math">n</span>. This section counts the whole cost of a Transformer layer, shows when the
-            quadratic part matters, and connects the numbers to the hardware limits of the
-            <a href="../week4/#cost-roofline">roofline model in Week 4</a>. Notation: <span class="math">n</span> tokens,
-            model width <span class="math">d</span>, <span class="math">h</span> attention heads and
-            <span class="math">N</span> parameters; one MAC (multiply–accumulate) is two FLOPs.
+            The Efficiency section said that self-attention costs <span class="math">O(n^2)</span> in the sequence
+            length <span class="math">n</span>. But is that really where the time goes? Let's count the whole cost
+            of a layer, see when the quadratic part matters, and connect the numbers to the hardware limits of the
+            <a href="../week4/#cost-roofline">roofline model in Week 4</a>. We'll write
+            <span class="math">n</span> for the number of tokens, <span class="math">d</span> for the model width,
+            <span class="math">h</span> for the number of heads and <span class="math">N</span> for the number
+            of parameters. One MAC (multiply–accumulate) is two FLOPs.
           </p>
 
           <h2 class="material-heading" id="transformer-cost-layer">Where the time goes in one layer</h2>
@@ -3392,9 +3340,9 @@ print(output[1].round(3))    # bank's output:  [0.683 0.097]</code></pre>
           </table>
 
           <p>
-            Splitting the width into <span class="math">h</span> heads does not change the count:
+            Notice first that splitting the width into <span class="math">h</span> heads doesn't change the count:
             <span class="math">h</span> heads of size <span class="math">d/h</span> cost
-            <span class="math">h \cdot n^2 \cdot d/h = n^2 d</span>. The quadratic part is larger than the rest only when
+            <span class="math">h \cdot n^2 \cdot d/h = n^2 d</span>. So when does the quadratic part win? Only when
           </p>
 
           <div class="math math--key">
@@ -3402,39 +3350,41 @@ print(output[1].round(3))    # bank's output:  [0.683 0.097]</code></pre>
           </div>
 
           <p>
-            that is, for a model of width 4096, for sequences longer than 24,576 tokens. A decoder's causal mask makes
-            half of the scores unnecessary, and optimized kernels skip them, which moves the limit to
+            that is, for a model of width 4096, only for sequences longer than 24,576 tokens. A decoder's causal mask
+            makes half of the scores unnecessary, and optimized kernels skip them, which pushes the limit out to
             <span class="math">12d</span>. For shorter contexts the dense matrix products dominate. This is why the
             <span class="math">6ND</span> rule of the bonus above, which counts only the parameters
-            (<span class="math">12 d^2</span> per layer), predicts training costs well: a layer of width 4096 has about
-            <span class="math">12 \cdot 4096^2 \approx 2 \cdot 10^8</span> parameters, and 32 such layers plus the token
-            embeddings give the 6.7 billion parameters of Llama&nbsp;2&nbsp;7B.
+            (<span class="math">12 d^2</span> per layer), predicts training costs so well. A layer of width 4096 has
+            about <span class="math">12 \cdot 4096^2 \approx 2 \cdot 10^8</span> parameters, and 32 such layers plus the
+            token embeddings give the 6.7 billion parameters of Llama&nbsp;2&nbsp;7B.
           </p>
 
           <p>
-            <b>Memory for the scores.</b> A straightforward implementation stores the
+            The memory for the scores is another story. A straightforward implementation stores the
             <span class="math">n \times n</span> attention weights of every head. For <span class="math">n = 8192</span>
-            tokens and 32 heads in 16-bit numbers, this is <span class="math">32 \cdot 8192^2 \cdot 2</span> bytes, or
-            4 GiB for one layer of one sequence, and training would keep this for every layer.
+            tokens and 32 heads in 16-bit numbers, that's <span class="math">32 \cdot 8192^2 \cdot 2</span> bytes, or
+            4 GiB for one layer of one sequence, and training would keep this much for every layer.
           </p>
 
           <h2 class="material-heading" id="transformer-cost-flash">FlashAttention: the same result with less memory traffic</h2>
 
           <p>
-            In this straightforward form, the time of attention goes mostly to memory traffic: the GPU writes the score
-            matrix to its main memory, reads it back for the softmax, writes the weights and reads them again for the
-            weighted sum. <b>FlashAttention</b> (Dao et al., 2022) computes exactly the same result in tiles that fit in
-            the fast on-chip memory and never stores the full <span class="math">n \times n</span> matrix: the extra
-            memory becomes <span class="math">O(n)</span>, and the backward pass recomputes the tiles instead of storing
-            them. The arithmetic is still <span class="math">O(n^2 d)</span>, but the memory traffic falls, and so does
-            the time: in the paper, training GPT-2 with sequences of 1,024 tokens became about three times faster.
+            Done in this straightforward way, attention spends most of its time moving data. The GPU writes the score
+            matrix to its main memory, reads it back for the softmax, writes the weights, and reads them again for the
+            weighted sum. <b>FlashAttention</b> (Dao et al., 2022) computes exactly the same result in tiles small enough
+            to fit in the fast on-chip memory, and never stores the full <span class="math">n \times n</span> matrix at
+            all. The extra memory falls to <span class="math">O(n)</span>, and the backward pass recomputes the tiles
+            instead of storing them. The arithmetic is still <span class="math">O(n^2 d)</span>, but the memory traffic
+            falls, and the time with it: in the paper, training GPT-2 with sequences of 1,024 tokens became about three
+            times faster.
           </p>
 
           <p>
-            The key is the <b>online softmax</b> (Milakov and Gimelshein, 2018). A softmax needs the maximum and the sum
-            over all the scores, but both can be updated one block at a time: keep a running maximum and a running sum,
-            and rescale the partial results whenever the maximum grows. It is the maximum subtraction of the bonus code,
-            done in pieces. Run this after the bonus code:
+            But how can you compute a softmax a piece at a time, when it needs the maximum and the sum over all the
+            scores? With the <b>online softmax</b> (Milakov and Gimelshein, 2018). Both quantities can be updated one
+            block at a time: keep a running maximum and a running sum, and rescale the partial results whenever the
+            maximum grows. It's the maximum subtraction of the bonus code, done in instalments. Run this after the
+            bonus code:
           </p>
 
           <pre class="sh_python code-highlight"><code>def streaming_attention(q, K, V, block=2):
@@ -3454,20 +3404,21 @@ print(output[1].round(3))    # bank's output:  [0.683 0.097]</code></pre>
 print(streaming_attention(Q[1], K, V).round(3))   # bank's output again: [0.683 0.097]</code></pre>
 
           <p>
-            The function holds the scores of one block at a time, yet it returns the same output for "bank" as the full
-            computation, for every block size. A GPU kernel does the same with blocks of queries, keys and values in
-            on-chip memory.
+            The function holds the scores of only one block at a time, yet it returns the same output for “bank” as the
+            full computation, whatever the block size. A GPU kernel does the same with blocks of queries, keys and
+            values in on-chip memory.
           </p>
 
           <h2 class="material-heading" id="transformer-cost-decoding">Generation: compute-bound prefill, memory-bound decoding</h2>
 
           <p>
-            Text generation has two phases with very different costs. The <b>prefill</b> processes the
-            <span class="math">n</span> tokens of the prompt together: matrix–matrix products with a high arithmetic
-            intensity, so it is compute-bound. <b>Decoding</b> then produces one token at a time. Each step multiplies one
-            token vector by every weight matrix: matrix–vector products at about 1 FLOP per byte with 16-bit weights, at
-            the far left of the roofline. Every weight is read from memory once per generated token, so the memory
-            bandwidth sets an upper limit:
+            Why does a language model read your prompt so much faster than it writes its answer? Because text
+            generation has two phases with very different costs. The <b>prefill</b> processes the
+            <span class="math">n</span> tokens of the prompt together, and its matrix–matrix products have a high
+            arithmetic intensity, so it is compute-bound. <b>Decoding</b> then produces one token at a time. Each step
+            multiplies a single token vector by every weight matrix: matrix–vector products at about 1 FLOP per byte
+            with 16-bit weights, at the far left of the roofline. Every weight is read from memory once per generated
+            token, so the memory bandwidth sets an upper limit:
           </p>
 
           <div class="math math--key">
@@ -3476,61 +3427,65 @@ print(streaming_attention(Q[1], K, V).round(3))   # bank's output again: [0.683 
           </div>
 
           <p>
-            A 7-billion-parameter model in 16-bit numbers is 14 GB, so a GPU with 1 TB/s of memory bandwidth generates at
-            most about 71 tokens per second for one conversation, and the KV cache of the bonus (2 GiB at 4096 tokens)
-            adds to the bytes read. Quantized to 4 bits, the same model is 3.5 GB, and the limit rises to about 285 tokens
-            per second. On a laptop with 100 GB/s and a 4 GB model, the limit is 25 tokens per second: compare it with
-            the <i>eval rate</i> that <code>ollama run</code> prints with the <code>--verbose</code> option in the Ollama
-            exercise.
+            A 7-billion-parameter model in 16-bit numbers takes 14 GB, so a GPU with 1 TB/s of memory bandwidth can
+            generate at most about 71 tokens per second for one conversation, and the KV cache of the bonus (2 GiB at
+            4096 tokens) only adds to the bytes read. Quantize the same model to 4 bits and it shrinks to 3.5 GB, which
+            raises the limit to about 285 tokens per second. On a laptop with 100 GB/s and a 4 GB model, the limit is 25
+            tokens per second. Compare that with the <i>eval rate</i> that <code>ollama run</code> prints with the
+            <code>--verbose</code> option in the Ollama exercise.
           </p>
 
           <p>
-            <b>Time with and without the KV cache.</b> Without a cache, step <span class="math">t</span> runs the whole
-            prefix again: <span class="math">O(t\,d^2 + t^2 d)</span> per layer, so <span class="math">n</span> tokens cost
-            <span class="math">O(n^2 d^2 + n^3 d)</span>. With the cache, each step computes the projections of one token,
-            <span class="math">O(d^2)</span>, and attends to <span class="math">t</span> cached keys,
-            <span class="math">O(t\,d)</span>: <span class="math">O(n d^2 + n^2 d)</span> in total. The cache trades the
-            memory computed in the bonus for a factor of about <span class="math">n</span> in time.
+            How much time does the KV cache save? Without a cache, step <span class="math">t</span> runs the whole
+            prefix again, at a cost of <span class="math">O(t\,d^2 + t^2 d)</span> per layer, so <span class="math">n</span>
+            tokens cost <span class="math">O(n^2 d^2 + n^3 d)</span>. With the cache, each step computes the projections
+            of one token, <span class="math">O(d^2)</span>, and attends to <span class="math">t</span> cached keys,
+            <span class="math">O(t\,d)</span>, which comes to <span class="math">O(n d^2 + n^2 d)</span> in total. The cache
+            trades the memory we computed in the bonus for a factor of about <span class="math">n</span> in time.
           </p>
 
           <p>
-            <b>Performance: share the weight reads.</b> A server that decodes many conversations at once reads each weight
-            once for all of them, so the throughput grows almost in proportion to the batch until the computation becomes
-            compute-bound, while the time per token of each user hardly changes. Serving systems such as vLLM add new
-            requests to the running batch at every step and store the KV caches in fixed-size pages, so that little
-            memory is wasted (Kwon et al., 2023). <b>Speculative decoding</b> attacks the same limit from the other side: a
-            small draft model proposes several tokens, and the large model checks all of them in one pass, which is
-            compute-bound like a prefill. This produces several tokens per read of the large model's weights, with exactly
-            the same output distribution (Leviathan et al., 2023).
+            If decoding is limited by reading the weights, the obvious remedy is to make each read do more work. A
+            server that decodes many conversations at once reads each weight once for all of them, so its throughput
+            grows almost in proportion to the batch, until the computation becomes compute-bound, while each user's
+            time per token hardly changes. Serving systems such as vLLM add new requests to the running batch at every
+            step, and store the KV caches in fixed-size pages so that little memory is wasted (Kwon et al., 2023).
+            <b>Speculative decoding</b> attacks the same limit from the other side. A small draft model proposes several
+            tokens, and the large model checks all of them in one pass, which is compute-bound, like a prefill. The
+            result is several tokens per read of the large model's weights, with exactly the same output distribution
+            (Leviathan et al., 2023).
           </p>
 
           <h2 class="material-heading" id="transformer-cost-training">Training: memory first, then time</h2>
 
           <p>
-            Training with Adam in mixed precision keeps about 16 bytes per parameter: the 16-bit weights and gradients
-            (2 + 2 bytes), a 32-bit master copy of the weights (4) and Adam's two moment estimates (4 + 4) (Rajbhandari et
-            al., 2020). A 7-billion-parameter model therefore needs about 112 GB before any activations, more than one
-            80 GB GPU holds. The usual remedies combine three ideas from these two weeks: shard the parameters, gradients
-            and optimizer states across GPUs (ZeRO, or FSDP in PyTorch), recompute activations instead of storing them
+            In training, memory is the first hurdle. Training with Adam in mixed precision keeps about 16 bytes per
+            parameter: the 16-bit weights and gradients (2 + 2 bytes), a 32-bit master copy of the weights (4) and
+            Adam's two moment estimates (4 + 4) (Rajbhandari et al., 2020). A 7-billion-parameter model therefore needs
+            about 112 GB before any activations, more than one 80 GB GPU holds. The usual remedies combine three ideas
+            from these two weeks. We shard the parameters, gradients and optimizer states across GPUs (ZeRO, or FSDP in
+            PyTorch), recompute activations instead of storing them
             (<a href="../week4/#cost-checklist">gradient checkpointing</a>), and accumulate gradients over micro-batches
             (the training section above).
           </p>
 
           <p>
-            The time follows from the <span class="math">6ND</span> rule. Llama&nbsp;2&nbsp;7B was trained on 2 trillion
-            tokens: <span class="math">6 \cdot 7 \cdot 10^9 \cdot 2 \cdot 10^{12} = 8.4 \cdot 10^{22}</span> FLOPs. An A100
-            GPU peaks at 312 TFLOP/s in bfloat16, and well-tuned large training runs reach roughly 30 to 50% of the peak, a
-            measure called <b>model FLOPs utilization</b> (Chowdhery et al., 2022). With 40%, the estimate is
+            The time then follows from the <span class="math">6ND</span> rule. Llama&nbsp;2&nbsp;7B was trained on 2
+            trillion tokens, which comes to
+            <span class="math">6 \cdot 7 \cdot 10^9 \cdot 2 \cdot 10^{12} = 8.4 \cdot 10^{22}</span> FLOPs. An A100 GPU
+            peaks at 312 TFLOP/s in bfloat16, and well-tuned large training runs reach roughly 30 to 50% of that peak, a
+            measure called <b>model FLOPs utilization</b> (Chowdhery et al., 2022). Assuming 40%, the estimate is
             <span class="math">8.4 \cdot 10^{22} / (0.4 \cdot 312 \cdot 10^{12})</span> seconds, about 187,000 GPU-hours,
-            close to the 184,320 GPU-hours that Meta reports for this model (Touvron et al., 2023).
+            close to the 184,320 GPU-hours that Meta reports for this model (Touvron et al., 2023). We chose the 40%
+            ourselves, so we shouldn't be smug. Still, not bad for one line of arithmetic!
           </p>
 
           <p>
-            <b>Performance: details that pay.</b> Train in bfloat16 on tensor cores. Use fused attention kernels such as
-            FlashAttention. Pack several short documents into one sequence instead of padding them: padding wastes work
-            in proportion to its length in the feed-forward layers and quadratically in attention. Keep matrix dimensions
-            friendly: nanoGPT, which you meet in the exercises above, pads GPT-2's vocabulary of 50,257 tokens to 50,304,
-            a multiple of 64, "for efficiency".
+            A few details pay off handsomely. Train in bfloat16 on tensor cores. Use fused attention kernels such as
+            FlashAttention. Pack several short documents into one sequence instead of padding them, because padding
+            wastes work in proportion to its length in the feed-forward layers, and quadratically in attention. Keep
+            matrix dimensions friendly: nanoGPT, which you met in the exercises above, pads GPT-2's vocabulary of 50,257
+            tokens to 50,304, a multiple of 64, “for efficiency”.
           </p>
 
           <h2 class="material-heading" id="transformer-cost-reading">Further reading</h2>

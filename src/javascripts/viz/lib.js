@@ -1,6 +1,7 @@
 // Shared helpers for the interactive figures (javascripts/weekN.js): DOM building, form controls,
 // a high-DPI canvas that follows the width of its container, the colours, a seeded random number
-// generator, an animation loop that only runs while its figure is on screen, and a small line chart
+// generator, an animation loop that only runs while its figure is on screen, motion (springs that carry a
+// drawing to its new state, read-outs whose numbers count to their new values) and a small line chart
 // with a hover/keyboard read-out.
 //
 // Everything that a figure sets up outside itself (observers, listeners on window or document, animation
@@ -114,12 +115,29 @@ function readColors() {
 
 readColors();
 
+// Whether the current theme is a dark one (the drawings use stronger shadows and glows there, and
+// lighter ones on a white page, where additive glow would wash out).
+export function isDark() {
+  return dark;
+}
+
 function mix(a, b, t) {
   const ca = hexToRgb(a);
   const cb = hexToRgb(b);
   const c = ca.map((v, i) => Math.round(v + (cb[i] - v) * t));
 
   return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+}
+
+// "#rrggbb" between two "#rrggbb" colours (t = 0: a, t = 1: b): a shade derived from the theme's colours,
+// for a drawing that is coloured again when the theme changes (not for SVG attributes, which recolor()
+// swaps by the exact values of COLORS).
+export function mixHex(a, b, t) {
+  const ca = hexToRgb(a);
+  const cb = hexToRgb(b);
+  const channel = i => Math.round(ca[i] + (cb[i] - ca[i]) * t).toString(16).padStart(2, '0');
+
+  return `#${channel(0)}${channel(1)}${channel(2)}`;
 }
 
 // t in [0, 1] -> a colour on the blue ramp (0 is the near-surface step).
@@ -232,8 +250,11 @@ export function scientific(x, digits = 2) {
   return `${mantissa.replace('-', '−')} × 10${String(power).split('').map(c => SUPERSCRIPT[c]).join('')}`;
 }
 
+// One query, read whenever needed: it follows the setting while the page is open.
+const reducedMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+
 export function prefersReducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return reducedMotion.matches;
 }
 
 let idCounter = 0;
@@ -298,6 +319,145 @@ function append(node, children) {
   });
 }
 
+// --- Motion -----------------------------------------------------------------------------------
+
+// A number that follows its target like a critically damped spring: it comes to rest without overshooting,
+// in about 5 / rate seconds, and keeps its speed when the target moves on while it is still on its way, so
+// a decision line that turns again during training glides instead of jerking. Each step is the exact
+// solution over dt, so a long frame cannot make it overshoot or blow up. With reduced motion, set() jumps.
+export function createSpring(value = 0, { rate = 14, precision = 1e-3 } = {}) {
+  const spring = {
+    value,
+    velocity: 0,
+    target: value,
+    set(target) {
+      spring.target = target;
+
+      if (reducedMotion.matches) {
+        spring.jump(target);
+      }
+
+      return spring;
+    },
+    // To a value at once (a new data set, a resize: nothing to animate from).
+    jump(next) {
+      spring.value = next;
+      spring.target = next;
+      spring.velocity = 0;
+      return spring;
+    },
+    // Advances by dt seconds; false once it is at rest on its target.
+    step(dt) {
+      const offset = spring.value - spring.target;
+
+      if (Math.abs(offset) < precision && Math.abs(spring.velocity) < precision * rate) {
+        spring.value = spring.target;
+        spring.velocity = 0;
+        return false;
+      }
+
+      const decay = Math.exp(-rate * dt);
+      const c = spring.velocity + rate * offset;
+      const linear = offset + c * dt;
+
+      spring.value = spring.target + linear * decay;
+      spring.velocity = (c - rate * linear) * decay;
+      return true;
+    },
+  };
+
+  return spring;
+}
+
+// Easing for transitions of a fixed length, t in [0, 1]: a quick start that settles softly, like a mass
+// coming to rest, and the symmetric curve for a value that leaves and arrives at rest.
+export const ease = {
+  out: t => 1 - (1 - t) ** 3,
+  inOut: t => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2),
+};
+
+// One frame loop per figure for everything in it that moves without being played: the springs of its
+// drawing, the numbers that count, the charts that morph. It is a createLoop, so it runs only while
+// something moves, the figure is on screen and the tab is visible, and it ends with the page view.
+const motions = new WeakMap();
+
+function motionOf(figure) {
+  let motion = motions.get(figure);
+
+  if (!motion) {
+    const tasks = [];
+    const loop = createLoop(figure, dt => {
+      const seconds = dt / 1000;
+
+      // Backwards, so that a finished task can be swapped with the last one (no new array a frame).
+      for (let i = tasks.length - 1; i >= 0; i--) {
+        if (!tasks[i].step(seconds)) {
+          tasks[i].queued = false;
+          tasks[i] = tasks[tasks.length - 1];
+          tasks.pop();
+        }
+      }
+
+      return tasks.length > 0;
+    });
+
+    motion = { tasks, loop };
+    motions.set(figure, motion);
+  }
+
+  return motion;
+}
+
+// Calls task.step(seconds) once a frame, in the motion loop of `figure`, until it returns false. A task is
+// a plain object (it gets a `queued` flag); adding it again while it runs does nothing.
+export function animate(figure, task) {
+  const motion = motionOf(figure);
+
+  if (!task.queued) {
+    task.queued = true;
+    motion.tasks.push(task);
+  }
+
+  motion.loop.start();
+}
+
+// The drawing of a figure that moves to each new state instead of jumping there: after run(), draw(seconds)
+// is called once a frame for as long as one of its springs moves (once, if none does), or as long as draw
+// returns true (for easing of its own, by the seconds since the previous frame). A figure calls run() where
+// it used to call draw(), and draws from the springs' values; a draw called directly gets no seconds.
+export function createAnimator(figure, draw) {
+  const springs = [];
+  const task = {
+    queued: false,
+    step(seconds) {
+      let moving = false;
+
+      for (let i = 0; i < springs.length; i++) {
+        if (springs[i].step(seconds)) {
+          moving = true;
+        }
+      }
+
+      return draw(seconds) === true || moving;
+    },
+  };
+
+  return {
+    spring(value, options) {
+      const spring = createSpring(value, options);
+
+      springs.push(spring);
+
+      return spring;
+    },
+    run: () => animate(figure, task),
+    // Every spring to its target at once (a new data set, a resize, a change of theme).
+    settle() {
+      springs.forEach(spring => spring.jump(spring.target));
+    },
+  };
+}
+
 // --- Controls ---------------------------------------------------------------------------------
 
 export function button(label, onClick, { primary = false, title, ariaLabel } = {}) {
@@ -310,10 +470,11 @@ export function button(label, onClick, { primary = false, title, ariaLabel } = {
   }, label);
 }
 
-// A play/pause toggle button bound to a loop.
+// A play/pause toggle button bound to a loop (with a play or pause glyph drawn by CSS).
 export function playButton(loop, { play = 'Play', pause = 'Pause' } = {}) {
   const node = button(play, () => loop.toggle(), { primary: true });
 
+  node.classList.add('vz-btn--play');
   loop.onChange(running => {
     node.textContent = running ? pause : play;
     node.setAttribute('aria-pressed', String(running));
@@ -323,19 +484,48 @@ export function playButton(loop, { play = 'Play', pause = 'Pause' } = {}) {
   return node;
 }
 
-// Segmented control: options = [{ value, label }].
+// Segmented control: options = [{ value, label }]. A thumb slides behind the pressed button: it takes the
+// button's box at once and is animated from where it was by a transform (FLIP), which the compositor runs.
+// Until it has been measured (the control is not laid out yet), the pressed button has a background of its own.
 export function segmented(options, value, onChange, ariaLabel) {
   let current = value;
-  const node = el('div', { class: 'vz-seg', role: 'group', 'aria-label': ariaLabel });
+  let placed = null;
+  const thumb = el('span', { class: 'vz-seg__thumb', 'aria-hidden': 'true' });
+  const node = el('div', { class: 'vz-seg', role: 'group', 'aria-label': ariaLabel }, thumb);
   const buttons = options.map(option => el('button', {
     type: 'button',
     'aria-pressed': String(option.value === value),
     onClick: () => set(option.value, true),
   }, option.label));
 
+  function place(slide) {
+    const target = buttons[options.findIndex(option => option.value === current)];
+
+    if (!target || !target.offsetWidth) {
+      return;
+    }
+
+    const box = { x: target.offsetLeft, y: target.offsetTop, w: target.offsetWidth, h: target.offsetHeight };
+    const from = placed;
+
+    placed = box;
+    thumb.style.width = `${box.w}px`;
+    thumb.style.height = `${box.h}px`;
+    thumb.style.transform = `translate(${box.x}px, ${box.y}px)`;
+    node.classList.add('has-thumb');
+
+    if (slide && from && thumb.animate && !reducedMotion.matches && (from.x !== box.x || from.y !== box.y || from.w !== box.w)) {
+      thumb.animate([
+        { transform: `translate(${from.x}px, ${from.y}px) scale(${from.w / box.w}, ${from.h / box.h})` },
+        { transform: `translate(${box.x}px, ${box.y}px)` },
+      ], { duration: 340, easing: 'cubic-bezier(.3, 1.22, .45, 1)' });
+    }
+  }
+
   function set(next, notify = false) {
     current = next;
     buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(options[i].value === next)));
+    place(true);
 
     if (notify) {
       onChange(next);
@@ -343,26 +533,45 @@ export function segmented(options, value, onChange, ariaLabel) {
   }
 
   node.append(...buttons);
+  observeResize(node, () => place(false));
 
   return { node, set, get: () => current };
 }
 
+// A range input with a filled track (--vz-fill) and, when it has few positions, a tick for each of them.
 export function slider({ label, min, max, step = 1, value, format = v => String(v), onInput, width }) {
   const id = uid('range');
   const input = el('input', { type: 'range', id, min, max, step, value });
   const output = el('output', { for: id }, format(value));
-  const node = el('div', { class: 'vz-range' }, el('label', { for: id }, label), input, output);
+  const positions = Math.round((max - min) / step);
+  const track = el('span', { class: 'vz-range__track' }, input);
+  const node = el('div', { class: 'vz-range' }, el('label', { for: id }, label), track, output);
+
+  if (positions > 0 && positions <= 12) {
+    track.classList.add('has-ticks');
+    track.append(el('span', { class: 'vz-range__ticks', 'aria-hidden': 'true' },
+      Array.from({ length: positions + 1 }, (x, i) => el('i', { style: `left:${(100 * i) / positions}%` }))));
+  }
 
   if (width) {
     node.style.setProperty('--vz-range-width', width);
   }
 
+  const fill = () => {
+    const share = (Number(input.value) - min) / (max - min || 1);
+
+    input.style.setProperty('--vz-fill', `${(100 * share).toFixed(2)}%`);
+  };
+
   input.addEventListener('input', () => {
     const v = Number(input.value);
 
     output.textContent = format(v);
+    fill();
     onInput(v);
   });
+
+  fill();
 
   return {
     node,
@@ -371,6 +580,7 @@ export function slider({ label, min, max, step = 1, value, format = v => String(
     set(v) {
       input.value = v;
       output.textContent = format(Number(input.value));
+      fill();
     },
   };
 }
@@ -384,32 +594,131 @@ export function select(options, value, onChange, ariaLabel) {
   return node;
 }
 
+// A real checkbox (keyboard, screen readers), drawn as a box with a tick that CSS draws over it.
 export function checkbox(label, checked, onChange) {
   const input = el('input', { type: 'checkbox', checked });
-  const node = el('label', { class: 'vz-check' }, input, label);
+  const box = el('span', { class: 'vz-check__box', 'aria-hidden': 'true' },
+    svg('svg', { viewBox: '0 0 16 16', focusable: 'false' }, svg('path', { d: 'M3.75 8.4l2.75 2.75 5.75-6' })));
+  const node = el('label', { class: 'vz-check' }, input, box, label);
 
   input.addEventListener('change', () => onChange(input.checked));
 
   return { node, input, get: () => input.checked };
 }
 
+// The numbers in a read-out such as "3 / 5 = 0.60", "(−0.41, 0.59)" or "1,024", so that it can count from
+// one value to the next: the text between the numbers, and each number with its decimals and style.
+const NUMBER = /[−-]?\d+(?:,\d{3})*(?:\.\d+)?/g;
+
+function readNumbers(text) {
+  const tokens = text.match(NUMBER);
+
+  if (!tokens) {
+    return null;
+  }
+
+  return {
+    literals: text.split(NUMBER),
+    values: tokens.map(token => Number(token.replace('−', '-').replace(/,/g, ''))),
+    decimals: tokens.map(token => (token.split('.')[1] || '').length),
+    grouped: tokens.map(token => token.includes(',')),
+    minus: tokens.map(token => token[0] === '−'),
+  };
+}
+
+function sameShape(a, b) {
+  return a.literals.length === b.literals.length && a.literals.every((part, i) => part === b.literals[i]);
+}
+
+function numberLike(value, decimals, grouped, unicodeMinus) {
+  const rounded = Number(value.toFixed(decimals));
+  const size = Math.abs(rounded);
+  const body = grouped
+    ? size.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+    : size.toFixed(decimals);
+
+  return rounded < 0 ? `${unicodeMinus ? '−' : '-'}${body}` : body;
+}
+
+function numbersBetween(from, to, t) {
+  let text = to.literals[0];
+
+  for (let i = 0; i < to.values.length; i++) {
+    text += numberLike(from.values[i] + (to.values[i] - from.values[i]) * t, to.decimals[i], to.grouped[i],
+      to.minus[i] || from.minus[i]) + to.literals[i + 1];
+  }
+
+  return text;
+}
+
+// Updates closer together than this (a played run, a dragged slider) show their exact values at once; a
+// single change (a click, a step) counts to its new value.
+const CONTINUOUS_MS = 250;
+const COUNT_SECONDS = 0.5;
+
 export function stat(label, initial = '–') {
   const name = el('span', {}, label);
   const value = el('b', {}, initial);
   const node = el('div', { class: 'vz-stat' }, name, value);
+  let changed = 0;
+
+  // Counts from the shown numbers to the new ones, then shows the exact new text.
+  const count = {
+    queued: false,
+    t: 1,
+    text: String(initial),
+    from: null,
+    to: null,
+    step(seconds) {
+      count.t = Math.min(1, count.t + seconds / COUNT_SECONDS);
+      value.textContent = count.t < 1 ? numbersBetween(count.from, count.to, ease.out(count.t)) : count.text;
+
+      return count.t < 1;
+    },
+  };
 
   return {
     node,
-    set: text => { value.textContent = text; },
+    set: text => {
+      const next = String(text);
+
+      if (next === count.text) {
+        return;
+      }
+
+      const now = performance.now();
+      const single = now - changed > CONTINUOUS_MS;
+      const figure = single && !reducedMotion.matches && node.isConnected ? node.closest('figure.viz') : null;
+      const from = figure ? readNumbers(value.textContent) : null;
+      const to = from ? readNumbers(next) : null;
+
+      changed = now;
+      count.text = next;
+
+      if (to && sameShape(from, to)) {
+        count.from = from;
+        count.to = to;
+        count.t = 0;
+        animate(figure, count);
+      } else {
+        count.t = 1;
+        value.textContent = next;
+      }
+    },
     setLabel: text => { name.textContent = text; },
   };
 }
 
-// items: [{ color, label }] or [{ style, label }]. A style that depends on derived colours (a ramp, a
-// gradient) can be a function: it is evaluated again when the theme changes.
+// items: [{ color, label }] or [{ style, label }], optionally with the shape of the figure's markers
+// (shape: 'circle', 'square' or 'triangle'). A style that depends on derived colours (a ramp, a gradient)
+// can be a function: it is evaluated again when the theme changes.
 export function legend(items) {
   return el('ul', { class: 'vz-legend' }, items.map(item => {
-    const swatch = el('i', { 'aria-hidden': 'true', style: swatchStyle(item) });
+    const swatch = el('i', {
+      'aria-hidden': 'true',
+      class: item.shape ? `is-${item.shape}` : undefined,
+      style: swatchStyle(item),
+    });
 
     if (typeof item.style === 'function') {
       const entry = { swatch, item };
@@ -435,9 +744,7 @@ function swatchStyle(item) {
 // Builds the header and body of a figure placeholder:
 //   <figure class="viz" data-viz="..."><figcaption class="viz__caption">...</figcaption></figure>
 export function frame(figure, title) {
-  const head = el('div', { class: 'viz__head' },
-    el('span', { class: 'viz__badge' }, 'Interactive'),
-    el('p', { class: 'viz__title' }, title));
+  const head = el('div', { class: 'viz__head' }, el('p', { class: 'viz__title' }, title));
   const body = el('div', { class: 'viz__body' });
   const caption = figure.querySelector('figcaption');
 
@@ -618,6 +925,8 @@ document.addEventListener('introai:themechange', () => {
     return;
   }
 
+  // The markers of the old theme (their shadows differ too) are not drawn again.
+  sprites.clear();
   document.querySelectorAll('figure.viz').forEach(figure => recolor(figure, swaps));
   themed.swatches.forEach(({ swatch, item }) => swatch.setAttribute('style', item.style()));
   themed.canvases.forEach(({ view, onResize }) => {
@@ -630,12 +939,16 @@ document.addEventListener('introai:themechange', () => {
 
 // --- Canvas -----------------------------------------------------------------------------------
 
+// The pixel ratio of each canvas made by createCanvas, for the markers drawn from pictures (below).
+const ratios = new WeakMap();
+
 // A canvas that fills the width of `parent` and keeps a height of width * aspect (clamped). Drawing
-// uses CSS pixels; the backing store is scaled for sharp lines on high-DPI screens.
+// uses CSS pixels; the backing store is scaled for sharp lines on high-DPI screens (at most 2 device
+// pixels per CSS pixel: beyond that the lines are no sharper to the eye, and the canvas four times larger).
 export function createCanvas(parent, { aspect = 0.5, minHeight = 180, maxHeight = 560, onResize, label } = {}) {
   const canvas = el('canvas', { role: 'img', 'aria-label': label });
   const ctx = canvas.getContext('2d');
-  const view = { canvas, ctx, width: 0, height: 0 };
+  const view = { canvas, ctx, width: 0, height: 0, ratio: 1 };
 
   parent.append(canvas);
 
@@ -649,20 +962,22 @@ export function createCanvas(parent, { aspect = 0.5, minHeight = 180, maxHeight 
   // The first sizing does not call onResize: the caller has not received `view` yet.
   const resize = (notify = true) => {
     const width = Math.floor(parent.clientWidth);
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
 
-    if (!width || width === view.width) {
+    if (!width || (width === view.width && ratio === view.ratio)) {
       return;
     }
 
     const height = Math.round(clamp(width * aspect, minHeight, maxHeight));
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
 
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     canvas.style.height = `${height}px`;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ratios.set(ctx, ratio);
     view.width = width;
     view.height = height;
+    view.ratio = ratio;
 
     if (onResize && notify) {
       onResize(view);
@@ -774,7 +1089,9 @@ export function createLoop(figure, tick) {
 
 // A line chart on a canvas with solid hairline gridlines, an optional horizontal reference line,
 // optional shaded horizontal bands and a crosshair read-out that follows the pointer or the arrow keys.
-// series: [{ name, color }]; setData(xs, ys[]) where ys[k][i] belongs to series k at xs[i].
+// series: [{ name, color }]; setData(xs, ys[]) where ys[k][i] belongs to series k at xs[i]. A chart of one
+// series lays a soft gradient under its line. setData(xs, ys, { animate: true }) morphs the lines from the
+// old values to the new ones (same number of points) instead of jumping.
 // bands: [{ from, to, label, color }], ranges of y to shade.
 export function lineChart(parent, {
   series, height = 180, xLabel = '', yMin, yMax, yFormat = v => fmt(v, 2), xFormat = v => String(v),
@@ -791,26 +1108,59 @@ export function lineChart(parent, {
   let ys = series.map(() => []);
   let hover = -1;
   const pad = { left: 46, right: 14, top: 12, bottom: 30 };
+  const ticks = [];
+  const gradients = new Map();
+  // The morph: the values shown when setData was called, and how far the lines are from them to the new ones.
+  const from = series.map(() => new Float64Array(0));
+  const progress = createSpring(1, { rate: 16, precision: 1e-3 });
+  const morph = { queued: false, step: seconds => { const moving = progress.step(seconds); draw(); return moving; } };
 
   const view = createCanvas(stage, {
     aspect: height / 600,
     minHeight: height,
     maxHeight: height,
     label,
-    onResize: () => draw(),
+    onResize: () => { gradients.clear(); draw(); },
   });
 
   stage.append(tip);
   view.canvas.tabIndex = 0;
+
+  // The value of series k at point i as drawn (between the old and the new value during a morph).
+  function shown(k, i) {
+    const target = ys[k][i];
+    const p = progress.value;
+
+    if (p >= 1 || i >= from[k].length || !Number.isFinite(from[k][i]) || !Number.isFinite(target)) {
+      return target;
+    }
+
+    return from[k][i] + (target - from[k][i]) * p;
+  }
 
   function bounds() {
     let lo = yMin;
     let hi = yMax;
 
     if (lo === undefined || hi === undefined) {
-      const values = ys.flat().filter(Number.isFinite);
-      const dataLo = values.length ? Math.min(...values) : 0;
-      const dataHi = values.length ? Math.max(...values) : 1;
+      let dataLo = Infinity;
+      let dataHi = -Infinity;
+
+      for (let k = 0; k < ys.length; k++) {
+        for (let i = 0; i < ys[k].length; i++) {
+          const v = ys[k][i];
+
+          if (Number.isFinite(v)) {
+            dataLo = Math.min(dataLo, v);
+            dataHi = Math.max(dataHi, v);
+          }
+        }
+      }
+
+      if (dataLo > dataHi) {
+        dataLo = 0;
+        dataHi = 1;
+      }
 
       lo = lo === undefined ? dataLo : lo;
       hi = hi === undefined ? dataHi : hi;
@@ -823,19 +1173,28 @@ export function lineChart(parent, {
     return [lo, hi];
   }
 
+  // Into the reused array `ticks`.
   function niceTicks(lo, hi, count = 4) {
     const span = hi - lo;
     const rough = span / count;
     const magnitude = 10 ** Math.floor(Math.log10(rough));
-    const nice = [1, 2, 2.5, 5, 10].map(m => m * magnitude).find(s => span / s <= count + 0.5);
+    const steps = [1, 2, 2.5, 5, 10];
+    let nice = 10 * magnitude;
+
+    for (let i = 0; i < steps.length; i++) {
+      if (span / (steps[i] * magnitude) <= count + 0.5) {
+        nice = steps[i] * magnitude;
+        break;
+      }
+    }
+
     const step = integer ? Math.max(1, Math.round(nice)) : nice;
-    const ticks = [];
+
+    ticks.length = 0;
 
     for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
       ticks.push(Math.abs(v) < 1e-12 ? 0 : v);
     }
-
-    return ticks;
   }
 
   function scales() {
@@ -853,8 +1212,79 @@ export function lineChart(parent, {
     };
   }
 
+  // The soft fill under the line of a one-series chart, made again only when the size or theme changes.
+  function areaGradient(ctx, color) {
+    let gradient = gradients.get(color);
+
+    if (!gradient) {
+      gradient = ctx.createLinearGradient(0, pad.top, 0, view.height - pad.bottom);
+      gradient.addColorStop(0, withAlpha(color, dark ? 0.3 : 0.2));
+      gradient.addColorStop(1, withAlpha(color, 0));
+      gradients.set(color, gradient);
+    }
+
+    return gradient;
+  }
+
+  // The path of series k, as one or more runs between missing values.
+  function trace(ctx, k, sx, sy, lo, hi) {
+    let pen = false;
+
+    ctx.beginPath();
+
+    for (let i = 0; i < xs.length; i++) {
+      const v = shown(k, i);
+
+      if (!Number.isFinite(v)) {
+        pen = false;
+        continue;
+      }
+
+      const x = sx(xs[i]);
+      const y = sy(clamp(v, lo, hi));
+
+      if (pen) {
+        ctx.lineTo(x, y);
+      } else {
+        ctx.moveTo(x, y);
+        pen = true;
+      }
+    }
+  }
+
+  function fillArea(ctx, k, sx, sy, lo, hi, color) {
+    const base = view.height - pad.bottom;
+    let start = -1;
+
+    ctx.fillStyle = areaGradient(ctx, color);
+
+    for (let i = 0; i <= xs.length; i++) {
+      const v = i < xs.length ? shown(k, i) : NaN;
+
+      if (Number.isFinite(v)) {
+        if (start < 0) {
+          start = i;
+          ctx.beginPath();
+          ctx.moveTo(sx(xs[i]), base);
+        }
+
+        ctx.lineTo(sx(xs[i]), sy(clamp(v, lo, hi)));
+      } else if (start >= 0) {
+        ctx.lineTo(sx(xs[i - 1]), base);
+        ctx.closePath();
+        ctx.fill();
+        start = -1;
+      }
+    }
+  }
+
   function draw() {
     const { ctx, width, height: H } = view;
+
+    if (!width) {
+      return;
+    }
+
     const { lo, hi, sx, sy } = scales();
 
     ctx.clearRect(0, 0, width, H);
@@ -862,8 +1292,10 @@ export function lineChart(parent, {
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 1;
 
-    niceTicks(lo, hi).forEach(t => {
-      const y = Math.round(sy(t)) + 0.5;
+    niceTicks(lo, hi);
+
+    for (let i = 0; i < ticks.length; i++) {
+      const y = Math.round(sy(ticks[i])) + 0.5;
 
       ctx.strokeStyle = COLORS.grid;
       ctx.beginPath();
@@ -872,8 +1304,8 @@ export function lineChart(parent, {
       ctx.stroke();
       ctx.fillStyle = COLORS.muted;
       ctx.textAlign = 'right';
-      ctx.fillText(yFormat(t), pad.left - 6, y);
-    });
+      ctx.fillText(yFormat(ticks[i]), pad.left - 8, y);
+    }
 
     ctx.strokeStyle = COLORS.axis;
     ctx.beginPath();
@@ -885,11 +1317,11 @@ export function lineChart(parent, {
       ctx.fillStyle = COLORS.muted;
       ctx.textBaseline = 'top';
       ctx.textAlign = 'left';
-      ctx.fillText(xFormat(xs[0]), pad.left, H - pad.bottom + 6);
+      ctx.fillText(xFormat(xs[0]), pad.left, H - pad.bottom + 7);
       ctx.textAlign = 'right';
-      ctx.fillText(xFormat(xs[xs.length - 1]), width - pad.right, H - pad.bottom + 6);
+      ctx.fillText(xFormat(xs[xs.length - 1]), width - pad.right, H - pad.bottom + 7);
       ctx.textAlign = 'center';
-      ctx.fillText(xLabel, (pad.left + width - pad.right) / 2, H - pad.bottom + 6);
+      ctx.fillText(xLabel, (pad.left + width - pad.right) / 2, H - pad.bottom + 7);
     }
 
     bands.forEach(band => {
@@ -901,8 +1333,10 @@ export function lineChart(parent, {
       }
 
       ctx.fillStyle = band.color || COLORS.yellow;
-      ctx.globalAlpha = 0.16;
+      ctx.globalAlpha = dark ? 0.2 : 0.16;
       ctx.fillRect(pad.left, top, width - pad.left - pad.right, bottom - top);
+      ctx.globalAlpha = 0.6;
+      ctx.fillRect(pad.left, Math.round(top), width - pad.left - pad.right, 1);
       ctx.globalAlpha = 1;
 
       if (band.label) {
@@ -918,61 +1352,63 @@ export function lineChart(parent, {
 
       ctx.strokeStyle = COLORS.ink;
       ctx.globalAlpha = 0.55;
+      ctx.setLineDash(DASH);
       ctx.beginPath();
       ctx.moveTo(pad.left, y);
       ctx.lineTo(width - pad.right, y);
       ctx.stroke();
+      ctx.setLineDash(SOLID);
       ctx.globalAlpha = 1;
       ctx.fillStyle = COLORS.ink;
       ctx.textBaseline = 'bottom';
+      ctx.font = '600 11px "Inter Variable", system-ui, sans-serif';
 
       if (reference.align === 'right') {
         ctx.textAlign = 'right';
-        ctx.fillText(reference.label, width - pad.right, y - 3);
+        ctx.fillText(reference.label, width - pad.right, y - 4);
       } else {
         ctx.textAlign = 'left';
-        ctx.fillText(reference.label, pad.left + 4, y - 3);
+        ctx.fillText(reference.label, pad.left + 4, y - 4);
       }
+
+      ctx.font = '11px "Inter Variable", system-ui, sans-serif';
     }
 
-    ctx.lineWidth = 2;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
     series.forEach((s, k) => {
       const values = ys[k];
+      const color = s.color;
 
-      ctx.strokeStyle = s.color;
-      ctx.beginPath();
-
-      let pen = false;
-
-      for (let i = 0; i < xs.length; i++) {
-        const v = values[i];
-
-        if (!Number.isFinite(v)) {
-          pen = false;
-          continue;
-        }
-
-        const x = sx(xs[i]);
-        const y = sy(clamp(v, lo, hi));
-
-        if (pen) {
-          ctx.lineTo(x, y);
-        } else {
-          ctx.moveTo(x, y);
-          pen = true;
-        }
+      if (series.length === 1 && xs.length > 1) {
+        fillArea(ctx, k, sx, sy, lo, hi, color);
       }
 
+      // A wide, faint stroke under the line lifts it off the grid (a glow on the dark page).
+      trace(ctx, k, sx, sy, lo, hi);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = dark ? 0.22 : 0.12;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 2;
       ctx.stroke();
 
-      // End dot with a surface ring.
+      // End dot with a surface ring and a halo.
       const lastIndex = values.length - 1;
 
-      if (lastIndex >= 0 && Number.isFinite(values[lastIndex])) {
-        dot(ctx, sx(xs[lastIndex]), sy(clamp(values[lastIndex], lo, hi)), 4, s.color);
+      if (lastIndex >= 0 && Number.isFinite(shown(k, lastIndex))) {
+        const x = sx(xs[lastIndex]);
+        const y = sy(clamp(shown(k, lastIndex), lo, hi));
+
+        ctx.globalAlpha = dark ? 0.28 : 0.18;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        dot(ctx, x, y, 3.5, color);
       }
     });
 
@@ -1010,7 +1446,7 @@ export function lineChart(parent, {
     );
     tip.style.display = 'block';
 
-    const left = x + 12 + tip.offsetWidth > view.width ? x - 12 - tip.offsetWidth : x + 12;
+    const left = x + 14 + tip.offsetWidth > view.width ? x - 14 - tip.offsetWidth : x + 14;
 
     tip.style.left = `${left}px`;
     tip.style.top = `${pad.top}px`;
@@ -1062,7 +1498,25 @@ export function lineChart(parent, {
 
   return {
     node: stage,
-    setData(nextXs, nextYs) {
+    setData(nextXs, nextYs, { animate: morphing = false } = {}) {
+      const figure = morphing && !reducedMotion.matches && nextXs.length === xs.length && xs.length > 1
+        ? stage.closest('figure.viz') : null;
+
+      if (figure) {
+        series.forEach((s, k) => {
+          if (from[k].length !== xs.length) {
+            from[k] = new Float64Array(xs.length);
+          }
+
+          for (let i = 0; i < xs.length; i++) {
+            from[k][i] = shown(k, i);
+          }
+        });
+        progress.jump(0).set(1);
+      } else {
+        progress.jump(1);
+      }
+
       xs = nextXs;
       ys = nextYs;
 
@@ -1071,6 +1525,10 @@ export function lineChart(parent, {
       }
 
       draw();
+
+      if (figure) {
+        animate(figure, morph);
+      }
     },
     setReference(next) {
       reference = next;
@@ -1080,40 +1538,142 @@ export function lineChart(parent, {
   };
 }
 
-// A filled marker with a 2px surface ring.
-export function dot(ctx, x, y, r, color, ring = COLORS.surface) {
-  ctx.beginPath();
-  ctx.arc(x, y, r + 2, 0, Math.PI * 2);
+const DASH = [4, 4];
+const SOLID = [];
+
+// --- Markers ----------------------------------------------------------------------------------
+
+// Markers and dots are drawn from small pictures made once for each shape, size, colour and pixel ratio:
+// each has a soft shadow under it, which drawn on the canvas would cost a blur for every marker in every
+// frame, and the picture is placed on whole device pixels, so its edges stay crisp. The pictures are
+// looked up without building a key string (nothing is allocated per marker), and made again when the
+// theme changes.
+const sprites = new Map();
+
+function spriteFor(kind, shape, r, color, ring, ratio) {
+  let byColor = sprites.get(color);
+
+  if (!byColor) {
+    byColor = new Map();
+    sprites.set(color, byColor);
+  }
+
+  let byRing = byColor.get(ring);
+
+  if (!byRing) {
+    byRing = new Map();
+    byColor.set(ring, byRing);
+  }
+
+  const key = ((kind * 4 + shape) * 4096 + Math.round(r * 16)) * 16 + Math.round(ratio * 4);
+  let sprite = byRing.get(key);
+
+  if (!sprite) {
+    sprite = drawSprite(kind, shape, r, color, ring, ratio);
+    byRing.set(key, sprite);
+  }
+
+  return sprite;
+}
+
+// kind 0: a marker (shape 0 circle, 1 square, 2 triangle) with a 1.75 px ring; kind 1: a dot with a 2 px ring.
+function drawSprite(kind, shape, r, color, ring, ratio) {
+  const ringWidth = kind ? 2 : 1.75;
+  const half = Math.ceil(r * 1.2 + ringWidth + 4);
+  const size = Math.ceil(2 * half * ratio);
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+
+  canvas.width = size;
+  canvas.height = size;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+  const path = s => {
+    ctx.beginPath();
+
+    if (shape === 1) {
+      ctx.rect(half - s * 0.9, half - s * 0.9, s * 1.8, s * 1.8);
+    } else if (shape === 2) {
+      ctx.moveTo(half, half - s * 1.15);
+      ctx.lineTo(half + s * 1.05, half + s * 0.75);
+      ctx.lineTo(half - s * 1.05, half + s * 0.75);
+      ctx.closePath();
+    } else {
+      ctx.arc(half, half, s, 0, Math.PI * 2);
+    }
+  };
+
+  ctx.save();
+  ctx.shadowColor = dark ? 'rgba(0, 0, 0, .55)' : 'rgba(15, 23, 42, .22)';
+  ctx.shadowBlur = 3 * ratio;
+  ctx.shadowOffsetY = ratio;
+  path(r + ringWidth);
   ctx.fillStyle = ring;
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.restore();
+  path(r);
   ctx.fillStyle = color;
   ctx.fill();
+
+  return { canvas, half, size };
+}
+
+function placeSprite(ctx, sprite, x, y) {
+  const ratio = ratios.get(ctx) || 1;
+  const left = Math.round((x - sprite.half) * ratio) / ratio;
+  const top = Math.round((y - sprite.half) * ratio) / ratio;
+
+  ctx.drawImage(sprite.canvas, left, top, sprite.size / ratio, sprite.size / ratio);
+}
+
+// A filled marker with a 2px surface ring.
+export function dot(ctx, x, y, r, color, ring = COLORS.surface) {
+  const ratio = ratios.get(ctx);
+
+  if (!ratio) {
+    ctx.beginPath();
+    ctx.arc(x, y, r + 2, 0, Math.PI * 2);
+    ctx.fillStyle = ring;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    return;
+  }
+
+  placeSprite(ctx, spriteFor(1, 0, r, color, ring, ratio), x, y);
 }
 
 // Class markers: circle, square, triangle (the shape repeats the colour, so the classes stay
 // distinguishable without colour).
 export function marker(ctx, shape, x, y, r, color, ring = COLORS.surface) {
-  const path = size => {
-    ctx.beginPath();
+  const ratio = ratios.get(ctx);
 
-    if (shape === 1) {
-      ctx.rect(x - size * 0.9, y - size * 0.9, size * 1.8, size * 1.8);
-    } else if (shape === 2) {
-      ctx.moveTo(x, y - size * 1.15);
-      ctx.lineTo(x + size * 1.05, y + size * 0.75);
-      ctx.lineTo(x - size * 1.05, y + size * 0.75);
-      ctx.closePath();
-    } else {
-      ctx.arc(x, y, size, 0, Math.PI * 2);
-    }
-  };
+  if (!ratio) {
+    const path = size => {
+      ctx.beginPath();
 
-  path(r + 1.75);
-  ctx.fillStyle = ring;
-  ctx.fill();
-  path(r);
-  ctx.fillStyle = color;
-  ctx.fill();
+      if (shape === 1) {
+        ctx.rect(x - size * 0.9, y - size * 0.9, size * 1.8, size * 1.8);
+      } else if (shape === 2) {
+        ctx.moveTo(x, y - size * 1.15);
+        ctx.lineTo(x + size * 1.05, y + size * 0.75);
+        ctx.lineTo(x - size * 1.05, y + size * 0.75);
+        ctx.closePath();
+      } else {
+        ctx.arc(x, y, size, 0, Math.PI * 2);
+      }
+    };
+
+    path(r + 1.75);
+    ctx.fillStyle = ring;
+    ctx.fill();
+    path(r);
+    ctx.fillStyle = color;
+    ctx.fill();
+    return;
+  }
+
+  placeSprite(ctx, spriteFor(0, shape, r, color, ring, ratio), x, y);
 }

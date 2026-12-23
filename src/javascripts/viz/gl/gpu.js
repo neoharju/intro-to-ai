@@ -1,0 +1,212 @@
+// Thin helpers over WebGL 2 for the engine and the scenes: programs, buffers, vertex arrays, textures and
+// framebuffers. They hide no state: each returns the WebGL objects it made, which their owner deletes.
+//
+// Programs are linked in two steps. createProgram starts the compilation and returns at once; where the browser
+// compiles in parallel (KHR_parallel_shader_compile, which ANGLE has everywhere), the driver works while the
+// worker goes on with other things (the glyph atlas, the other programs), and finishProgram, which reads the
+// result, waits only for what is still left.
+
+// The block of uniforms that every program shares (shaders.js): bound to binding point 0.
+const FRAME_BLOCK = 'Frame';
+
+function compile(gl, type, source) {
+  const shader = gl.createShader(type);
+
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+
+  return shader;
+}
+
+// `samplers` maps the names of sampler uniforms to their texture units.
+export function createProgram(gl, vertex, fragment, samplers = {}) {
+  const program = gl.createProgram();
+  const vs = compile(gl, gl.VERTEX_SHADER, vertex);
+  const fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
+
+  gl.attachShader(program, vs);
+  gl.attachShader(program, fs);
+  gl.linkProgram(program);
+
+  return { program, vs, fs, samplers, uniforms: null };
+}
+
+// Waits for the link, reads the uniforms' locations and binds the shared block and the samplers. Throws with the
+// driver's message if the program does not link.
+export function finishProgram(gl, entry) {
+  const { program, vs, fs } = entry;
+
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    const message = [gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs), gl.getProgramInfoLog(program)].filter(Boolean).join('\n');
+
+    throw new Error(`A shader of the 3D figures did not compile: ${message}`);
+  }
+
+  gl.detachShader(program, vs);
+  gl.detachShader(program, fs);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+
+  const uniforms = {};
+  const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
+
+  for (let i = 0; i < count; i++) {
+    const info = gl.getActiveUniform(program, i);
+    const location = gl.getUniformLocation(program, info.name);
+
+    // Uniforms in the shared block have no location.
+    if (location) {
+      uniforms[info.name.replace(/\[0\]$/, '')] = location;
+    }
+  }
+
+  const block = gl.getUniformBlockIndex(program, FRAME_BLOCK);
+
+  if (block !== gl.INVALID_INDEX) {
+    gl.uniformBlockBinding(program, block, 0);
+  }
+
+  gl.useProgram(program);
+  Object.entries(entry.samplers).forEach(([name, unit]) => {
+    if (uniforms[name]) {
+      gl.uniform1i(uniforms[name], unit);
+    }
+  });
+
+  entry.uniforms = uniforms;
+
+  return entry;
+}
+
+export function createBuffer(gl, target, data, usage = gl.STATIC_DRAW) {
+  const buffer = gl.createBuffer();
+
+  gl.bindBuffer(target, buffer);
+  gl.bufferData(target, data, usage);
+
+  return buffer;
+}
+
+// A vertex array from attributes [{ buffer, location, size, stride, offset, divisor, type }] and optional indices.
+export function createVertexArray(gl, attributes, indices = null) {
+  const vao = gl.createVertexArray();
+
+  gl.bindVertexArray(vao);
+  attributes.forEach(({ buffer, location, size, stride = 0, offset = 0, divisor = 0, type = gl.FLOAT }) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribPointer(location, size, type, false, stride, offset);
+    gl.vertexAttribDivisor(location, divisor);
+  });
+
+  if (indices) {
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+  }
+
+  gl.bindVertexArray(null);
+
+  return vao;
+}
+
+// A mesh from a geometry (geometry.js): positions at location 0, normals at 1, its `extra` attribute at 2, and
+// per-instance attributes from `instances` ({ buffer, stride, attributes: [{ location, size, offset }] }), if given.
+export function createMesh(gl, geometry, instances = null) {
+  const positions = createBuffer(gl, gl.ARRAY_BUFFER, geometry.positions);
+  const normals = createBuffer(gl, gl.ARRAY_BUFFER, geometry.normals);
+  const indices = createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, geometry.indices);
+  const attributes = [
+    { buffer: positions, location: 0, size: 3 },
+    { buffer: normals, location: 1, size: 3 },
+  ];
+  const buffers = [positions, normals, indices];
+
+  if (geometry.extra) {
+    const extra = createBuffer(gl, gl.ARRAY_BUFFER, geometry.extra);
+
+    attributes.push({ buffer: extra, location: 2, size: geometry.extra.length / (geometry.positions.length / 3) });
+    buffers.push(extra);
+  }
+
+  if (instances) {
+    instances.attributes.forEach(({ location, size, offset }) => {
+      attributes.push({ buffer: instances.buffer, location, size, stride: instances.stride, offset, divisor: 1 });
+    });
+  }
+
+  return {
+    vao: createVertexArray(gl, attributes, indices),
+    count: geometry.indices.length,
+    type: geometry.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+    buffers,
+  };
+}
+
+export function drawMesh(gl, mesh, instances = 0) {
+  gl.bindVertexArray(mesh.vao);
+
+  if (instances) {
+    gl.drawElementsInstanced(gl.TRIANGLES, mesh.count, mesh.type, 0, instances);
+  } else {
+    gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
+  }
+}
+
+export function createTexture(gl, { width, height, internalFormat, format, type, filter = gl.LINEAR, wrap = gl.CLAMP_TO_EDGE, data = null }) {
+  const texture = gl.createTexture();
+
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter === gl.LINEAR_MIPMAP_LINEAR ? gl.LINEAR : filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, format, type, data);
+
+  return texture;
+}
+
+export function createRenderbuffer(gl, internalFormat, width, height, samples = 0) {
+  const renderbuffer = gl.createRenderbuffer();
+
+  gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer);
+
+  if (samples > 0) {
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, internalFormat, width, height);
+  } else {
+    gl.renderbufferStorage(gl.RENDERBUFFER, internalFormat, width, height);
+  }
+
+  return renderbuffer;
+}
+
+// A framebuffer with a colour attachment (a texture or a renderbuffer) and optionally a depth attachment; null if
+// the driver cannot render to that combination (checkFramebufferStatus), which is how unsupported formats show.
+export function createFramebuffer(gl, color, depth = null) {
+  const framebuffer = gl.createFramebuffer();
+  const attach = (point, target) => {
+    if (target instanceof WebGLTexture) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, point, gl.TEXTURE_2D, target, 0);
+    } else if (target) {
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, target);
+    }
+  };
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  attach(gl.COLOR_ATTACHMENT0, color);
+  attach(gl.DEPTH_ATTACHMENT, depth);
+
+  if (!color) {
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+  }
+
+  const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  if (!complete) {
+    gl.deleteFramebuffer(framebuffer);
+    return null;
+  }
+
+  return framebuffer;
+}

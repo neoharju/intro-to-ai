@@ -1,6 +1,6 @@
 import { LEAF_COUNT, buildTree, minimax, traceAlphaBeta } from './alphabeta-core';
 import {
-  COLORS, button, checkbox, createLoop, createRandom, el, fmt, frame, playButton, slider, stat, svg,
+  button, checkbox, createLoop, createRandom, el, fmt, frame, playButton, prefersReducedMotion, slider, stat, svg, uid,
 } from './lib';
 
 const DEFAULT_LEAVES = [3, 5, 6, 9, 1, 2, 0, -1, 7, 4, 2, 8];
@@ -96,15 +96,22 @@ function layout(nodes) {
   return position;
 }
 
+
+// The tree keeps its elements from step to step (they are made again only for new values or a new order):
+// a step changes their classes and texts, and the CSS transitions colour the nodes, fade the pruned
+// branches and draw the cuts. A soft light travels to the call being executed, and the highlight of the
+// pseudocode slides to the line being executed (transforms).
 export default function mountAlphaBeta(figure) {
   const { body } = frame(figure, 'Alpha-beta pruning, one line of pseudocode at a time');
   const random = createRandom(2024);
+  const glow = uid('ab-glow');
   let leaves = DEFAULT_LEAVES.slice();
   let sorted = false;
   let nodes;
   let steps;
   let label;
   let position;
+  let parts;
   let index = 0;
   let speed = 3;
   let budget = 0;
@@ -118,8 +125,13 @@ export default function mountAlphaBeta(figure) {
 
   const narration = el('p', { class: 'vz-narration', 'aria-live': 'polite' });
   const stack = el('p', { class: 'vz-note vz-math' });
-  const maxCode = el('div', { class: 'vz-code', 'aria-label': 'max_value pseudocode' });
-  const minCode = el('div', { class: 'vz-code', 'aria-label': 'min_value pseudocode' });
+  const listings = [['max', MAX_CODE, 'max_value pseudocode'], ['min', MIN_CODE, 'min_value pseudocode']].map(([fn, lines, name]) => {
+    const mark = el('div', { class: 'vz-code__mark', 'aria-hidden': 'true' });
+    const node = el('div', { class: 'vz-code', 'aria-label': name },
+      el('div', { class: 'vz-code__lines' }, mark, lines.map(line => el('div', {}, line))));
+
+    return { fn, node, mark, line: -1 };
+  });
   const stats = { step: stat('Step'), leaves: stat('Leaves evaluated'), root: stat('Value of the game') };
 
   const loop = createLoop(figure, dt => {
@@ -176,7 +188,7 @@ export default function mountAlphaBeta(figure) {
       el('div', {},
         el('div', { class: 'vz-panel' }, el('h5', {}, 'What happens'), narration, stack),
         el('div', { class: 'vz-stats' }, Object.values(stats).map(s => s.node))),
-      el('div', {}, maxCode, el('div', { style: 'height:.5rem' }), minCode))
+      el('div', {}, listings[0].node, el('div', { style: 'height:.5rem' }), listings[1].node))
   );
 
   function rebuild() {
@@ -186,7 +198,80 @@ export default function mountAlphaBeta(figure) {
     label = names(nodes);
     position = layout(nodes);
     index = 0;
+    build();
     render();
+  }
+
+  // The elements of the tree, for the current values and order.
+  function build() {
+    const focus = svg('circle', { class: 'ab-focus', r: 34, fill: `url(#${glow})`, cx: 0, cy: 0 });
+    const edges = [];
+    const cuts = [];
+
+    nodes.forEach(node => node.children.forEach(child => {
+      const [x1, y1] = position[node.id];
+      const [x2, y2] = position[child];
+      const line = svg('line', { class: 'ab-edge', x1, y1: y1 + 14, x2, y2: y2 - 14 });
+      // A cut across the edge into a pruned subtree whose parent was not pruned itself.
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      const angle = Math.atan2(y2 - y1, x2 - x1) + Math.PI / 2;
+      const ux = Math.cos(angle) * 9;
+      const uy = Math.sin(angle) * 9;
+      const cut = svg('g', { class: 'ab-cut' }, [-3, 3].map(offset => {
+        const ox = Math.cos(angle - Math.PI / 2) * offset;
+        const oy = Math.sin(angle - Math.PI / 2) * offset;
+
+        return svg('line', { x1: mx - ux + ox, y1: my - uy + oy, x2: mx + ux + ox, y2: my + uy + oy });
+      }));
+
+      edges.push({ line, parent: node.id, child });
+      cuts.push(cut);
+    }));
+
+    const shapes = nodes.map(node => {
+      const [x, y] = position[node.id];
+      const group = svg('g', { class: 'ab-node' });
+      let value;
+      let window = null;
+
+      if (node.type === 'leaf') {
+        group.append(svg('rect', { class: 'ab-shape', x: x - 15, y: y - 13, width: 30, height: 26, rx: 6 }));
+        value = svg('text', { x, y: y + 1, class: 'vz-tree__value is-muted' }, num(node.value));
+        group.append(value, svg('text', { x, y: y + 27, class: 'vz-tree__name' }, label[node.id]));
+      } else {
+        const up = node.type === 'max';
+        const points = up
+          ? `${x},${y - 18} ${x + 21},${y + 14} ${x - 21},${y + 14}`
+          : `${x},${y + 18} ${x + 21},${y - 14} ${x - 21},${y - 14}`;
+        const px = node.depth === 2 ? x : x + 30;
+        const py = node.depth === 2 ? y - 32 : y - 1;
+
+        value = svg('text', { x, y: up ? y + 5 : y - 3, class: 'vz-tree__value' });
+        window = { node: svg('g', { class: 'ab-window' }), rect: svg('rect', { y: py - 10, height: 19, rx: 9.5 }), text: svg('text', { y: py, class: 'vz-tree__window' }), px, centred: node.depth === 2 };
+        window.node.append(window.rect, window.text);
+        group.append(
+          svg('polygon', { class: 'ab-shape', points }),
+          value,
+          svg('text', { x: x - 30, y: y + 1, class: 'vz-tree__name vz-tree__name--side' }, label[node.id]));
+      }
+
+      return { group, value, window, text: null, className: '' };
+    });
+
+    tree.replaceChildren(
+      svg('defs', {}, svg('radialGradient', { id: glow },
+        svg('stop', { offset: '0', style: 'stop-color:var(--viz-yellow);stop-opacity:.42' }),
+        svg('stop', { offset: '.55', style: 'stop-color:var(--viz-yellow);stop-opacity:.12' }),
+        svg('stop', { offset: '1', style: 'stop-color:var(--viz-yellow);stop-opacity:0' }))),
+      focus,
+      ...edges.map(edge => edge.line),
+      ...cuts,
+      ...shapes.map(shape => shape.group),
+      ...shapes.filter(shape => shape.window).map(shape => shape.window.node),
+      ...['MAX', 'MIN', 'MAX'].map((text, depth) => svg('text', { x: 4, y: LEVEL_Y[depth] + 1, class: 'vz-tree__level' }, text)));
+
+    parts = { focus, edges, cuts, shapes };
   }
 
   function describe(step) {
@@ -239,104 +324,91 @@ export default function mountAlphaBeta(figure) {
     return `${prefix}${num(entry.v)}`;
   }
 
+  // A value that has just changed grows for a moment (not while playing fast, nor with reduced motion).
+  function pop(text) {
+    if (text.animate && !prefersReducedMotion() && STEPS_PER_SECOND[speed - 1] <= 5) {
+      text.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'cubic-bezier(.3, 1.4, .5, 1)' });
+    }
+  }
+
   function render() {
     const step = steps[index];
+    const { focus, edges, cuts, shapes } = parts;
 
-    tree.replaceChildren();
+    edges.forEach(({ line, parent, child }, i) => {
+      const state = step.state[child];
+      const pruned = state === 'pruned';
 
-    // Edges first.
-    nodes.forEach(node => node.children.forEach(child => {
-      const [x1, y1] = position[node.id];
-      const [x2, y2] = position[child];
-      const pruned = step.state[child] === 'pruned';
-      const used = step.state[child] === 'done' || step.state[child] === 'active';
-
-      tree.append(svg('line', {
-        x1, y1: y1 + 14, x2, y2: y2 - 14,
-        stroke: used ? COLORS.muted : COLORS.axis,
-        'stroke-width': used ? 1.6 : 1.2,
-        opacity: pruned ? 0.35 : 1,
-      }));
-
-      // A cut across the edge into a pruned subtree whose parent was not pruned itself.
-      if (pruned && step.state[node.id] !== 'pruned') {
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + 14 + y2 - 14) / 2;
-        const angle = Math.atan2(y2 - y1, x2 - x1) + Math.PI / 2;
-        const dx = Math.cos(angle) * 9;
-        const dy = Math.sin(angle) * 9;
-
-        [-3, 3].forEach(offset => {
-          const ox = Math.cos(angle - Math.PI / 2) * offset;
-          const oy = Math.sin(angle - Math.PI / 2) * offset;
-
-          tree.append(svg('line', {
-            x1: mx - dx + ox, y1: my - dy + oy, x2: mx + dx + ox, y2: my + dy + oy,
-            stroke: COLORS.ink, 'stroke-width': 1.6, 'stroke-linecap': 'round',
-          }));
-        });
-      }
-    }));
+      line.setAttribute('class', `ab-edge${pruned ? ' is-pruned' : state === 'done' || state === 'active' ? ' is-used' : ''}`);
+      cuts[i].setAttribute('class', `ab-cut${pruned && step.state[parent] !== 'pruned' ? ' is-on' : ''}`);
+    });
 
     nodes.forEach(node => {
-      const [x, y] = position[node.id];
+      const shape = shapes[node.id];
       const state = step.state[node.id];
-      const current = node.id === step.node;
-      const group = svg('g', { opacity: state === 'pruned' ? 0.32 : 1 });
-      const fill = state === 'done' ? COLORS.primarySoft : state === 'active' ? COLORS.amberSoft : COLORS.surface;
-      const stroke = current ? COLORS.amber : state === 'done' ? COLORS.blue : state === 'active' ? COLORS.yellow : COLORS.axis;
-      const strokeWidth = current ? 2.6 : state === 'idle' || state === 'pruned' ? 1.2 : 1.8;
+      const className = `ab-node is-${state}${node.id === step.node ? ' is-current' : ''}`;
+      const text = node.type === 'leaf' ? num(node.value) : valueText(step.value[node.id]);
 
-      if (node.type === 'leaf') {
-        group.append(svg('rect', {
-          x: x - 15, y: y - 13, width: 30, height: 26, rx: 6,
-          fill, stroke, 'stroke-width': strokeWidth,
-        }));
-        group.append(svg('text', {
-          x, y: y + 1, class: state === 'done' ? 'vz-tree__value' : 'vz-tree__value is-muted',
-        }, num(node.value)));
-        group.append(svg('text', { x, y: y + 27, class: 'vz-tree__name' }, label[node.id]));
-      } else {
-        const up = node.type === 'max';
-        const points = up
-          ? `${x},${y - 18} ${x + 21},${y + 14} ${x - 21},${y + 14}`
-          : `${x},${y + 18} ${x + 21},${y - 14} ${x - 21},${y - 14}`;
-
-        group.append(svg('polygon', { points, fill, stroke, 'stroke-width': strokeWidth, 'stroke-linejoin': 'round' }));
-        group.append(svg('text', { x, y: up ? y + 5 : y - 3, class: 'vz-tree__value' }, valueText(step.value[node.id])));
-        group.append(svg('text', { x: x - 30, y: y + 1, class: 'vz-tree__name vz-tree__name--side' }, label[node.id]));
-
-        const window = step.windows[node.id];
-
-        if (window) {
-          const text = `α ${num(window[0])} · β ${num(window[1])}`;
-          const px = node.depth === 2 ? x : x + 30;
-          const py = node.depth === 2 ? y - 32 : y - 1;
-          const anchor = node.depth === 2 ? 'middle' : 'start';
-          const width = 8 + text.length * 6.2;
-          const left = anchor === 'middle' ? px - width / 2 : px;
-
-          group.append(svg('rect', {
-            x: left, y: py - 10, width, height: 19, rx: 9.5,
-            fill: COLORS.amberSoft, stroke: COLORS.amberLine,
-          }));
-          group.append(svg('text', { x: left + width / 2, y: py, class: 'vz-tree__window' }, text));
-        }
+      if (className !== shape.className) {
+        shape.group.setAttribute('class', className);
+        shape.className = className;
       }
 
-      tree.append(group);
+      if (node.type === 'leaf') {
+        shape.value.setAttribute('class', state === 'done' ? 'vz-tree__value' : 'vz-tree__value is-muted');
+
+        if (state === 'done' && shape.text !== 'done') {
+          if (shape.text !== null) {
+            pop(shape.value);
+          }
+
+          shape.text = 'done';
+        } else if (state !== 'done') {
+          shape.text = 'waiting';
+        }
+      } else if (text !== shape.text) {
+        shape.value.textContent = text;
+
+        if (shape.text !== null && text) {
+          pop(shape.value);
+        }
+
+        shape.text = text;
+      }
+
+      const { window } = shape;
+      const bounds = step.windows[node.id];
+
+      if (window) {
+        if (bounds) {
+          const content = `α ${num(bounds[0])} · β ${num(bounds[1])}`;
+          const width = 8 + content.length * 6.2;
+          const left = window.centred ? window.px - width / 2 : window.px;
+
+          window.text.textContent = content;
+          window.text.setAttribute('x', left + width / 2);
+          window.rect.setAttribute('x', left);
+          window.rect.setAttribute('width', width);
+        }
+
+        window.node.setAttribute('class', `ab-window${bounds ? ' is-on' : ''}`);
+      }
     });
 
-    // Level labels.
-    ['MAX', 'MIN', 'MAX'].forEach((text, depth) => {
-      tree.append(svg('text', { x: 4, y: LEVEL_Y[depth] + 1, class: 'vz-tree__level' }, text));
-    });
+    const [fx, fy] = position[step.node];
 
-    // Code listings.
-    [[maxCode, MAX_CODE, 'max'], [minCode, MIN_CODE, 'min']].forEach(([node, lines, fn]) => {
-      node.replaceChildren(...lines.map((line, i) => el('div', {
-        class: step.fn === fn ? (i === step.line ? 'is-active' : undefined) : 'is-muted',
-      }, line)));
+    focus.style.transform = `translate(${fx}px, ${fy}px)`;
+
+    // The listings: the function being executed, with its line.
+    listings.forEach(listing => {
+      const current = step.fn === listing.fn;
+
+      listing.node.classList.toggle('is-current', current);
+
+      if (current && listing.line !== step.line) {
+        listing.mark.style.transform = `translateY(${step.line * 100}%)`;
+        listing.line = step.line;
+      }
     });
 
     narration.textContent = describe(step);

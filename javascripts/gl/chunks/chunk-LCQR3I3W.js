@@ -1,0 +1,1 @@
+function b(o,t,n,c,f,s,r=1e-4){let p=o[n]-c,u=t[n];if(Math.abs(p)<r&&Math.abs(u)<r*f)return o[n]=c,t[n]=0,!1;let h=Math.exp(-f*s),x=u+f*p,M=p+x*s;return o[n]=c+M*h,t[n]=(x-f*M)*h,!0}function y(o,t,n,c){o[n]=c,t[n]=0}export{b as a,y as b};

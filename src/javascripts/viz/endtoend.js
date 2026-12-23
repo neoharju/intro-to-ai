@@ -4,8 +4,8 @@
 // starts where the pipeline ends and trains the line and the classifier together, on the classifier's loss.
 // The mathematics is in endtoend-core.js.
 import {
-  CLASS_COLORS, COLORS, button, createCanvas, createLoop, createRandom, el, fmt, frame, legend, marker,
-  playButton, prefersReducedMotion, segmented, stat, withAlpha,
+  CLASS_COLORS, COLORS, button, createAnimator, createCanvas, createLoop, createRandom, el, fmt, frame, isDark, legend,
+  marker, playButton, prefersReducedMotion, segmented, stat, withAlpha,
 } from './lib';
 import {
   X_RANGE, Y_RANGE, accuracy, angleBetween, feature, fitPipeline, lossAndGradient, makeData, startEndToEnd, step,
@@ -15,6 +15,8 @@ const RATE = 2;
 const STEPS_PER_SECOND = 30;
 const MAX_STEPS = 400;
 const degrees = phi => ((((phi * 180) / Math.PI) % 180) + 180) % 180;
+const DASH = [7, 6];
+const SOLID = [];
 
 export default function mountEndToEnd(figure) {
   const { body } = frame(figure, 'A one-number bottleneck: pipeline or end to end');
@@ -25,6 +27,10 @@ export default function mountEndToEnd(figure) {
   let model = null;
   let steps = 0;
   let owed = 0;
+  // The points as drawn: new data flows from the old positions to the new ones (point i keeps its class).
+  let fromXY = null;
+  let shownXY = null;
+  let centre = [0, 0];
 
   const stage = el('div', { class: 'vz-stage' });
   const plane = createCanvas(stage, {
@@ -32,8 +38,13 @@ export default function mountEndToEnd(figure) {
     minHeight: 150,
     maxHeight: 460,
     label: 'Points of two classes in a long, tilted cloud, with two lines through it: the line onto which the pipeline projects every point (the first principal component, dashed) and the line learned end to end (solid).',
-    onResize: () => draw(),
+    onResize: () => drawPlane(),
   });
+  // The flow of new data, and the two lines turning to their directions, on springs.
+  const animator = createAnimator(figure, drawPlane);
+  const flow = animator.spring(1, { rate: 9 });
+  const pipelinePhi = animator.spring(0, { rate: 14, precision: 1e-4 });
+  const modelPhi = animator.spring(0, { rate: 16, precision: 1e-4 });
 
   // The one number z of every point, for each system: class 0 on the upper lane, class 1 on the lower one,
   // the background tinted by the class that the classifier predicts there.
@@ -131,9 +142,44 @@ export default function mountEndToEnd(figure) {
 
   function newData() {
     loop.stop();
+
+    const first = !points.length;
+
     points = makeData(createRandom(seed), along);
     pipeline = fitPipeline(points);
+    centre = [points.reduce((sum, p) => sum + p.x, 0) / points.length, points.reduce((sum, p) => sum + p.y, 0) / points.length];
+
+    if (first) {
+      fromXY = new Float64Array(points.length * 2);
+      shownXY = new Float64Array(points.length * 2);
+      points.forEach((p, i) => { shownXY[2 * i] = p.x; shownXY[2 * i + 1] = p.y; });
+      flow.jump(1);
+    } else {
+      fromXY.set(shownXY);
+      flow.jump(0).set(1);
+    }
+
     resetModel();
+
+    if (first) {
+      pipelinePhi.jump(pipeline.phi);
+      modelPhi.jump(model.phi);
+    }
+  }
+
+  // The direction of a line on its spring, turned the short way (w and −w give the same line).
+  function aim(spring, phi) {
+    let next = phi;
+
+    while (next - spring.target > Math.PI / 2) {
+      next -= Math.PI;
+    }
+
+    while (next - spring.target < -Math.PI / 2) {
+      next += Math.PI;
+    }
+
+    spring.set(next);
   }
 
   // Data coordinates -> canvas pixels (the same scale in x and y, so that angles look right).
@@ -142,16 +188,29 @@ export default function mountEndToEnd(figure) {
 
   // The line through the centre of the points in the direction phi, across the whole canvas.
   function drawLine(ctx, phi, color, dashed, label, end) {
-    const cx = points.reduce((s, p) => s + p.x, 0) / points.length;
-    const cy = points.reduce((s, p) => s + p.y, 0) / points.length;
+    const [cx, cy] = centre;
     const reach = 2.5;
-    const [x0, y0] = [cx - reach * Math.cos(phi), cy - reach * Math.sin(phi)];
-    const [x1, y1] = [cx + reach * Math.cos(phi), cy + reach * Math.sin(phi)];
+    const x0 = cx - reach * Math.cos(phi);
+    const y0 = cy - reach * Math.sin(phi);
+    const x1 = cx + reach * Math.cos(phi);
+    const y1 = cy + reach * Math.sin(phi);
 
     ctx.save();
     ctx.strokeStyle = color;
+    ctx.lineCap = 'round';
+
+    if (!dashed) {
+      ctx.globalAlpha = isDark() ? 0.22 : 0.12;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(sx(x0), sy(y0));
+      ctx.lineTo(sx(x1), sy(y1));
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
     ctx.lineWidth = dashed ? 2 : 2.5;
-    ctx.setLineDash(dashed ? [7, 6] : []);
+    ctx.setLineDash(dashed ? DASH : SOLID);
     ctx.beginPath();
     ctx.moveTo(sx(x0), sy(y0));
     ctx.lineTo(sx(x1), sy(y1));
@@ -214,17 +273,81 @@ export default function mountEndToEnd(figure) {
   function drawPlane() {
     const { ctx, width, height } = plane;
 
+    if (!width || !model) {
+      return;
+    }
+
+    const t = flow.value;
+
     ctx.clearRect(0, 0, width, height);
-    drawLine(ctx, pipeline.phi, COLORS.muted, true, 'pipeline', -1);
-    drawLine(ctx, model.phi, COLORS.violet, false, 'end to end', 1);
-    points.forEach(point => marker(ctx, point.label, sx(point.x), sy(point.y), 4, CLASS_COLORS[point.label]));
+    wedge(ctx, pipelinePhi.value, modelPhi.value);
+    drawLine(ctx, pipelinePhi.value, COLORS.muted, true, 'pipeline', -1);
+    drawLine(ctx, modelPhi.value, COLORS.violet, false, 'end to end', 1);
+
+    for (let i = 0; i < points.length; i++) {
+      const point = points[i];
+
+      if (t < 1) {
+        shownXY[2 * i] = fromXY[2 * i] + (point.x - fromXY[2 * i]) * t;
+        shownXY[2 * i + 1] = fromXY[2 * i + 1] + (point.y - fromXY[2 * i + 1]) * t;
+      } else {
+        shownXY[2 * i] = point.x;
+        shownXY[2 * i + 1] = point.y;
+      }
+
+      marker(ctx, point.label, sx(shownXY[2 * i]), sy(shownXY[2 * i + 1]), 4, CLASS_COLORS[point.label]);
+    }
   }
+
+  // The angle between the two lines, as a soft wedge at the centre of the points.
+  function wedge(ctx, a, b) {
+    let d = b - a;
+
+    while (d > Math.PI / 2) {
+      d -= Math.PI;
+    }
+
+    while (d < -Math.PI / 2) {
+      d += Math.PI;
+    }
+
+    if (Math.abs(d) < 0.01) {
+      return;
+    }
+
+    const cx = sx(centre[0]);
+    const cy = sy(centre[1]);
+    const radius = Math.min(plane.width, plane.height) * 0.22;
+
+    // Angles on the canvas run clockwise (y points down).
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, radius, -a, -(a + d), d > 0);
+    ctx.closePath();
+    ctx.fillStyle = COLORS.violet;
+    ctx.globalAlpha = isDark() ? 0.16 : 0.1;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // The number z of every point, in one buffer reused by both strips in every frame.
+  let zs = new Float64Array(0);
 
   function drawStrip({ view, score }, system) {
     const { ctx, width, height } = view;
-    const zs = points.map(point => feature(point, system.phi));
-    const low = Math.min(...zs);
-    const high = Math.max(...zs);
+    let low = Infinity;
+    let high = -Infinity;
+
+    if (zs.length !== points.length) {
+      zs = new Float64Array(points.length);
+    }
+
+    for (let i = 0; i < points.length; i++) {
+      zs[i] = feature(points[i], system.phi);
+      low = Math.min(low, zs[i]);
+      high = Math.max(high, zs[i]);
+    }
+
     const pad = 12;
     const px = z => pad + ((z - low) / (high - low || 1)) * (width - 2 * pad);
     const lane = label => (label ? 0.72 : 0.28) * height;
@@ -254,7 +377,8 @@ export default function mountEndToEnd(figure) {
       ctx.stroke();
     }
 
-    points.forEach((point, i) => {
+    for (let i = 0; i < points.length; i++) {
+      const point = points[i];
       const predicted = system.a * zs[i] + system.b >= 0 ? 1 : 0;
       const x = px(zs[i]);
       const y = lane(point.label);
@@ -270,7 +394,7 @@ export default function mountEndToEnd(figure) {
       }
 
       marker(ctx, point.label, x, y, radius, CLASS_COLORS[point.label]);
-    });
+    }
 
     score.textContent = ` · ${fmt((100 * correct) / points.length, 0)}% correct`;
   }
@@ -280,7 +404,9 @@ export default function mountEndToEnd(figure) {
       return;
     }
 
-    drawPlane();
+    aim(pipelinePhi, pipeline.phi);
+    aim(modelPhi, model.phi);
+    animator.run();
     drawStrip(strips.pipeline, pipeline);
     drawStrip(strips.endToEnd, model);
 
