@@ -15,7 +15,8 @@
     min-width: 0;
   }
 
-  &__still {
+  // (Named with its parent, to have the scene's corners and not those of the pictures in the notes: _theme.scss.)
+  > .vz-gl__still {
     display: block;
     width: 100%;
     border-radius: .625rem;

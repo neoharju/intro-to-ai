@@ -75,12 +75,15 @@ async function draw({ name, page: address, figure }, { suffix, ...view }, theme)
   const context = await browser.newContext({ ...view, colorScheme: theme });
   const page = await context.newPage();
 
+  // (Not the pictures of last time, which the page would show under the scene.)
+  await page.route('**/javascripts/stills/**', route => route.abort());
   await page.goto(`http://127.0.0.1:${server.address().port}/${address}`);
   // (Square corners: the picture gets its own from the page.)
   await page.addStyleTag({ content: '.vz-gl canvas { transition: none !important; border-radius: 0 !important; }' });
   await page.locator(figure).scrollIntoViewIfNeeded();
 
-  const canvas = page.locator(`${figure} canvas.is-ready`);
+  // The scene alone, once it no longer shares its place with the picture that it waits with.
+  const canvas = page.locator(`${figure} :not(.is-waiting) > canvas.is-ready`);
 
   try {
     await canvas.waitFor({ timeout: 60000 });

@@ -92,8 +92,9 @@ const BOAT_Z = 0.78;
 const BOAT_HALF = HULL.length * M;
 const DOCK_X = W - BOAT_HALF - 0.02;
 const DECK = HULL.floor * M;
-// Where the four wait on a bank (|x| and z, mirrored on the right bank), and where they step into the boat.
-const SLOT = { f: [2.05, 0.05], w: [1.86, -0.42], g: [2.02, 1.18], c: [2.12, 0.42] };
+// Where the four wait on a bank (|x| and z, mirrored on the right bank), and where they step into the boat. (The goat,
+// the nearest to the reader, far enough from the edge of the picture to lie in it whole: meal.js.)
+const SLOT = { f: [2.05, 0.05], w: [1.86, -0.42], g: [1.9, 1.16], c: [2.12, 0.42] };
 const EMBARK = W + 0.1;
 // The sizes of the characters: modelled in metres, they are at M; the cabbage (0.36 m across) is grown to 0.42 m.
 const SIZE = { f: M, w: M, g: M, c: (0.42 / 0.36) * M };
@@ -2219,17 +2220,21 @@ export default function createRiverScene(engine, init, made) {
       const p = pose[item];
       // (Lower over a goat that lies, and over what is left of a cabbage.)
       const y = p.y + (p.fall ? 0 : p.lift) + TOP_OF[item] * (1 - 0.62 * p.slump) * (1 - 0.6 * (item === 'c' && meal ? meal.eaten / BITES : 0)) + 0.05;
+      // (The goat's is over its back, behind its horns: over its middle it would hide the cabbage on a phone.)
+      const behind = item === 'g' ? 0.11 : 0;
+      const x = p.x - Math.sin(p.yaw) * behind;
+      const z = p.z - Math.cos(p.yaw) * behind;
 
-      tags.text(item, p.x, y, p.z, 17 * ratio, tagColor[item], 0.5, named ? 0.95 : 0.2, 1);
+      tags.text(item, x, y, z, 17 * ratio, tagColor[item], 0.5, named ? 0.95 : 0.2, 1);
 
       if (named) {
-        tags.text(NAMES[item], p.x, y, p.z, 11 * ratio, tagColor.ink, 0.5, 0.15, 0.9);
+        tags.text(NAMES[item], x, y, z, 11 * ratio, tagColor.ink, 0.5, 0.15, 0.9);
       }
     }
 
-    // The banks' names, at the front of each bank.
-    tags.text('left bank', -1.8, groundHeight(-1.8, 1.45), 1.45, 12 * ratio, tagColor.ink, 0.5, -0.36, 0.7);
-    tags.text('right bank', 1.8, groundHeight(1.8, 1.45), 1.45, 12 * ratio, tagColor.ink, 0.5, -0.36, 0.7);
+    // The banks' names, at the front of each bank (in front of a goat that lies there).
+    tags.text('left bank', -1.8, groundHeight(-1.8, 1.7), 1.7, 12 * ratio, tagColor.ink, 0.5, -0.36, 0.7);
+    tags.text('right bank', 1.8, groundHeight(1.8, 1.7), 1.7, 12 * ratio, tagColor.ink, 0.5, -0.36, 0.7);
   }
 
 
