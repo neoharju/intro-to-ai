@@ -17,7 +17,7 @@
     "check": "node scripts/check-pages.mjs",
     "budgets": "node scripts/check-budgets.mjs",
     "links": "node scripts/check-links.mjs",
-    "stills": "node scripts/stills.mjs",
+    "stills": "node scripts/stills.mjs && node scripts/sync.mjs",
     "prerender": "node scripts/prerender.mjs"
   },
   "dependencies": {
