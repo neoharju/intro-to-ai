@@ -1,203 +1,241 @@
-// The characters of the river crossing, their boat and the riverside, as articulated figures (figures.js): each a
-// mesh of smooth parts (ellipsoids, swept tubes, shapes turned on a lathe, parametric surfaces) tagged with the joint
-// that moves it and its material. The wolf, the goat, the farmer, the boat and its oars are modelled in metres, to
-// the proportions of the real things (a grey wolf 0.8 m at the shoulder, a goat 0.72 m, a man of 1.75 m, a rowing
-// boat of 3.4 m), and the scene scales them all alike; each faces +z and stands on the ground at its origin. The
-// joints and materials are listed with each, for the scene that animates and colours them.
+// The characters of the river crossing, their boat and the riverside, as articulated figures (figures.js). The wolf,
+// the goat and the farmer are sculpted (sculpt.js: shapes melted into one smooth body, with a skeleton), the boat is a
+// parametric surface, the rest are meshes of smooth parts (ellipsoids, swept tubes, shapes turned on a lathe) tagged
+// with the bone that moves them and their material. The characters, the boat and its oars are modelled in metres, to
+// the proportions of the real things (a grey wolf 0.8 m at the shoulder, a goat 0.72 m, a man of 1.75 m, a rowing boat
+// of 3.4 m), and the scene scales them all alike; each faces +z and stands on the ground at its origin. The bones and
+// materials are listed with each, for the scene that animates and colours them.
 import { roundedBox, sphere } from './geometry';
+import { concat, sculpt } from './sculpt';
 import { lathe, leaf, merge, torus, tube } from './shapes';
 
 const ball = sphere(1, 22, 14);
 const cone = (radius, height) => lathe([[0, 0], [radius, 0], [0, height]], 16, 1);
 const mirror = (points, sign) => points.map(([x, y, z]) => [x * sign, y, z]);
 
-// The legs' joints of a quadruped: left fore, right fore, left hind, right hind (they swing about x at the top).
-const legJoints = (fx, fy, fz, hx, hy, hz) => ({
-  lf: [fx, fy, fz, 1, 0, 0], rf: [-fx, fy, fz, 1, 0, 0], lh: [hx, hy, hz, 1, 0, 0], rh: [-hx, hy, hz, 1, 0, 0],
-});
+// Mirrored shapes: the same shape on the left (+x) and on the right, with their bones.
+const pair = (shape, left, right) => [mirrorShape(shape, 1, left), mirrorShape(shape, -1, right)];
 
-// The grey wolf: a deep chest, a tucked-up waist, long thin legs, a ruff about the neck, a long muzzle, triangular
-// ears and a bushy tail. Joints: 1 head and neck (nod), 2 tail (wag), 3 jaw (snap), 4-7 the legs (left fore, right
-// fore, left hind, right hind). Materials: 0 fur, 1 pale fur (belly, chest, muzzle, cheeks, legs), 2 dark (nose,
-// pupils, tail tip), 3 eyes (amber), 4 dark fur (the saddle on its back).
-export const WOLF = {
-  joints: {
-    head: [0, 0.72, 0.38, 1, 0, 0], tail: [0, 0.68, -0.47, 0, 1, 0], jaw: [0, 0.8, 0.71, 1, 0, 0],
-    ...legJoints(0.08, 0.6, 0.27, 0.085, 0.65, -0.37),
-  },
-  mesh() {
-    const parts = [
-      [ball, { at: [0, 0.6, 0.19], scale: [0.15, 0.2, 0.25] }, [0, 0]],
-      [ball, { at: [0, 0.63, -0.1], scale: [0.115, 0.15, 0.24] }, [0, 0]],
-      [ball, { at: [0, 0.64, -0.35], scale: [0.13, 0.155, 0.16] }, [0, 0]],
-      [ball, { at: [0, 0.535, 0.0], scale: [0.105, 0.1, 0.3] }, [0, 1]],
-      [ball, { at: [0, 0.72, -0.05], scale: [0.11, 0.07, 0.33] }, [0, 4]],
-      [ball, { at: [0, 0.72, 0.23], scale: [0.125, 0.1, 0.15] }, [0, 4]],
-      [ball, { at: [0, 0.56, 0.36], scale: [0.1, 0.14, 0.08] }, [0, 1]],
-      [ball, { at: [0, 0.73, 0.4], scale: [0.14, 0.16, 0.13] }, [1, 0]],
-      [tube([[0, 0.7, 0.34], [0, 0.79, 0.48], [0, 0.85, 0.55]], [0.105, 0.085, 0.07]), {}, [1, 0]],
-      [ball, { at: [0, 0.875, 0.6], scale: [0.088, 0.085, 0.105] }, [1, 0]],
-      [ball, { at: [0, 0.9, 0.655], scale: [0.07, 0.05, 0.06] }, [1, 0]],
-      [tube([[0, 0.86, 0.66], [0, 0.835, 0.76], [0, 0.815, 0.85]], [0.055, 0.042, 0.03]), {}, [1, 0]],
-      [tube([[0, 0.842, 0.66], [0, 0.817, 0.76], [0, 0.802, 0.83]], [0.046, 0.036, 0.026]), {}, [1, 1]],
-      [ball, { at: [0, 0.822, 0.875], scale: [0.02, 0.016, 0.016] }, [1, 2]],
-      [ball, { at: [0, 0.79, 0.765], scale: [0.035, 0.018, 0.075] }, [3, 1]],
-      [tube([[0, 0.68, -0.47], [0, 0.64, -0.57], [0, 0.53, -0.65], [0, 0.4, -0.69], [0, 0.29, -0.7]],
-        [0.035, 0.06, 0.066, 0.052, 0.022]), {}, [2, 0]],
-      [ball, { at: [0, 0.29, -0.7], scale: [0.03, 0.035, 0.03] }, [2, 2]],
-    ];
+function mirrorShape(shape, s, bone) {
+  const flip = p => [p[0] * s, p[1], p[2]];
+  const out = { ...shape, bone: bone ?? shape.bone };
 
-    [[1, 4, 6], [-1, 5, 7]].forEach(([s, fore, hind]) => {
-      parts.push(
-        [ball, { at: [0.065 * s, 0.835, 0.62], scale: [0.045, 0.06, 0.055] }, [1, 1]],
-        [ball, { at: [0.04 * s, 0.892, 0.703], scale: 0.012 }, [1, 3]],
-        [ball, { at: [0.043 * s, 0.893, 0.713], scale: 0.0055 }, [1, 2]],
-        [cone(0.032, 0.085), { at: [0.048 * s, 0.94, 0.6], turn: [-0.2, 0, -0.32 * s] }, [1, 0]],
-        [cone(0.02, 0.06), { at: [0.048 * s, 0.945, 0.607], turn: [-0.2, 0, -0.32 * s] }, [1, 1]],
-        [tube(mirror([[0.08, 0.6, 0.27], [0.077, 0.45, 0.29], [0.074, 0.32, 0.3]], s), [0.05, 0.04, 0.03]), {}, [fore, 0]],
-        [tube(mirror([[0.074, 0.32, 0.3], [0.071, 0.16, 0.305], [0.069, 0.05, 0.31]], s), [0.028, 0.024, 0.023]), {}, [fore, 1]],
-        [ball, { at: [0.069 * s, 0.026, 0.325], scale: [0.032, 0.026, 0.045] }, [fore, 1]],
-        [tube(mirror([[0.085, 0.65, -0.37], [0.09, 0.5, -0.32], [0.085, 0.38, -0.35]], s), [0.075, 0.062, 0.042]), {}, [hind, 0]],
-        [tube(mirror([[0.085, 0.38, -0.35], [0.08, 0.27, -0.42], [0.078, 0.2, -0.44]], s), [0.038, 0.03, 0.026]), {}, [hind, 0]],
-        [tube(mirror([[0.078, 0.2, -0.44], [0.075, 0.1, -0.42], [0.072, 0.05, -0.4]], s), [0.025, 0.023, 0.022]), {}, [hind, 1]],
-        [ball, { at: [0.072 * s, 0.026, -0.385], scale: [0.03, 0.025, 0.043] }, [hind, 1]],
-      );
-    });
+  if (shape.at) {
+    out.at = flip(shape.at);
+    out.turn = shape.turn ? [shape.turn[0], shape.turn[1] * s, shape.turn[2] * s] : undefined;
+  }
 
-    return merge(parts);
-  },
-};
+  if (shape.a) {
+    out.a = flip(shape.a);
+    out.b = flip(shape.b);
+  }
 
-// The goat: a barrel of a body with bony hips, thin legs with knobbly knees and dark hooves, a long face, drooping
-// ears, gold eyes with the long pupils of a goat, a beard on its chin, horns curving back, and a collar with a bell.
-// Joints: 1 head and neck (nod; the collar and bell go with it), 2 tail (flick), 3 jaw and beard (chew), 4-7 the
-// legs. Materials: 0 coat, 1 shaded coat (belly, beard), 2 dark (hooves, pupils), 3 eyes (gold), 4 horn, 5 collar,
-// 6 bell (metal), 7 pink (nose, inside the ears).
-export const GOAT = {
-  joints: {
-    head: [0, 0.6, 0.29, 1, 0, 0], tail: [0, 0.65, -0.41, 0, 1, 0], jaw: [0, 0.79, 0.58, 1, 0, 0],
-    ...legJoints(0.072, 0.47, 0.26, 0.078, 0.57, -0.29),
-  },
-  mesh() {
-    const parts = [
-      [ball, { at: [0, 0.52, -0.02], scale: [0.155, 0.18, 0.36] }, [0, 0]],
-      [ball, { at: [0, 0.52, 0.23], scale: [0.135, 0.17, 0.15] }, [0, 0]],
-      [ball, { at: [0, 0.57, -0.29], scale: [0.13, 0.145, 0.15] }, [0, 0]],
-      [ball, { at: [0, 0.66, -0.03], scale: [0.065, 0.04, 0.3] }, [0, 0]],
-      [ball, { at: [0, 0.445, 0.0], scale: [0.12, 0.09, 0.28] }, [0, 1]],
-      [tube([[0, 0.6, 0.29], [0, 0.72, 0.39], [0, 0.83, 0.45]], [0.072, 0.058, 0.048]), {}, [1, 0]],
-      [ball, { at: [0, 0.865, 0.485], scale: [0.058, 0.068, 0.08] }, [1, 0]],
-      [tube([[0, 0.855, 0.52], [0, 0.82, 0.6], [0, 0.79, 0.665]], [0.048, 0.038, 0.03]), {}, [1, 0]],
-      [ball, { at: [0, 0.787, 0.685], scale: [0.028, 0.02, 0.017] }, [1, 7]],
-      [torus(0.066, 0.011, 28, 8), { at: [0, 0.69, 0.35], turn: [-0.95, 0, 0] }, [1, 5]],
-      [ball, { at: [0, 0.625, 0.385], scale: 0.021 }, [1, 6]],
-      [ball, { at: [0, 0.775, 0.625], scale: [0.028, 0.016, 0.045] }, [3, 0]],
-      [cone(0.02, 0.09), { at: [0, 0.772, 0.6], turn: [Math.PI, 0, 0] }, [3, 1]],
-      [tube([[0, 0.65, -0.41], [0, 0.71, -0.45], [0, 0.75, -0.46]], [0.024, 0.019, 0.008]), {}, [2, 0]],
-    ];
-
-    [[1, 4, 6], [-1, 5, 7]].forEach(([s, fore, hind]) => {
-      parts.push(
-        [ball, { at: [0.085 * s, 0.67, -0.27], scale: 0.042 }, [0, 0]],
-        [ball, { at: [0.048 * s, 0.885, 0.52], scale: 0.013 }, [1, 3]],
-        [ball, { at: [0.0565 * s, 0.886, 0.524], scale: [0.0025, 0.0035, 0.0085] }, [1, 2]],
-        [ball, { at: [0.082 * s, 0.875, 0.46], scale: [0.062, 0.013, 0.026], turn: [0, 0, -0.4 * s] }, [1, 0]],
-        [ball, { at: [0.083 * s, 0.88, 0.46], scale: [0.048, 0.006, 0.016], turn: [0, 0, -0.4 * s] }, [1, 7]],
-        [tube(mirror([[0.028, 0.925, 0.47], [0.038, 0.985, 0.42], [0.052, 1.005, 0.345], [0.066, 0.97, 0.28]], s),
-          [0.019, 0.015, 0.01, 0.004]), {}, [1, 4]],
-        [tube(mirror([[0.072, 0.47, 0.26], [0.07, 0.36, 0.27], [0.068, 0.27, 0.275]], s), [0.04, 0.029, 0.025]), {}, [fore, 0]],
-        [ball, { at: [0.068 * s, 0.27, 0.278], scale: 0.025 }, [fore, 0]],
-        [tube(mirror([[0.068, 0.27, 0.275], [0.066, 0.13, 0.28], [0.064, 0.05, 0.28]], s), [0.021, 0.018, 0.017]), {}, [fore, 0]],
-        [ball, { at: [0.064 * s, 0.024, 0.29], scale: [0.021, 0.024, 0.028] }, [fore, 2]],
-        [tube(mirror([[0.078, 0.57, -0.29], [0.08, 0.45, -0.23], [0.076, 0.33, -0.26]], s), [0.065, 0.052, 0.033]), {}, [hind, 0]],
-        [tube(mirror([[0.076, 0.33, -0.26], [0.072, 0.24, -0.32], [0.07, 0.21, -0.33]], s), [0.028, 0.023, 0.021]), {}, [hind, 0]],
-        [tube(mirror([[0.07, 0.21, -0.33], [0.068, 0.12, -0.31], [0.066, 0.05, -0.3]], s), [0.019, 0.017, 0.017]), {}, [hind, 0]],
-        [ball, { at: [0.066 * s, 0.024, -0.29], scale: [0.021, 0.024, 0.028] }, [hind, 2]],
-      );
-    });
-
-    return merge(parts);
-  },
-};
-
-// The farmer, a man of 1.75 m in a checked shirt with its sleeves rolled up, denim dungarees and boots, with a beard
-// and a straw hat; standing, or seated to row (the seat 0.3 m above his feet, his knees forward). Joints: 1 head
-// (turns, about y), 2 left arm and 3 right arm (swing, about x at the shoulder), and standing 4 left leg and 5
-// right leg (swing, about x at the hip). Materials: 0 skin, 1 shirt, 2 denim, 3 boots, 4 straw, 5 hat band, 6 dark
-// (eyes, buttons), 7 hair and beard.
-const SEAT_DROP = 0.5;
-
-function farmer(seated) {
-  const drop = seated ? SEAT_DROP : 0;
-  const up = ([x, y, z]) => [x, y - drop, z];
-  const at = (x, y, z) => [x, y - drop, z];
-  const parts = [
-    [ball, { at: at(0, 0.94, 0), scale: [0.165, 0.115, 0.105] }, [0, 2]],
-    [ball, { at: at(0, 1.1, 0), scale: [0.15, 0.165, 0.102] }, [0, 2]],
-    [ball, { at: at(0, 1.2, 0.068), scale: [0.105, 0.11, 0.038] }, [0, 2]],
-    [ball, { at: at(0, 1.31, -0.005), scale: [0.175, 0.155, 0.11] }, [0, 1]],
-    [tube([at(0, 1.45, 0), at(0, 1.555, 0.008)], [0.052, 0.047]), {}, [0, 0]],
-    [torus(0.058, 0.014, 24, 8), { at: at(0, 1.465, 0.005) }, [0, 1]],
-    [ball, { at: at(0, 1.655, 0.012), scale: [0.072, 0.098, 0.088] }, [1, 0]],
-    [ball, { at: at(0, 1.592, 0.038), scale: [0.066, 0.055, 0.068] }, [1, 7]],
-    [ball, { at: at(0, 1.626, 0.09), scale: [0.038, 0.011, 0.017] }, [1, 7]],
-    [ball, { at: at(0, 1.652, 0.096), scale: [0.016, 0.026, 0.023] }, [1, 0]],
-    [ball, { at: at(0, 1.69, -0.025), scale: [0.075, 0.075, 0.08] }, [1, 7]],
-    [lathe([[0, 0], [0.205, 0], [0.215, 0.008], [0.2, 0.014], [0, 0.014]], 40, 0.5), { at: at(0, 1.732, 0.006) }, [1, 4]],
-    [lathe([[0, 0], [0.096, 0], [0.093, 0.08], [0.078, 0.104], [0, 0.11]], 32, 0.6), { at: at(0, 1.742, 0.006) }, [1, 4]],
-    [torus(0.095, 0.011, 32, 8), { at: at(0, 1.758, 0.006) }, [1, 5]],
-  ];
-
-  [[1, 2, 4], [-1, 3, 5]].forEach(([s, arm, leg]) => {
-    parts.push(
-      [ball, { at: at(0.18 * s, 1.41, 0), scale: [0.062, 0.058, 0.062] }, [0, 1]],
-      [tube(mirror([[0.07, 1.27, 0.085], [0.095, 1.4, 0.07], [0.1, 1.455, 0.0], [0.085, 1.36, -0.1]], s).map(up), [0.012, 0.012, 0.012, 0.012], 6), {}, [0, 2]],
-      [ball, { at: at(0.07 * s, 1.27, 0.098), scale: 0.01 }, [0, 6]],
-      [ball, { at: at(0.072 * s, 1.656, 0.0), scale: [0.012, 0.028, 0.02] }, [1, 0]],
-      [ball, { at: at(0.031 * s, 1.68, 0.083), scale: [0.01, 0.0075, 0.006] }, [1, 6]],
-      [ball, { at: at(0.032 * s, 1.698, 0.087), scale: [0.017, 0.0048, 0.006] }, [1, 7]],
-      [ball, { at: at(0.195 * s, 1.415, 0), scale: 0.052 }, [arm, 1]],
-      [tube(mirror([[0.198, 1.41, 0], [0.212, 1.28, 0.008], [0.222, 1.16, 0.018]], s).map(up), [0.049, 0.044, 0.04]), {}, [arm, 1]],
-      [torus(0.04, 0.012, 20, 6), { at: at(0.223 * s, 1.15, 0.02), turn: [0, 0, 0.08 * s] }, [arm, 1]],
-      [tube(mirror([[0.223, 1.15, 0.02], [0.23, 1.03, 0.036], [0.234, 0.905, 0.05]], s).map(up), [0.036, 0.032, 0.026]), {}, [arm, 0]],
-      [ball, { at: at(0.236 * s, 0.85, 0.058), scale: [0.027, 0.05, 0.021] }, [arm, 0]],
-    );
-
-    if (seated) {
-      parts.push(
-        [tube(mirror([[0.1, 0.44, 0.0], [0.1, 0.45, 0.22], [0.1, 0.45, 0.42]], s), [0.08, 0.07, 0.06]), {}, [0, 2]],
-        [ball, { at: [0.1 * s, 0.45, 0.43], scale: 0.062 }, [0, 2]],
-        [tube(mirror([[0.1, 0.45, 0.43], [0.1, 0.27, 0.45], [0.1, 0.09, 0.47]], s), [0.058, 0.055, 0.048]), {}, [0, 2]],
-        [ball, { at: [0.1 * s, 0.055, 0.51], scale: [0.052, 0.055, 0.125] }, [0, 3]],
-      );
-    } else {
-      parts.push(
-        [ball, { at: [0.1 * s, 0.055, 0.035], scale: [0.052, 0.055, 0.125] }, [leg, 3]],
-        [tube(mirror([[0.1, 0.09, 0], [0.1, 0.3, 0.004], [0.1, 0.49, 0.01]], s), [0.048, 0.056, 0.058]), {}, [leg, 2]],
-        [ball, { at: [0.1 * s, 0.5, 0.014], scale: 0.06 }, [leg, 2]],
-        [tube(mirror([[0.1, 0.5, 0.01], [0.098, 0.72, 0.0], [0.094, 0.9, 0.0]], s), [0.06, 0.072, 0.082]), {}, [leg, 2]],
-      );
-    }
-  });
-
-  return merge(parts);
+  return out;
 }
 
-export const FARMER = {
-  joints: {
-    head: [0, 1.52, 0, 0, 1, 0], left: [0.198, 1.41, 0, 1, 0, 0], right: [-0.198, 1.41, 0, 1, 0, 0],
-    leftLeg: [0.1, 0.92, 0, 1, 0, 0], rightLeg: [-0.1, 0.92, 0, 1, 0, 0],
+const E = (at, r, k, bone, material, turn) => ({ kind: 'ellipsoid', at, r, k, bone, material, turn });
+const C = (a, b, r, k, bone, material) => ({ kind: 'cone', a, b, r, k, bone, material });
+
+// Details that are too fine for the sculpture's grid (eyes, ears, horns, a hat), merged with the tags of a sculpture:
+// [bone, material, 0, bone].
+const details = parts => merge(parts.map(([geometry, transform, [bone, material]]) => [geometry, transform, [bone, material, 0, bone]]));
+
+// The grey wolf, sculpted: a deep narrow chest, a tucked-up waist, a muscled croup, long thin legs with big paws, a
+// thick ruff about the neck, a long muzzle, pointed ears and a bushy tail hanging low; grey-brown fur with a dark
+// saddle, pale beneath and on the legs, the cheeks and the throat. Bones: 1 body, 2 neck and head, 3 jaw, 4 tail,
+// 5-6 left foreleg (shoulder, elbow), 7-8 right foreleg, 9-10 left hind leg (hip, stifle), 11-12 right hind leg.
+// Materials: 0 fur, 1 pale fur, 2 dark (nose, pupils, tail tip), 3 eyes (amber), 4 dark fur, 5 inside the ears.
+export const WOLF = {
+  skeleton: [
+    [1, 0, [0, 0.62, 0]], [2, 1, [0, 0.72, 0.36]], [3, 2, [0, 0.805, 0.69]], [4, 1, [0, 0.67, -0.47]],
+    [5, 1, [0.078, 0.62, 0.265]], [6, 5, [0.074, 0.36, 0.285]], [7, 1, [-0.078, 0.62, 0.265]], [8, 7, [-0.074, 0.36, 0.285]],
+    [9, 1, [0.082, 0.65, -0.35]], [10, 9, [0.09, 0.45, -0.29]], [11, 1, [-0.082, 0.65, -0.35]], [12, 11, [-0.09, 0.45, -0.29]],
+  ],
+  mesh() {
+    const shapes = [
+      E([0, 0.6, 0.2], [0.135, 0.2, 0.22], 0.05, 1, 0),
+      E([0, 0.62, 0.0], [0.125, 0.165, 0.2], 0.07, 1, 0),
+      E([0, 0.645, -0.18], [0.095, 0.12, 0.16], 0.07, 1, 0),
+      E([0, 0.655, -0.35], [0.11, 0.13, 0.14], 0.06, 1, 0),
+      E([0, 0.725, 0.2], [0.095, 0.07, 0.13], 0.06, 1, 0),
+      ...pair(E([0.075, 0.66, 0.24], [0.05, 0.11, 0.08], 0.04, 1, 0)),
+      E([0, 0.72, 0.41], [0.125, 0.15, 0.12], 0.06, 2, 0),
+      C([0, 0.7, 0.34], [0, 0.82, 0.54], [0.095, 0.07], 0.05, 2, 0),
+      E([0, 0.87, 0.6], [0.077, 0.072, 0.09], 0.04, 2, 0),
+      ...pair(E([0.036, 0.893, 0.675], [0.028, 0.02, 0.028], 0.025, 2, 0)),
+      ...pair(E([0.058, 0.835, 0.62], [0.045, 0.05, 0.05], 0.035, 2, 1)),
+      C([0, 0.856, 0.66], [0, 0.822, 0.84], [0.042, 0.024], 0.035, 2, 0),
+      E([0, 0.826, 0.852], [0.02, 0.016, 0.016], 0.008, 2, 2),
+      C([0, 0.808, 0.68], [0, 0.8, 0.82], [0.027, 0.016], 0.02, 3, 1),
+      C([0, 0.67, -0.47], [0, 0.61, -0.59], [0.035, 0.058], 0.04, 4, 0),
+      C([0, 0.61, -0.59], [0, 0.48, -0.665], [0.058, 0.062], 0.03, 4, 0),
+      C([0, 0.48, -0.665], [0, 0.33, -0.69], [0.06, 0.03], 0.03, 4, 0),
+      ...pair(C([0.078, 0.62, 0.265], [0.074, 0.36, 0.285], [0.055, 0.03], 0.04, 5, 0), 5, 7),
+      ...pair(C([0.074, 0.36, 0.285], [0.07, 0.075, 0.3], [0.027, 0.021], 0.02, 6, 1), 6, 8),
+      ...pair(C([0.07, 0.075, 0.3], [0.07, 0.03, 0.325], [0.021, 0.024], 0.015, 6, 1), 6, 8),
+      ...pair(E([0.07, 0.026, 0.338], [0.032, 0.025, 0.044], 0.02, 6, 1), 6, 8),
+      ...pair(C([0.082, 0.65, -0.35], [0.09, 0.45, -0.29], [0.08, 0.048], 0.05, 9, 0), 9, 11),
+      ...pair(C([0.09, 0.45, -0.29], [0.08, 0.25, -0.42], [0.042, 0.026], 0.025, 10, 0), 10, 12),
+      ...pair(C([0.08, 0.25, -0.42], [0.075, 0.06, -0.395], [0.024, 0.021], 0.02, 10, 1), 10, 12),
+      ...pair(E([0.075, 0.026, -0.37], [0.031, 0.024, 0.042], 0.02, 10, 1), 10, 12),
+    ];
+    const paints = [
+      E([0, 0.43, 0.02], [0.16, 0.12, 0.36], 0, 0, 1),
+      E([0, 0.6, 0.44], [0.09, 0.17, 0.09], 0, 0, 1),
+      E([0, 0.8, -0.05], [0.13, 0.11, 0.38], 0, 0, 4),
+      E([0, 0.875, 0.76], [0.028, 0.025, 0.11], 0, 0, 4),
+      E([0, 0.66, -0.58], [0.07, 0.06, 0.1], 0, 0, 4),
+      E([0, 0.32, -0.69], [0.07, 0.05, 0.07], 0, 0, 4),
+    ];
+    const extras = [];
+
+    [1, -1].forEach(s => {
+      extras.push(
+        [ball, { at: [0.041 * s, 0.889, 0.701], scale: 0.0115 }, [2, 3]],
+        [ball, { at: [0.0445 * s, 0.89, 0.71], scale: 0.0055 }, [2, 2]],
+        [cone(0.033, 0.088), { at: [0.047 * s, 0.928, 0.598], turn: [-0.22, 0, -0.3 * s] }, [2, 0]],
+        [cone(0.021, 0.062), { at: [0.047 * s, 0.932, 0.606], turn: [-0.22, 0, -0.3 * s] }, [2, 5]],
+      );
+    });
+
+    return concat([sculpt({ shapes, paints, step: 0.012 }), details(extras)]);
   },
-  mesh: () => farmer(false),
 };
 
-export const FARMER_SEATED = {
-  joints: {
-    head: [0, 1.52 - SEAT_DROP, 0, 0, 1, 0], left: [0.198, 1.41 - SEAT_DROP, 0, 1, 0, 0], right: [-0.198, 1.41 - SEAT_DROP, 0, 1, 0, 0],
+// The goat, sculpted: a lean barrel of a body with its hip bones and spine showing, thin legs with knobbly knees and
+// small dark hooves, a long straight face, upright ears, horns sweeping back, a beard on its chin, wattles at its
+// throat and a short tail held up; a brown coat with white legs, belly and muzzle, white stripes down its face and a
+// dark stripe along its back (the markings of a Toggenburg), and a collar with a bell. Bones as the wolf's: 1 body,
+// 2 neck and head (with the collar), 3 jaw (and beard), 4 tail, 5-12 the legs. Materials: 0 coat, 1 white, 2 dark
+// (hooves, pupils), 3 eyes (gold), 4 horn, 5 collar, 6 bell (metal), 7 dark coat (beard, the stripe along the back).
+export const GOAT = {
+  skeleton: [
+    [1, 0, [0, 0.55, 0]], [2, 1, [0, 0.62, 0.27]], [3, 2, [0, 0.8, 0.53]], [4, 1, [0, 0.645, -0.4]],
+    [5, 1, [0.07, 0.5, 0.245]], [6, 5, [0.068, 0.3, 0.266]], [7, 1, [-0.07, 0.5, 0.245]], [8, 7, [-0.068, 0.3, 0.266]],
+    [9, 1, [0.075, 0.58, -0.27]], [10, 9, [0.08, 0.42, -0.21]], [11, 1, [-0.075, 0.58, -0.27]], [12, 11, [-0.08, 0.42, -0.21]],
+  ],
+  mesh() {
+    const shapes = [
+      E([0, 0.53, -0.03], [0.145, 0.17, 0.32], 0.06, 1, 0),
+      E([0, 0.52, 0.21], [0.125, 0.16, 0.14], 0.06, 1, 0),
+      E([0, 0.64, 0.17], [0.075, 0.06, 0.12], 0.05, 1, 0),
+      E([0, 0.575, -0.28], [0.115, 0.125, 0.13], 0.05, 1, 0),
+      ...pair(E([0.088, 0.655, -0.24], [0.032, 0.032, 0.034], 0.03, 1, 0)),
+      ...pair(E([0.048, 0.615, -0.385], [0.024, 0.024, 0.024], 0.025, 1, 0)),
+      C([0, 0.655, 0.2], [0, 0.665, -0.3], [0.03, 0.028], 0.04, 1, 0),
+      E([0, 0.42, 0.0], [0.12, 0.08, 0.24], 0.06, 1, 0),
+      C([0, 0.6, 0.27], [0, 0.81, 0.43], [0.07, 0.042], 0.05, 2, 0),
+      E([0, 0.86, 0.47], [0.052, 0.062, 0.07], 0.035, 2, 0),
+      C([0, 0.855, 0.5], [0, 0.795, 0.655], [0.042, 0.025], 0.03, 2, 0),
+      E([0, 0.787, 0.665], [0.029, 0.022, 0.02], 0.015, 2, 1),
+      ...pair(E([0.03, 0.885, 0.51], [0.024, 0.018, 0.024], 0.02, 2, 0)),
+      ...pair(C([0.02, 0.62, 0.36], [0.02, 0.57, 0.375], [0.008, 0.01], 0.01, 2, 0)),
+      C([0, 0.8, 0.52], [0, 0.776, 0.635], [0.024, 0.014], 0.02, 3, 0),
+      C([0, 0.772, 0.6], [0, 0.69, 0.6], [0.018, 0.004], 0.015, 3, 7),
+      C([0, 0.645, -0.4], [0, 0.735, -0.44], [0.024, 0.012], 0.02, 4, 0),
+      ...pair(C([0.07, 0.5, 0.245], [0.068, 0.305, 0.265], [0.044, 0.026], 0.04, 5, 0), 5, 7),
+      ...pair(E([0.068, 0.3, 0.268], [0.025, 0.026, 0.026], 0.02, 6, 1), 6, 8),
+      ...pair(C([0.068, 0.3, 0.266], [0.065, 0.05, 0.278], [0.019, 0.016], 0.015, 6, 1), 6, 8),
+      ...pair(C([0.065, 0.05, 0.28], [0.065, 0.006, 0.292], [0.018, 0.021], 0.008, 6, 2), 6, 8),
+      ...pair(C([0.075, 0.58, -0.27], [0.08, 0.42, -0.21], [0.068, 0.042], 0.045, 9, 0), 9, 11),
+      ...pair(C([0.08, 0.42, -0.21], [0.072, 0.245, -0.325], [0.033, 0.021], 0.025, 10, 0), 10, 12),
+      ...pair(E([0.072, 0.242, -0.33], [0.022, 0.024, 0.024], 0.015, 10, 1), 10, 12),
+      ...pair(C([0.072, 0.24, -0.328], [0.068, 0.05, -0.31], [0.018, 0.016], 0.015, 10, 1), 10, 12),
+      ...pair(C([0.068, 0.05, -0.308], [0.068, 0.006, -0.296], [0.018, 0.021], 0.008, 10, 2), 10, 12),
+    ];
+    const paints = [
+      E([0, 0.36, 0.0], [0.14, 0.09, 0.28], 0, 0, 1),
+      E([0, 0.69, -0.03], [0.03, 0.05, 0.36], 0, 0, 7),
+      ...pair(E([0.028, 0.84, 0.575], [0.013, 0.014, 0.075], 0, 0, 1, [0.55, 0, 0])),
+      E([0, 0.6, -0.42], [0.06, 0.07, 0.04], 0, 0, 1),
+    ];
+    const extras = [
+      [torus(0.06, 0.01, 28, 8), { at: [0, 0.69, 0.335], turn: [-0.95, 0, 0] }, [2, 5]],
+      [ball, { at: [0, 0.625, 0.37], scale: 0.02 }, [2, 6]],
+    ];
+
+    [1, -1].forEach(s => {
+      extras.push(
+        [ball, { at: [0.046 * s, 0.876, 0.508], scale: 0.0115 }, [2, 3]],
+        [ball, { at: [0.0565 * s, 0.877, 0.511], scale: [0.0025, 0.0032, 0.008] }, [2, 2]],
+        [ball, { at: [0.064 * s, 0.905, 0.462], scale: [0.048, 0.011, 0.021], turn: [0, 0, 0.62 * s] }, [2, 0]],
+        [ball, { at: [0.065 * s, 0.908, 0.466], scale: [0.036, 0.005, 0.013], turn: [0, 0, 0.62 * s] }, [2, 1]],
+        [tube(mirror([[0.024, 0.915, 0.465], [0.034, 0.97, 0.43], [0.046, 1.0, 0.36], [0.058, 0.985, 0.29]], s),
+          [0.016, 0.012, 0.008, 0.003]), {}, [2, 4]],
+      );
+    });
+
+    return concat([sculpt({ shapes, paints, step: 0.0105 }), details(extras)]);
   },
-  // The height of his seat above his feet.
-  seat: 0.3,
-  mesh: () => farmer(true),
+};
+
+// The farmer, a man of 1.75 m, sculpted: a checked shirt with its sleeves rolled up, denim dungarees (bib and
+// straps), boots, hands with thumbs, a face with a nose, brows and cheekbones, a beard, and a straw hat. His skeleton
+// lets him walk, carry, sit down and row: 1 pelvis, 2 spine, 3 head, 4-5 left arm (shoulder, elbow), 6-7 right arm,
+// 8-9 left leg (hip, knee), 10-11 right leg. Materials: 0 skin, 1 shirt, 2 denim, 3 boots, 4 straw, 5 hat band, 6 dark
+// (eyes, buttons), 7 hair and beard.
+export const FARMER = {
+  skeleton: [
+    [1, 0, [0, 0.93, 0]], [2, 1, [0, 1.02, 0]], [3, 2, [0, 1.5, 0]],
+    [4, 2, [0.19, 1.415, 0]], [5, 4, [0.212, 1.155, 0.012]], [6, 2, [-0.19, 1.415, 0]], [7, 6, [-0.212, 1.155, 0.012]],
+    [8, 1, [0.095, 0.92, 0]], [9, 8, [0.1, 0.51, 0.012]], [10, 1, [-0.095, 0.92, 0]], [11, 10, [-0.1, 0.51, 0.012]],
+  ],
+  // How high his hips are above his feet, standing; and the height of a seat that he sits on.
+  hips: 0.93,
+  mesh() {
+    const shapes = [
+      E([0, 0.95, 0], [0.16, 0.11, 0.1], 0.06, 1, 2),
+      E([0, 0.92, -0.04], [0.15, 0.09, 0.09], 0.05, 1, 2),
+      E([0, 1.12, 0.005], [0.15, 0.15, 0.1], 0.07, 2, 1),
+      E([0, 1.3, 0.0], [0.165, 0.145, 0.105], 0.07, 2, 1),
+      C([-0.165, 1.415, 0.0], [0.165, 1.415, 0.0], [0.058, 0.058], 0.06, 2, 1),
+      E([0, 1.45, -0.01], [0.11, 0.05, 0.065], 0.05, 2, 1),
+      C([0, 1.44, 0.0], [0, 1.56, 0.012], [0.052, 0.047], 0.03, 2, 0),
+      E([0, 1.675, -0.005], [0.074, 0.088, 0.09], 0.03, 3, 0),
+      E([0, 1.635, 0.03], [0.066, 0.085, 0.07], 0.04, 3, 0),
+      E([0, 1.575, 0.042], [0.055, 0.04, 0.058], 0.035, 3, 0),
+      C([0, 1.668, 0.088], [0, 1.638, 0.107], [0.011, 0.016], 0.012, 3, 0),
+      E([0, 1.697, 0.072], [0.058, 0.016, 0.022], 0.02, 3, 0),
+      ...pair(E([0.04, 1.645, 0.067], [0.024, 0.02, 0.02], 0.02, 3, 0)),
+      ...pair(E([0.074, 1.655, 0.002], [0.012, 0.027, 0.019], 0.012, 3, 0)),
+      E([0, 1.585, 0.062], [0.058, 0.05, 0.045], 0.03, 3, 7),
+      E([0, 1.623, 0.094], [0.035, 0.01, 0.014], 0.01, 3, 7),
+      ...pair(C([0.19, 1.415, 0], [0.212, 1.155, 0.012], [0.05, 0.041], 0.04, 4, 1), 4, 6),
+      ...pair(C([0.212, 1.155, 0.012], [0.226, 0.905, 0.045], [0.039, 0.028], 0.025, 5, 0), 5, 7),
+      ...pair(E([0.214, 1.12, 0.016], [0.046, 0.025, 0.046], 0.015, 5, 1), 5, 7),
+      ...pair(E([0.229, 0.85, 0.052], [0.024, 0.048, 0.034], 0.02, 5, 0), 5, 7),
+      ...pair(C([0.218, 0.875, 0.07], [0.212, 0.84, 0.088], [0.011, 0.009], 0.01, 5, 0), 5, 7),
+      ...pair(C([0.095, 0.93, 0.0], [0.1, 0.52, 0.012], [0.083, 0.058], 0.06, 8, 2), 8, 10),
+      ...pair(E([0.1, 0.51, 0.018], [0.058, 0.06, 0.06], 0.03, 9, 2), 9, 11),
+      ...pair(C([0.1, 0.51, 0.012], [0.1, 0.11, 0.0], [0.056, 0.048], 0.03, 9, 2), 9, 11),
+      ...pair(C([0.1, 0.14, 0.0], [0.1, 0.07, 0.0], [0.05, 0.052], 0.02, 9, 3), 9, 11),
+      ...pair(E([0.1, 0.05, 0.045], [0.05, 0.05, 0.12], 0.03, 9, 3), 9, 11),
+      ...pair(E([0.1, 0.012, 0.045], [0.054, 0.014, 0.13], 0.01, 9, 3), 9, 11),
+    ];
+    const paints = [
+      E([0, 0.98, 0], [0.2, 0.1, 0.15], 0, 0, 2),
+      E([0, 1.2, 0.085], [0.11, 0.14, 0.06], 0, 0, 2),
+      E([0, 1.06, -0.075], [0.12, 0.07, 0.05], 0, 0, 2),
+      ...pair(C([0.07, 1.33, 0.1], [0.11, 1.46, -0.02], [0.018, 0.018], 0, 0, 2)),
+      ...pair(C([0.11, 1.46, -0.02], [0.06, 1.3, -0.11], [0.018, 0.018], 0, 0, 2)),
+      E([0, 1.67, -0.045], [0.08, 0.055, 0.06], 0, 0, 7),
+      ...pair(E([0.032, 1.7, 0.088], [0.018, 0.006, 0.01], 0, 0, 7)),
+    ];
+    const extras = [
+      [lathe([[0, 0], [0.205, 0], [0.215, 0.008], [0.2, 0.014], [0, 0.014]], 40, 0.5), { at: [0, 1.738, 0.004] }, [3, 4]],
+      [lathe([[0, 0], [0.096, 0], [0.093, 0.08], [0.078, 0.104], [0, 0.11]], 32, 0.6), { at: [0, 1.748, 0.004] }, [3, 4]],
+      [torus(0.095, 0.011, 32, 8), { at: [0, 1.764, 0.004] }, [3, 5]],
+    ];
+
+    [1, -1].forEach(s => {
+      extras.push(
+        [ball, { at: [0.031 * s, 1.681, 0.084], scale: [0.0095, 0.007, 0.006] }, [3, 6]],
+        [ball, { at: [0.07 * s, 1.29, 0.112], scale: 0.009 }, [2, 6]],
+      );
+    });
+
+    return concat([sculpt({ shapes, paints, step: 0.0105 }), details(extras)]);
+  },
 };
 
 // The cabbage (modelled at 0.34 across; the scene sizes it): a round, pale heart wrapped in leaves, the inner ones curling over it and the outer ones larger,

@@ -69,9 +69,9 @@ const CHUNKS = 12 * KB;
 // kart and the values of the plan, 9.4 kB with specgaming-core.js), and the scenes of Week 3's logistic regression
 // and Week 7's model collapse (13.4 kB, with their models in logreg-core.js and collapse-core.js), and the river
 // crossing of Week 1 (its river and banks, the water's simulation, reflection, refraction and caustics, the
-// characters walking, boarding and rowing, 21.5 kB) and the dead reckoning of Week 6 (rovers, the ghost of what the
-// robot believes and the ellipse of their spread, 4.7 kB), with the articulated figures (detail and fur) and shapes
-// they share (9.3 kB), never part of a first visit.
+// characters sculpted from smooth shapes and walking, boarding and rowing, 24.9 kB) and the dead reckoning of Week 6
+// (rovers, the ghost of what the robot believes and the ellipse of their spread, 4.7 kB), with the skinned figures
+// (detail and fur) and shapes they share (9.9 kB), never part of a first visit.
 const GL_CHUNKS = 100 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
