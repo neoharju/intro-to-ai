@@ -120,16 +120,25 @@ glows while it is lit and fills a ring as it recharges, the race that we meant p
 ahead once the kart leaves it), the route that the plan will drive as orange beads, and the value of the plan on every
 cell; and model collapse (Week 7) as a landscape of ridges, the distribution of each generation behind the next,
 from the original at the back to the newest in front, so that the tails erode generation after generation; the river
-crossing of Week 1 as a diorama of two grassy banks with a river between them, where the farmer (in his straw hat),
-the wolf, the goat (with horns, beard, collar and bell) and the cabbage are articulated characters that idle while
-they wait (a tail wags, the goat chews, the farmer sways), hop into a rowing boat that rocks as they land, are rowed
-across and hop out with a squash; a forbidden move makes the one that would eat lunge at the one that would be eaten,
-both flashing red, the goal makes the four jump for joy, and a tap on a piece or the boat makes that move. Its river
-is a wave equation simulated on the GPU (64 × 96 half floats, two textures in turn), carried downstream and
-disturbed by the boat's wake, the oars, the landings and a fish that leaps now and then; where the water is
-disturbed it leaves foam that drifts and fades, and water lilies ride the waves. Thousands of blades of grass and
-reeds sway in the wind (two instanced calls), among stones, cattails, bushes and flowers; the front is cut away to
-show the water's depth, and at night fireflies blink over the river. And dead reckoning of Week 6 as six toy rovers
+crossing of Week 1 as a stretch of a small river between meadows, with everything to the proportions of the real
+things (modelled in metres: a man of 1.75 m, a grey wolf 0.8 m at the shoulder, a goat, a rowing boat of 3.4 m): the
+farmer in a checked shirt, dungarees and a straw hat, the wolf and the goat with fur (shells of strands, cut out with
+alpha to coverage) and the cabbage idle while they wait (the wolf pants and wags, the goat chews), walk down to the
+boat and step in (the farmer fetching and carrying the cabbage), he sits at one end and rows, well clear of his
+cargo at the other, the oars dipping on the drive and lifting on the return, and they step out and walk to their
+places; a forbidden move makes the one that would eat lunge at the one that would be eaten, jaws open and both
+flashing red, the goal makes the four jump for joy, and a tap on a character or the boat makes that move (while the
+search plays its path they only hop in, cross and hop out). Its water is drawn as water is seen: the surface is a
+wave equation simulated on the GPU (128 × 384 half floats, two textures in turn), carried downstream and reflected
+at the shores, which the boat, the oars, those who board, a leaping fish and the reader's pointer (moved over the
+water, or a tap) disturb, leaving foam; the scene is reflected in it (drawn again, mirrored in the water's plane, the
+waves bending the image), the bed is seen through it (the refracted ray marched against the riverbed's heightmap),
+lit by caustics that a second pass computes from the simulated surface each frame (Evan Wallace's method: each cell
+of a fine grid of the surface lands on the bed brighter as it lands smaller) and shadowed by the boat, the water
+absorbing red first so that the bed turns green and dark with depth, and Fresnel's law weighs the reflection against
+what is seen through. The banks are a heightfield of meadow, mud and pebbles, with thousands of blades of grass and
+reeds swaying in the wind, stones, cattails, bushes, flowers and trees, and water lilies riding the waves; at night
+fireflies blink over the river, and the ground fades into the page at its edges. And dead reckoning of Week 6 as six toy rovers
 that drive the plan on a floor marked out in sides of 50 cm, their wheels rolling, the plan laid as tape and the start
 painted as a target; the lead rover's trail is coloured by its error (blue, then aqua, amber and red), a translucent
 ghost drives where the robot believes it is with its error in centimetres beside it, an ellipse of two standard
@@ -259,10 +268,14 @@ variant of the shadow pass, and `text`, batches of labels and numbers. `props.js
 one call (markers, arrows, an agent), `lines.js` lines of a given width in CSS pixels, `geometry.js` makes
 the meshes (and `shapes.js` turns profiles on a lathe, sweeps tubes along paths and makes tori and leaves, and
 merges meshes into one, tagging each part with a joint and a material), `figures.js` draws such a mesh as an
-articulated figure in one call (up to four joints turned in the vertex shader, squash and stretch, a tilt, eight
-materials with sheen, glow and light through thin leaves; the figures of a scene share one program),
-`characters.js` holds the river's characters, boat, fish and scenery, and `spring.js` moves values on critically
-damped springs, as `createSpring` of `viz/lib.js` does on the page.
+articulated figure in one call (up to eight joints turned in the vertex shader, squash and stretch, a tilt, eight
+materials with sheen, glow, light through thin leaves and a procedural detail drawn as colour and relief: wood,
+checked cloth, denim, straw, leather, horn, stone, skin; fur as shells; the figures of a scene share one program),
+`characters.js` holds the river's characters, boat, oars, fish, scenery and trees, and `spring.js` moves values on
+critically damped springs, as `createSpring` of `viz/lib.js` does on the page. A scene with water sets
+`engine.reflection` to the height of its plane, and the engine draws the scene again before its colour pass, mirrored
+in that plane and clipped to what lies above it (an oblique near plane), at half the resolution, into a texture that
+the water samples at its own pixels.
 
 **Measuring.** With `introai-gl-debug` set to `1` in `localStorage`, each renderer records the intervals between
 its frames, its CPU and GPU times (timer queries) and its draw calls, and `await window.IntroAI.gl.report()`

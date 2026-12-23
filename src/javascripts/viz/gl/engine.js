@@ -17,16 +17,22 @@
 // interval, the scene is rendered at a lower scale (down to half, and scaled up by the composite), and back up when
 // there is room again. A lost context (the GPU reset, or the browser reclaimed it) is rebuilt when it is restored,
 // with the scene's state intact.
+//
+// A scene with water sets engine.reflection = { height }: before the colour pass the scene is drawn again, mirrored
+// in the plane y = height and clipped to what lies above it (an oblique near plane), at half the resolution, into a
+// texture on unit 2 that the water samples at its own pixel (scene.draw('reflection')).
 import { createCamera } from './camera';
 import { studio as makeStudio } from './environment';
-import { createMesh, createProgram, drawMesh, finishProgram } from './gpu';
+import { createFramebuffer, createMesh, createProgram, createRenderbuffer, createTexture, drawMesh, finishProgram } from './gpu';
 import { quad } from './geometry';
+import { mat4, multiply } from './math';
 import { createPost } from './post';
 import { createShadows } from './shadow';
 import { FRAME, FRAME_FLOATS, HEADER, LIGHTING, OUTPUT, SHADOW_FRAGMENT } from './shaders';
 import { createText } from './text';
 
-// Texture units: post-processing uses 0 and 1, the scenes 2 to 4, the glyph atlas 5, the shadow map 6 and 7.
+// Texture units: post-processing uses 0 and 1, the scenes 2 to 4 (2 is the reflection, when a scene has one) and 8
+// and up, the glyph atlas 5, the shadow map 6 and 7.
 const SHADOW_UNITS = { uShadowMap: 6, uShadowDepth: 7 };
 const DEBUG_FRAMES = 4096;
 // The cadence cap, as for the header (hero-render.js): a frame is drawn no sooner than GAP after the last one, so
@@ -162,6 +168,8 @@ export function createEngine(canvas, options, post) {
     lightCount: 0,
     // The density of the distance haze (shaders.js, shade): 0 for none.
     fog: 0,
+    // A plane of water to reflect the scene in: { height }, or null.
+    reflection: null,
     program,
     mesh: (geometry, instances) => createMesh(gl, geometry, instances),
     send: message => post({ type: 'scene', id, message }),
@@ -290,6 +298,117 @@ export function createEngine(canvas, options, post) {
   }
 
   // The shared uniforms of the frame (the layout of the Frame block in shaders.js).
+  // The camera's matrices mirrored in the plane y = h, for the reflection pass: the view after the reflection
+  // (x, y, z) -> (x, 2h - y, z), and a projection whose near plane is the water's plane (Lengyel's oblique clipping),
+  // so that nothing below the water is drawn into the reflection.
+  const mirrored = { mirror: mat4(), view: mat4(), projection: mat4(), viewProj: mat4() };
+
+  function mirrorCamera(h) {
+    const { mirror, view, projection, viewProj } = mirrored;
+    const v = camera.view;
+
+    mirror[5] = -1;
+    mirror[13] = 2 * h;
+    multiply(view, v, mirror);
+    projection.set(camera.projection);
+
+    // The plane y = h in the mirrored world keeps what lies below it (the images of what stands above the water):
+    // normal (0, -1, 0) through (0, h, 0), carried into the camera's space by its view.
+    const nx = -v[4];
+    const ny = -v[5];
+    const nz = -v[6];
+    const px = v[4] * h + v[12];
+    const py = v[5] * h + v[13];
+    const pz = v[6] * h + v[14];
+    const cw = -(nx * px + ny * py + nz * pz);
+    const p = projection;
+    const qx = (Math.sign(nx) + p[8]) / p[0];
+    const qy = (Math.sign(ny) + p[9]) / p[5];
+    const qw = (1 + p[10]) / p[14];
+    const s = 2 / (nx * qx + ny * qy - nz + cw * qw);
+
+    p[2] = nx * s;
+    p[6] = ny * s;
+    p[10] = nz * s + 1;
+    p[14] = cw * s;
+    multiply(viewProj, projection, view);
+  }
+
+  // The reflection's target, at half the scene's resolution (made again when that changes); null if the driver
+  // cannot render to it.
+  function reflectionTarget() {
+    const w = Math.max(1, Math.round(renderWidth / 2));
+    const h = Math.max(1, Math.round(renderHeight / 2));
+    let target = gpu.reflection;
+
+    if (target && target.width === w && target.height === h) {
+      return target.ok ? target : null;
+    }
+
+    if (target) {
+      gl.deleteFramebuffer(target.framebuffer);
+      gl.deleteTexture(target.texture);
+      gl.deleteRenderbuffer(target.depth);
+    }
+
+    const texture = createTexture(gl, { width: w, height: h, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE });
+    const depth = createRenderbuffer(gl, gl.DEPTH_COMPONENT24, w, h);
+    const framebuffer = createFramebuffer(gl, texture, depth);
+
+    target = { texture, depth, framebuffer, width: w, height: h, ok: Boolean(framebuffer) };
+    gpu.reflection = target;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    return target.ok ? target : null;
+  }
+
+  // The scene mirrored in the water, into the reflection's texture (cleared to nothing: where its alpha is 0 the
+  // water reflects the sky), and the frame's camera put back.
+  function drawReflection() {
+    const target = reflectionTarget();
+
+    if (!target) {
+      return;
+    }
+
+    const h = engine.reflection.height;
+
+    mirrorCamera(h);
+    frame.set(mirrored.view, 0);
+    frame.set(mirrored.projection, 16);
+    frame.set(mirrored.viewProj, 32);
+    frame[65] = 2 * h - camera.eye[1];
+    gl.bindBuffer(gl.UNIFORM_BUFFER, gpu.ubo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frame);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clearDepth(1);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    // A mirror turns every triangle over.
+    gl.frontFace(gl.CW);
+    gl.disable(gl.BLEND);
+    scene.draw('reflection');
+    gl.frontFace(gl.CCW);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+
+    frame.set(camera.view, 0);
+    frame.set(camera.projection, 16);
+    frame.set(camera.viewProj, 32);
+    frame[65] = camera.eye[1];
+    gl.bindBuffer(gl.UNIFORM_BUFFER, gpu.ubo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frame);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, target.texture);
+  }
+
   function writeFrame(time) {
     const { light: key, env } = studio;
     const w = renderWidth;
@@ -426,6 +545,11 @@ export function createEngine(canvas, options, post) {
     }
 
     gpu.shadows.bind(SHADOW_UNITS.uShadowMap, SHADOW_UNITS.uShadowDepth);
+
+    if (engine.reflection && scene.draw) {
+      drawReflection();
+    }
+
     gpu.post.begin(backdrop);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);

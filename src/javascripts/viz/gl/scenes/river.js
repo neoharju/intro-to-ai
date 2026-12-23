@@ -1,84 +1,106 @@
-// The river crossing of Week 1 in 3D: a diorama of two grassy banks with a river running between them, a rowing boat,
-// and the four of the puzzle as small characters (characters.js): the farmer in his straw hat, a grey wolf, a goat in
-// a violet collar with a bell, and a cabbage. They are alive while they wait (the wolf wags its tail, the goat chews,
-// the farmer sways), and when the state changes by a crossing the farmer and his cargo hop into the boat, which rocks
-// as they land, he rows across and they hop out, landing with a little squash. A move that the rules forbid makes the
-// one that would eat lunge at the one that would be eaten, both flashing red; reaching the goal makes the four jump
-// for joy.
+// The river crossing of Week 1 in 3D: a stretch of a small river and its banks, a rowing boat, and the four of the
+// puzzle, all to the proportions of the real things (characters.js): the farmer, a man of 1.75 m in a straw hat, a
+// grey wolf, a goat with a bell, and a cabbage. They are alive while they wait (the wolf pants and wags, the goat
+// chews, the cabbage's leaves stir). When the state changes by a crossing they walk down to the boat and step in,
+// the farmer carrying the cabbage when it is his cargo; he sits at one end and rows across, the boat rocking as they
+// board, and they step out and walk to their places on the other bank. A move that the rules forbid makes the one
+// that would eat lunge at the one that would be eaten, jaws open and both flashing red; reaching the goal makes the
+// four jump for joy. While the search plays its path the crossings are quick: they hop in, cross and hop out.
 //
-// The river is a simulation on the GPU: the height of its surface is a wave equation integrated on a grid of 64 x 96
-// half floats, two textures in turn (one step a 60th of a second), carried downstream by the current. The boat
-// pushes a wake into it as it rows, the oars dip, the pieces splash as they hop in and out, now and then a fish leaps
-// out of the water and dives back in, and the waves reflect from the banks; where the water is disturbed it leaves
-// foam, which drifts downstream and fades. The water's surface is displaced by that height and lit with its slope,
-// over waves of finer detail, and the water lilies ride it, tilting with the waves that pass under them. The banks
-// are covered in thousands of blades of grass and reeds, instanced, swaying in the wind, with stones along the
-// water's edge, cattails, bushes and flowers; the front of the diorama is cut away to show the water's depth and the
-// sand of its bed. At night (the dark theme) fireflies blink over it, and by day pollen drifts in the light.
+// The water is drawn as water is seen. Its surface is a wave equation integrated on the GPU (128 x 384 half floats,
+// two textures in turn, a step each 60th of a second), carried downstream by the current and reflected at the
+// shores; the boat's wake, the oars, those who board and leave, a fish that leaps now and then, and the reader's
+// pointer (moved over the water, or a tap on it) all disturb it, and the foam they leave drifts and fades. The
+// surface reflects the scene: everything above the water is drawn again into a texture, mirrored in its plane
+// (engine.reflection), and the waves bend the image. Through it the bed is seen, refracted: the ray into the water
+// is marched against the riverbed's heightmap, and the bed (sand, pebbles, weed) is lit by the light that the waves
+// focus into caustics, which a second pass computes from the simulated surface each frame (the light refracted
+// through a fine grid of it, each cell's brightness the ratio of its area before and after, Evan Wallace's method),
+// and shadowed by the boat; the water absorbs red first, so the bed turns green and dark with depth, and Fresnel's
+// law weighs the reflection against what is seen through. The banks are a heightfield of meadow, mud and pebbles at
+// the waterline, with thousands of blades of grass and reeds swaying in the wind, stones, cattails, bushes,
+// flowers, trees, and water lilies riding the waves; at night (the dark theme) fireflies blink over the river, and
+// by day pollen drifts. The ground fades into the page at its edges.
 //
 // The puzzle itself stays on the page (river-core.js, the code of the 2D figure); the scene is told each new state.
-// A tap on a piece on the farmer's bank, or on the boat, asks the page to make that move.
+// A tap on a character on the farmer's bank, or on the boat, asks the page to make that move.
 //
 // Messages from the figure: state { state, quick }, refuse { cargo }, palette { palette }.
 // To the figure: take { cargo } (a tap; cargo null for the farmer alone).
 import { GOAL, ITEMS, moves, side } from '../../river-core';
-import { BOAT, CABBAGE, FARMER, FISH, GOAT, WOLF, lilyMesh, riverside } from '../characters';
+import { BOAT, CABBAGE, FARMER, FARMER_SEATED, FISH, GOAT, HULL, OAR, ROWING, WOLF, lilyMesh, oarlock, riverside, trees } from '../characters';
 import { createFigure } from '../figures';
-import { grid, quad, roundedBox } from '../geometry';
+import { quad } from '../geometry';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from '../gpu';
 import { linearRgb, srgbRgb } from '../math';
-import { FULLSCREEN, HEADER } from '../shaders';
+import { FRAME, FULLSCREEN, HEADER } from '../shaders';
 
-const HALF_W = 0.95;
-const HALF_L = 1.45;
+// The scene's unit is 2.24 m: the characters, the boat and the oars, modelled in metres, are scaled by M.
+const M = 1 / 2.24;
+// The river: its surface, its half-width at the waterline, its depth in the middle; the land a little above it, and
+// the slope of the shore between.
 const LEVEL = -0.1;
-const BANK_TOP_Y = 0;
-const BOTTOM = -0.42;
-const BANK_HX = 0.88;
-const BANK_X = HALF_W + BANK_HX;
-const DOCK_X = 0.42;
+const W = 1.45;
+const DEPTH = 0.42;
+const TOP = 0;
+const SHORE = 0.24;
+// The ground: its extent (it fades into the page at its edges) and its grid (also the heightmap's).
+const X0 = -5.4;
+const X1 = 5.4;
+const Z0 = -5.2;
+const Z1 = 4.4;
+const GX = 240;
+const GZ = 230;
+// How far in from its edges the ground fades into the page: gradually at the far edge, like haze in the distance.
+const FADE = 1.3;
+const FADE_FAR = 3.4;
+// The water's domain (the simulation, the caustics and the surface's mesh): the river and its shores.
+const SX = W + 0.22;
+const SIM_W = 128;
+const SIM_H = 384;
+const CAUSTICS_W = 256;
+const CAUSTICS_H = 768;
+const SIM_STEP = 1 / 60;
+const SOURCES = 8;
+const WAVE_HEIGHT = 0.3;
+// The boat's lane across the river, where it lies at each bank, and where the farmer sits and the cargo stands in
+// it (x from its middle, in the scene's units), and how high its floorboards are.
 const BOAT_Z = 0.78;
-// The size of the characters and of the boat (their meshes are modelled at the size of board-game figures).
-const SIZE = { f: 1.4, w: 1.4, g: 1.4, c: 1.5 };
-const BOAT_SIZE = 1.25;
-// The boat floats light, its floor inside above the water even where a wave lifts it (the water's surface would
-// show through it otherwise), and the pieces stand on its floor: the farmer at the stern, the cargo at the bow.
-const FLOAT = 0.075;
-const DECK = -0.04 * BOAT_SIZE;
-const SEAT_F = -0.19;
-const SEAT_CARGO = 0.19;
-// The places of the four on a bank, as |x| and z (mirrored on the right bank).
-const SLOT = { f: [2.27, -0.48], w: [1.42, -0.52], g: [2.25, 0.47], c: [1.42, 0.42] };
-// A crossing: stepping in, rowing and stepping out, as shares of its duration.
-const STEP_IN = 0.22;
-const STEP_OUT = 0.78;
-const CROSS = 1.1;
-const CROSS_QUICK = 0.56;
+const BOAT_HALF = HULL.length * M;
+const DOCK_X = W - BOAT_HALF - 0.02;
+const SEAT_F = ROWING.seat * M;
+const SEAT_C = ROWING.cargo * M;
+const DECK = HULL.floor * M;
+// Where the four wait on a bank (|x| and z, mirrored on the right bank), and where they step into the boat.
+const SLOT = { f: [2.05, 0.05], w: [1.86, -0.42], g: [1.86, 1.06], c: [2.0, 0.6] };
+const EMBARK = W + 0.1;
+// The sizes of the characters: those modelled in metres at M, the cabbage (modelled 0.34 across) at 0.42 m.
+const SIZE = { f: M, w: M, g: M, c: (0.42 / 0.34) * M };
+// The heights of their tops, for their tags.
+const TOP_OF = { f: 1.87 * M, w: 0.98 * M, g: 1.02 * M, c: 0.25 * M };
+const NAMES = { f: 'farmer', w: 'wolf', g: 'goat', c: 'cabbage' };
+// A crossing: how fast they walk (scene units a second), how long a step into or out of the boat takes, how long
+// the rowing; the same for the quick crossings of the search; a refusal's flash and the goal's jumps.
+const WALK = 1.9;
+const STEP = 0.3;
+const ROW = 1.5;
+const QUICK = { hop: 0.17, row: 0.26 };
 const FLASH = 1.0;
 const HOP = 1.4;
-const SQUASH = 0.22;
-// Heights of the characters' tops, for their letters.
-const TOP = { f: 0.6 * SIZE.f, w: 0.52 * SIZE.w, g: 0.56 * SIZE.g, c: 0.3 * SIZE.c };
-const NAMES = { f: 'farmer', w: 'wolf', g: 'goat', c: 'cabbage' };
-// The wave simulation: its grid, its steps, and how strongly its height shows.
-const SIM_W = 64;
-const SIM_H = 96;
-const SIM_STEP = 1 / 60;
-const SOURCES = 6;
-const WAVE_HEIGHT = 0.35;
-const BLADES = 2300;
-const REEDS = 240;
-const FLIES = 28;
+const SQUASH = 0.2;
+const STRIDE = { f: 0.32, w: 0.3, g: 0.27 };
+const BLADES = 11000;
+const REEDS = 900;
+const FLIES = 30;
 // A fish's leap, in seconds.
 const LEAP = 0.8;
-// The water lilies: x, z, radius, turn, and whether a flower sits on the pad; upstream, clear of the boat and its
-// oars.
+// The water lilies: x, z, radius, turn, and whether a flower sits on the pad; upstream, clear of the boat's oars.
 const LILIES = [
-  [-0.55, -1.05, 0.14, 0.4, 0], [-0.27, -0.83, 0.11, 2.1, 1], [-0.68, -0.7, 0.09, 4.0, 0], [0.47, -0.45, 0.13, 1.2, 0],
-  [0.64, -0.2, 0.095, 5.1, 1], [0.27, -0.13, 0.08, 3.3, 0], [0.12, -1.2, 0.1, 0.9, 1],
+  [-0.95, -1.15, 0.13, 0.4, 0], [-0.62, -0.92, 0.1, 2.1, 1], [-1.05, -0.62, 0.085, 4.0, 0], [0.82, -1.62, 0.12, 1.2, 0],
+  [1.02, -1.3, 0.09, 5.1, 1], [0.6, -1.95, 0.08, 3.3, 0], [-0.4, -2.2, 0.1, 0.9, 1], [-0.85, -2.5, 0.08, 2.6, 0],
 ];
 
-// A random number generator from a seed (the same scenery on every visit).
+// A random number generator from a seed (the same banks on every visit).
 function seeded(seed) {
   let s = seed;
 
@@ -88,7 +110,143 @@ function seeded(seed) {
   };
 }
 
-// How far (x, z) is from the segment from (ax, az) to (bx, bz).
+const smoothstep = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+
+  return t * t * (3 - 2 * t);
+};
+
+// Value noise on the plane, from an integer hash (the ground is made once, on the CPU, and sent as a heightmap).
+function hash2(i, j) {
+  let h = Math.imul(i, 374761393) + Math.imul(j, 668265263);
+
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function noise2(x, z) {
+  const i = Math.floor(x);
+  const j = Math.floor(z);
+  const fx = x - i;
+  const fz = z - j;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const a = hash2(i, j);
+  const b = hash2(i + 1, j);
+  const c = hash2(i, j + 1);
+  const d = hash2(i + 1, j + 1);
+
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+}
+
+// The river's middle wanders a little from side to side.
+const centre = z => 0.09 * Math.sin(0.62 * z - 0.48) + 0.035 * Math.sin(1.7 * z + 1.1);
+
+// The height of the ground (the riverbed under the water): deepest in the middle of the river, shelving to a narrow
+// margin at the waterline, a short slope of shore, then meadow that rises gently away from the river, with lumps and
+// ripples.
+function groundHeight(x, z) {
+  const d = Math.abs(x - centre(z));
+  const under = Math.max(0, 1 - (d / W) ** 2);
+  const bank = smoothstep(W, W + SHORE, d);
+  const bed = 0.026 * (noise2(x * 3.1, z * 3.1) - 0.5) + 0.012 * (noise2(x * 9.3 + 4, z * 9.3) - 0.5);
+  const land = 0.04 * (noise2(x * 0.9 + 7, z * 0.9) - 0.5) + 0.014 * (noise2(x * 3.7, z * 3.7 + 3) - 0.5);
+  const rise = 0.07 * smoothstep(W + SHORE, W + 2.6, d);
+
+  return LEVEL - DEPTH * under ** 1.15 + bed * under + (TOP - LEVEL) * bank + (land + rise) * bank;
+}
+
+// The ground on its grid, made once: the heights (the heightmap and the mesh's) and the normals.
+const HEIGHTS = new Float32Array((GX + 1) * (GZ + 1));
+
+for (let j = 0; j <= GZ; j++) {
+  for (let i = 0; i <= GX; i++) {
+    HEIGHTS[j * (GX + 1) + i] = groundHeight(X0 + ((X1 - X0) * i) / GX, Z0 + ((Z1 - Z0) * j) / GZ);
+  }
+}
+
+// The ground's height at (x, z), between the points of its grid (as the mesh and the heightmap have it).
+function ground(x, z) {
+  const fx = Math.min(GX - 1e-4, Math.max(0, ((x - X0) / (X1 - X0)) * GX));
+  const fz = Math.min(GZ - 1e-4, Math.max(0, ((z - Z0) / (Z1 - Z0)) * GZ));
+  const i = Math.floor(fx);
+  const j = Math.floor(fz);
+  const u = fx - i;
+  const v = fz - j;
+  const k = j * (GX + 1) + i;
+
+  return (HEIGHTS[k] * (1 - u) + HEIGHTS[k + 1] * u) * (1 - v) + (HEIGHTS[k + GX + 1] * (1 - u) + HEIGHTS[k + GX + 2] * u) * v;
+}
+
+// The ground's mesh: its grid's points at their heights, with normals from the differences of their neighbours.
+function groundMesh() {
+  const positions = new Float32Array((GX + 1) * (GZ + 1) * 3);
+  const normals = new Float32Array((GX + 1) * (GZ + 1) * 3);
+  const indices = new Uint16Array(GX * GZ * 6);
+  const dx = (X1 - X0) / GX;
+  const dz = (Z1 - Z0) / GZ;
+  const at = (i, j) => HEIGHTS[Math.min(GZ, Math.max(0, j)) * (GX + 1) + Math.min(GX, Math.max(0, i))];
+
+  for (let j = 0; j <= GZ; j++) {
+    for (let i = 0; i <= GX; i++) {
+      const k = j * (GX + 1) + i;
+      const nx = -(at(i + 1, j) - at(i - 1, j)) / (2 * dx);
+      const nz = -(at(i, j + 1) - at(i, j - 1)) / (2 * dz);
+      const length = Math.hypot(nx, 1, nz);
+
+      positions[k * 3] = X0 + dx * i;
+      positions[k * 3 + 1] = HEIGHTS[k];
+      positions[k * 3 + 2] = Z0 + dz * j;
+      normals[k * 3] = nx / length;
+      normals[k * 3 + 1] = 1 / length;
+      normals[k * 3 + 2] = nz / length;
+    }
+  }
+
+  let o = 0;
+
+  for (let j = 0; j < GZ; j++) {
+    for (let i = 0; i < GX; i++) {
+      const k = j * (GX + 1) + i;
+
+      indices.set([k, k + GX + 1, k + 1, k + 1, k + GX + 1, k + GX + 2], o);
+      o += 6;
+    }
+  }
+
+  return { positions, normals, indices, extra: null };
+}
+
+// A plane of nx by nz quads over [-1, 1] in x and z, facing up (the water's surface; the caustics' grid).
+function plane(nx, nz) {
+  const positions = [];
+  const normals = [];
+  const indices = [];
+
+  for (let j = 0; j <= nz; j++) {
+    for (let i = 0; i <= nx; i++) {
+      positions.push((2 * i) / nx - 1, 0, (2 * j) / nz - 1);
+      normals.push(0, 1, 0);
+    }
+  }
+
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const k = j * (nx + 1) + i;
+
+      indices.push(k, k + nx + 1, k + 1, k + 1, k + nx + 1, k + nx + 2);
+    }
+  }
+
+  return {
+    positions: new Float32Array(positions), normals: new Float32Array(normals),
+    indices: positions.length / 3 > 65535 ? new Uint32Array(indices) : new Uint16Array(indices), extra: null,
+  };
+}
+
+// Whether (x, z) on a bank leaves room for the characters: away from where they wait, from the ways they walk to the
+// boat, from the boat's lane and where they step in.
 function fromSegment(x, z, ax, az, bx, bz) {
   const dx = bx - ax;
   const dz = bz - az;
@@ -97,122 +255,132 @@ function fromSegment(x, z, ax, az, bx, bz) {
   return Math.hypot(x - ax - t * dx, z - az - t * dz);
 }
 
-// Whether (x, z) on a bank leaves room for the characters: away from where they stand, from the ways they hop to the
-// boat and back, and from where the boat lands.
 function roomy(x, z, room) {
   const s = Math.sign(x) || 1;
+  const ex = s * EMBARK;
 
   return ITEMS.every(item => Math.hypot(x - s * SLOT[item][0], z - SLOT[item][1]) > room
-    && fromSegment(x, z, s * SLOT[item][0], SLOT[item][1], s * 0.5, BOAT_Z) > room * 0.75)
-    && !(Math.abs(x) < HALF_W + 0.2 && z > -0.02 && z < 1.16);
+    && fromSegment(x, z, s * SLOT[item][0], SLOT[item][1], ex, BOAT_Z) > room * 0.8)
+    && fromSegment(x, z, s * SLOT.f[0], SLOT.f[1], s * SLOT.c[0], SLOT.c[1]) > room * 0.8
+    && !(Math.abs(z - BOAT_Z) < 0.6 && Math.abs(x) < EMBARK + 0.25);
 }
 
-// The scenery's places: stones along the water's edge and in the grass, two in the river, cattails in clumps by the
-// water, a bush or two at the back of each bank, and flowers in the grass.
+// The scenery's places: stones at the waterline and in the shallows and a few in the grass, cattails in clumps at
+// the water's edge, bushes, flowers in the grass, and trees behind.
 const SCENERY = (function layout() {
   const random = seeded(7);
-  const stones = [[-0.25, LEVEL - 0.01, -1.25, 0.085, 0.055, 0.065, 1.0, 1], [0.74, LEVEL - 0.005, -0.66, 0.065, 0.045, 0.055, 2.0, 1]];
+  const stones = [];
   const cattails = [];
   const bushes = [];
   const flowers = [];
+  const shore = (s, z, out) => centre(z) + s * (W + out);
 
   for (const s of [-1, 1]) {
-    bushes.push([s * 2.42, -1.12, 0.3], [s * 1.62, -1.27, 0.2]);
+    for (let k = 0, tries = 0; k < 9 && tries < 600; tries++) {
+      const z = -2.6 + random() * 4.6;
+      const x = shore(s, z, -0.06 + random() * 0.14);
 
-    // Stones at the water's edge in little groups: a large one half in the water, smaller ones round it, one or
-    // two up on the bank's rim.
-    for (let k = 0, tries = 0; k < 4 && tries < 400; tries++) {
-      const z = -1.32 + random() * 2.64;
+      if (roomy(x, z, 0.24)) {
+        const r = 0.025 + random() * 0.045;
 
-      if (roomy(s * HALF_W, z, 0.24)) {
-        const big = 0.045 + random() * 0.03;
-
-        stones.push([s * (HALF_W - 0.01), LEVEL + 0.01, z, big * 1.3, big * 0.9, big, random() * 6.3, 1]);
+        stones.push([x, ground(x, z) + r * 0.25, z, r * 1.3, r * 0.8, r, random() * 6.3, 1]);
 
         for (let j = 0; j < 2; j++) {
-          const r = 0.018 + random() * 0.022;
-          const up = random() < 0.35;
+          const rr = 0.012 + random() * 0.02;
+          const xx = x + s * (random() - 0.4) * 0.12;
+          const zz = z + (random() - 0.5) * 0.2;
 
-          stones.push([s * (up ? HALF_W + 0.04 + random() * 0.05 : HALF_W - 0.05 - random() * 0.06), up ? -0.004 : LEVEL + 0.004,
-            z + (random() - 0.5) * 0.22, r * 1.3, r * 0.75, r, random() * 6.3, up ? 0 : 1]);
+          stones.push([xx, ground(xx, zz) + rr * 0.3, zz, rr * 1.3, rr * 0.75, rr, random() * 6.3, 1]);
         }
 
         k += 1;
       }
     }
 
-    for (let k = 0, tries = 0; k < 4 && tries < 400; tries++) {
-      const x = s * (HALF_W + 0.3 + random() * (2 * BANK_HX - 0.45));
-      const z = -1.3 + random() * 2.5;
-      const r = 0.03 + random() * 0.03;
+    for (let k = 0, tries = 0; k < 6 && tries < 600; tries++) {
+      const x = s * (W + 0.45 + random() * 1.6);
+      const z = -2.2 + random() * 3.9;
 
-      if (roomy(x, z, 0.32) && !(Math.abs(x - s * (BANK_X + 0.05)) < 0.55 && z > HALF_L - 0.45)) {
-        stones.push([x, -0.008, z, r * 1.3, r * 0.6, r, random() * 6.3, 0]);
+      if (roomy(x, z, 0.32)) {
+        const r = 0.025 + random() * 0.03;
+
+        stones.push([x, ground(x, z) - r * 0.25, z, r * 1.3, r * 0.6, r, random() * 6.3, 0]);
         k += 1;
       }
     }
 
-    // Cattails in three clumps at the water's edge, leaning over it.
-    [-1.18, -0.42, 1.3].forEach(centre => {
-      for (let k = 0; k < 3; k++) {
-        cattails.push([s * (HALF_W + 0.05 + random() * 0.08), centre + (random() - 0.5) * 0.2, 0.24 + random() * 0.12,
-          0.02 + random() * 0.04, (s < 0 ? 1 : -1) * Math.PI / 2 + (random() - 0.5) * 0.8]);
+    [-2.1, -1.35, -0.45, 1.75, 2.2].forEach(at => {
+      for (let k = 0; k < 4; k++) {
+        const z = at + (random() - 0.5) * 0.22;
+        const x = shore(s, z, -0.02 + random() * 0.09);
+
+        cattails.push([x, ground(x, z), z, 0.2 + random() * 0.12, 0.02 + random() * 0.035,
+          (s < 0 ? 1 : -1) * Math.PI / 2 + (random() - 0.5) * 0.9]);
       }
     });
 
-    for (let k = 0, tries = 0; k < 16 && tries < 600; tries++) {
-      const x = s * (HALF_W + 0.18 + random() * (2 * BANK_HX - 0.28));
-      const z = -1.32 + random() * 2.64;
-      const nearBush = bushes.some(([bx, bz, size]) => Math.hypot(x - bx, z - bz) < size * 1.6);
+    bushes.push([s * 2.85, ground(s * 2.85, -1.05), -1.05, 0.2], [s * 1.9, ground(s * 1.9, -1.55), -1.55, 0.15],
+      [s * 3.1, ground(s * 3.1, 1.4), 1.4, 0.18]);
 
-      if (roomy(x, z, 0.28) && !nearBush && !(Math.abs(x - s * (BANK_X + 0.05)) < 0.55 && z > HALF_L - 0.45)) {
-        flowers.push([x, z, 0.09 + random() * 0.045, random() < 0.4 ? 1 : 0]);
+    for (let k = 0, tries = 0; k < 26 && tries < 900; tries++) {
+      const x = s * (W + 0.35 + random() * 1.9);
+      const z = -2.2 + random() * 4.1;
+      const nearBush = bushes.some(([bx, , bz, size]) => Math.hypot(x - bx, z - bz) < size * 1.7);
+
+      if (roomy(x, z, 0.2) && !nearBush) {
+        flowers.push([x, ground(x, z), z, 0.05 + random() * 0.03, random() < 0.4 ? 1 : 0]);
         k += 1;
       }
     }
   }
 
-  return { stones, cattails, bushes, flowers };
+  const grove = [[-2.95, -1.75, 2.1, 0.08, 0.5], [-1.85, -2.55, 1.75, 0.06, 2.1], [-3.75, -0.35, 1.95, 0.1, 4.4],
+    [2.8, -1.95, 2.3, 0.07, 3.2], [3.55, -0.55, 1.85, 0.09, 1.3], [1.95, -2.85, 1.6, 0.05, 5.2]]
+    .map(([x, z, height, lean, turn]) => [x, ground(x, z), z, height, lean, turn]);
+
+  return { stones, cattails, bushes, flowers, grove };
 }());
 
 export function camera(width) {
   const narrow = width < 520;
 
   return {
-    target: [0, -0.04, 0.12],
+    target: [0, 0.08, 0.3],
     points: [
-      [-BANK_X - BANK_HX, BOTTOM, -HALF_L], [BANK_X + BANK_HX, BOTTOM, -HALF_L],
-      [-BANK_X - BANK_HX, BOTTOM, HALF_L], [BANK_X + BANK_HX, BOTTOM, HALF_L],
-      [-SLOT.f[0], TOP.f + 0.32, SLOT.f[1]], [SLOT.f[0], TOP.f + 0.32, SLOT.f[1]],
+      [-2.24, LEVEL, -0.7], [2.24, LEVEL, -0.7], [-2.24, LEVEL, 1.42], [2.24, LEVEL, 1.42],
+      [-SLOT.f[0], TOP_OF.f + 0.3, SLOT.f[1]], [SLOT.f[0], TOP_OF.f + 0.3, SLOT.f[1]],
     ],
-    margin: narrow ? 0.98 : 0.95,
+    margin: narrow ? 0.86 : 0.95,
     azimuth: 0,
-    elevation: narrow ? 0.8 : 0.58,
-    minElevation: 0.18,
-    sway: 0.14,
-    period: 30,
+    elevation: narrow ? 0.72 : 0.56,
+    minElevation: 0.2,
+    sway: narrow ? 0.05 : 0.1,
+    period: 34,
   };
 }
 
 // --- Shaders ---------------------------------------------------------------------------------------------------------
 
-const BANK_VERTEX = `
-layout(location = 0) in vec3 aPosition;
-layout(location = 1) in vec3 aNormal;
-uniform vec3 uOffset;
-out vec3 vWorld;
-out vec3 vNormal;
+const f = v => v.toFixed(5);
+const SIM_TEXEL = `vec2(${f((2 * SX) / SIM_W)}, ${f((Z1 - Z0) / SIM_H)})`;
+const CAUSTIC_SCALE = 8.0;
 
-void main() {
-  vec3 world = aPosition + uOffset;
+// Fine waves running downstream (amplitude, wavenumber, speed, direction), added to the simulated surface: half as
+// high on the surface that is seen as in the light that makes the caustics, where they draw the bed's net of light.
+const FINE_WAVES = `
+vec2 fineWaves(vec2 p, float t, float scale) {
+  vec2 g = vec2(0.0);
+  vec2 d0 = normalize(vec2(0.15, 1.0));
+  vec2 d1 = normalize(vec2(-0.35, 1.0));
+  vec2 d2 = normalize(vec2(0.6, 1.0));
+  vec2 d3 = normalize(vec2(-0.8, 0.6));
 
-  vWorld = world;
-  vNormal = aNormal;
-#ifdef SHADOW
-  gl_Position = uLightViewProj * vec4(world, 1.0);
-#else
-  gl_Position = uViewProj * vec4(world, 1.0);
-#endif
+  g += 0.004 * 13.0 * d0 * cos(13.0 * dot(d0, p) - 2.4 * t);
+  g += 0.003 * 21.0 * d1 * cos(21.0 * dot(d1, p) - 3.1 * t);
+  g += 0.002 * 34.0 * d2 * cos(34.0 * dot(d2, p) - 4.0 * t);
+  g += 0.0012 * 55.0 * d3 * cos(55.0 * dot(d3, p) - 5.2 * t);
+
+  return g * scale;
 }
 `;
 
@@ -230,48 +398,106 @@ float noise(vec2 p) {
 }
 `;
 
-// The banks: earth on the sides in layers, and a darker soil under the grass on top; the grass itself is the blades.
-const BANK_FRAGMENT = `
+// The ground's height from its heightmap (unit 8), the water's domain, and the fade of the ground into the page.
+const GROUND = `
+uniform sampler2D uGround;
+
+float ground(vec2 p) {
+  vec2 uv = (p - vec2(${f(X0)}, ${f(Z0)})) / vec2(${f(X1 - X0)}, ${f(Z1 - Z0)});
+
+  uv = (uv * vec2(${GX}.0, ${GZ}.0) + 0.5) / vec2(${GX + 1}.0, ${GZ + 1}.0);
+
+  return texture(uGround, uv).r;
+}
+
+vec2 waterUv(vec2 p) {
+  return vec2((p.x + ${f(SX)}) / ${f(2 * SX)}, (p.y - ${f(Z0)}) / ${f(Z1 - Z0)});
+}
+
+float edgeFade(vec2 p) {
+  float d = min(min(p.x - ${f(X0)}, ${f(X1)} - p.x), ${f(Z1)} - p.y);
+
+  return smoothstep(0.0, ${f(FADE)}, d) * smoothstep(0.0, ${f(FADE_FAR)}, p.y - ${f(Z0)});
+}
+`;
+
+const GROUND_VERTEX = `
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormal;
+out vec3 vWorld;
+out vec3 vNormal;
+
+void main() {
+  vWorld = aPosition;
+  vNormal = aNormal;
+#ifdef SHADOW
+  gl_Position = uLightViewProj * vec4(aPosition, 1.0);
+#else
+  gl_Position = uViewProj * vec4(aPosition, 1.0);
+#endif
+}
+`;
+
+// The ground: meadow (worn to soil where the four wait and walk, and on the steeper slopes), mud and pebbles at the
+// waterline, darker and glossy where wet, and sand under the water.
+const GROUND_FRAGMENT = `
 in vec3 vWorld;
 in vec3 vNormal;
 uniform vec3 uGrass;
 uniform vec3 uSoil;
-uniform vec4 uPatches[8];
+uniform vec3 uMud;
+uniform vec3 uSand;
+uniform vec3 uStone;
+uniform vec4 uWorn[12];
 ${NOISE}
+${GROUND}
 void main() {
   vec3 n = normalize(vNormal);
   vec3 v = normalize(uCamera.xyz - vWorld);
-  float top = smoothstep(0.5, 0.85, n.y);
-  float tuft = noise(vWorld.xz * 9.0) * 0.6 + noise(vWorld.xz * 31.0) * 0.4;
-  float layers = noise(vec2(vWorld.x * 3.0 + vWorld.z * 3.0, vWorld.y * 22.0));
-  // Bare earth where the characters stand, worn into the turf.
-  float bare = 0.0;
+  vec2 p = vWorld.xz;
+  float above = vWorld.y - ${f(LEVEL)};
+  float tuft = noise(p * 9.0) * 0.6 + noise(p * 31.0) * 0.4;
+  float patchy = smoothstep(0.58, 0.82, noise(p * 2.2 + 3.0));
+  float worn = 0.0;
 
-  for (int i = 0; i < 8; i++) {
-    bare = max(bare, 1.0 - smoothstep(uPatches[i].z * 0.55, uPatches[i].z, length(vWorld.xz - uPatches[i].xy)));
+  for (int i = 0; i < 12; i++) {
+    vec4 w = uWorn[i];
+
+    worn = max(worn, w.w * (1.0 - smoothstep(w.z * 0.35, w.z, length(p - w.xy))));
   }
 
-  vec3 worn = mix(uGrass, uSoil, 0.5) * (0.85 + 0.3 * tuft);
-  vec3 turf = mix(uGrass * (0.55 + 0.3 * tuft), worn, bare * 0.4);
+  float slope = 1.0 - n.y;
+  vec3 meadow = uGrass * (0.55 + 0.35 * tuft);
+  vec3 soil = uSoil * (0.78 + 0.32 * tuft);
+  vec3 albedo = mix(meadow, soil, clamp(worn * 0.75 + patchy * 0.3 + smoothstep(0.18, 0.5, slope) * 0.7, 0.0, 1.0));
+  float pebbles = smoothstep(0.62, 0.8, noise(p * 41.0)) * (0.5 + 0.5 * noise(p * 6.0));
+  vec3 shore = mix(uMud * (0.85 + 0.3 * tuft), uStone * (0.8 + 0.4 * noise(p * 77.0)), pebbles);
+
+  albedo = mix(albedo, shore, 1.0 - smoothstep(0.015, 0.075, above));
+  albedo = mix(albedo, uSand * (0.85 + 0.25 * tuft), 1.0 - smoothstep(-0.03, 0.0, above));
+
+  float wet = 1.0 - smoothstep(0.0, 0.035, above);
   Material m;
 
-  m.albedo = mix(uSoil * (0.8 + 0.35 * layers), turf, top);
-  m.roughness = mix(0.95, 0.88, top);
+  m.albedo = albedo * mix(1.0, 0.6, wet);
+  m.roughness = mix(0.93, 0.32, wet);
   m.metalness = 0.0;
   m.emissive = vec3(0.0);
-  m.ao = mix(0.85, 1.0, top);
-  writeColor(shade(m, vWorld, n, v, shadowAt(vWorld, n)), 1.0);
+  m.ao = 1.0;
+  writeColor(mix(uFog.rgb, shade(m, vWorld, n, v, shadowAt(vWorld, n)), edgeFade(p)), 1.0);
 }
 `;
 
-// A blade of grass: a tapered strip, bent by its own lean and by gusts of wind that travel downstream.
+// A blade of grass (or a reed) standing on the ground: a tapered strip, bent by its own lean and by gusts of wind
+// that travel downstream.
 const GRASS_VERTEX = `
 layout(location = 0) in vec3 aPosition;
 layout(location = 3) in vec4 aBlade;
 layout(location = 4) in vec4 aVary;
 uniform float uTime;
-uniform float uTop;
 uniform float uWind;
+uniform float uLean;
+${GROUND}
 out vec3 vWorld;
 out vec3 vNormal;
 out float vHeight;
@@ -284,9 +510,9 @@ void main() {
   float gust = sin(uTime * 1.4 - aBlade.y * 2.1 + aBlade.x * 0.5) * 0.6 + sin(uTime * 3.1 + aVary.x * 6.2831853) * 0.25;
   float bend = h * h * aBlade.z;
   vec3 tangent = vec3(c, 0.0, -s);
-  vec3 lean = vec3(sin(aVary.z), 0.0, cos(aVary.z)) * 0.35 + vec3(0.0, 0.0, gust * uWind);
-  vec3 world = vec3(aBlade.x, uTop, aBlade.y) + tangent * (aPosition.x * aVary.w * (1.0 - 0.88 * h))
-    + vec3(0.0, h * aBlade.z, 0.0) + lean * bend;
+  vec3 lean = vec3(sin(aVary.z), 0.0, cos(aVary.z)) * uLean + vec3(0.0, 0.0, gust * uWind);
+  vec3 base = vec3(aBlade.x, ground(aBlade.xy) - 0.004, aBlade.y);
+  vec3 world = base + tangent * (aPosition.x * aVary.w * (1.0 - 0.88 * h)) + vec3(0.0, h * aBlade.z, 0.0) + lean * bend;
 
   world.y -= dot(lean, lean) * bend * 0.3;
   vWorld = world;
@@ -304,7 +530,8 @@ in float vHeight;
 flat in float vShade;
 uniform vec3 uBase;
 uniform vec3 uTip;
-
+uniform vec3 uDry;
+${GROUND}
 void main() {
   vec3 n = normalize(vNormal);
 
@@ -313,31 +540,35 @@ void main() {
   }
 
   vec3 v = normalize(uCamera.xyz - vWorld);
+  vec3 tip = mix(uTip, uDry, smoothstep(0.72, 1.0, vShade) * 0.7);
   Material m;
 
-  m.albedo = mix(uBase, uTip, vHeight) * (0.82 + 0.36 * vShade);
-  m.roughness = 0.62;
+  m.albedo = mix(uBase, tip, vHeight) * (0.82 + 0.36 * vShade);
+  m.roughness = 0.6;
   m.metalness = 0.0;
   m.emissive = vec3(0.0);
-  m.ao = mix(0.55, 1.0, vHeight);
+  m.ao = mix(0.5, 1.0, vHeight);
 
   float shadow = shadowAt(vWorld, n);
   vec3 color = shade(m, vWorld, n, v, shadow);
+
   // Light through the blade towards its tip.
   color += m.albedo * max(dot(-v, uLightDir.xyz), 0.0) * vHeight * 0.35 * uLightColor.rgb * uLightDir.w * shadow;
-  writeColor(color, 1.0);
+  writeColor(mix(uFog.rgb, color, edgeFade(vWorld.xz)), 1.0);
 }
 `;
 
 // One step of the waves: the wave equation on the grid (the height now and a step before in r and g), carried
-// downstream, damped, absorbed at the ends of the river (the banks at the sides reflect), with the sources of the
-// step added: the boat's wake, the oars, splashes and the fish. Foam (in b) is left where the water is disturbed; it
-// drifts downstream with the current, spreads a little and fades.
+// downstream, damped, absorbed at the ends of the river and reflected at its shores (where the ground stands above
+// the water, the surface is held still), with the sources of the step added: the boat's wake and oars, those who
+// board and leave, the fish, the reader's pointer. Foam (in b) is left where the water is disturbed; it drifts with
+// the current, spreads a little and fades.
 const STEP_FRAGMENT = `${HEADER}
 uniform sampler2D uState;
 uniform vec2 uTexel;
 uniform float uFlow;
 uniform vec4 uSource[${SOURCES}];
+${GROUND}
 in vec2 vUv;
 out vec4 outColor;
 
@@ -348,10 +579,10 @@ void main() {
   vec4 r = texture(uState, uv + vec2(uTexel.x, 0.0));
   vec4 d = texture(uState, uv - vec2(0.0, uTexel.y));
   vec4 u = texture(uState, uv + vec2(0.0, uTexel.y));
-  float next = (2.0 * now.r - now.g + 0.42 * (l.r + r.r + d.r + u.r - 4.0 * now.r)) * 0.988;
+  float next = (2.0 * now.r - now.g + 0.42 * (l.r + r.r + d.r + u.r - 4.0 * now.r)) * 0.992;
   float foam = mix(now.b, (l.b + r.b + d.b + u.b) * 0.25, 0.12) * 0.992;
 
-  next *= smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.92, vUv.y);
+  next *= smoothstep(0.0, 0.04, vUv.y) * smoothstep(1.0, 0.96, vUv.y);
 
   for (int i = 0; i < ${SOURCES}; i++) {
     vec4 s = uSource[i];
@@ -365,67 +596,161 @@ void main() {
     }
   }
 
-  outColor = vec4(next, now.r, min(foam, 1.0), 1.0);
+  vec2 world = vec2(mix(${f(-SX)}, ${f(SX)}, vUv.x), mix(${f(Z0)}, ${f(Z1)}, vUv.y));
+  float wet = 1.0 - step(${f(LEVEL - 0.003)}, ground(world));
+
+  outColor = vec4(next * wet, now.r * wet, min(foam, 1.0) * wet, 1.0);
+}
+`;
+
+// The caustics: a fine grid over the water, each point's light (the key light) refracted through the simulated
+// surface down to the bed, and once more through a flat surface; each cell of the grid lands somewhere on the bed,
+// brighter as it lands smaller (the ratio of its areas before and after, from the derivatives across the target's
+// pixels), and the cells add up where the light is focused.
+const CAUSTICS_VERTEX = `
+layout(location = 0) in vec3 aPosition;
+uniform sampler2D uWaves;
+uniform vec2 uTexel;
+uniform float uTime;
+${GROUND}
+${FINE_WAVES}
+out vec3 vBefore;
+out vec3 vAfter;
+
+vec3 bed(vec3 p, vec3 r) {
+  float t = max(p.y - ground(p.xz), 0.0) / max(-r.y, 0.2);
+
+  for (int i = 0; i < 3; i++) {
+    vec3 q = p + r * t;
+
+    t = max(t - (q.y - ground(q.xz)) / max(-r.y, 0.2), 0.0);
+  }
+
+  return p + r * t;
+}
+
+void main() {
+  vec2 uv = aPosition.xz * 0.5 + 0.5;
+  vec3 p = vec3(mix(${f(-SX)}, ${f(SX)}, uv.x), ${f(LEVEL)}, mix(${f(Z0)}, ${f(Z1)}, uv.y));
+  float h = texture(uWaves, uv).r * ${f(WAVE_HEIGHT)};
+  vec2 slope = vec2(texture(uWaves, uv + vec2(uTexel.x, 0.0)).r - texture(uWaves, uv - vec2(uTexel.x, 0.0)).r,
+    texture(uWaves, uv + vec2(0.0, uTexel.y)).r - texture(uWaves, uv - vec2(0.0, uTexel.y)).r) * ${f(WAVE_HEIGHT)} / (2.0 * ${SIM_TEXEL});
+
+  slope += fineWaves(p.xz, uTime, 1.0);
+
+  vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+  vec3 light = -uLightDir.xyz;
+
+  vBefore = bed(p, refract(light, vec3(0.0, 1.0, 0.0), 0.75));
+  vAfter = bed(p + vec3(0.0, h, 0.0), refract(light, n, 0.75));
+  gl_Position = vec4(waterUv(vAfter.xz) * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+const CAUSTICS_FRAGMENT = `
+in vec3 vBefore;
+in vec3 vAfter;
+out vec4 outColor;
+
+void main() {
+  float before = length(dFdx(vBefore)) * length(dFdy(vBefore));
+  float after = length(dFdx(vAfter)) * length(dFdy(vAfter));
+
+  outColor = vec4(clamp(before / max(after, 1e-12), 0.0, ${CAUSTIC_SCALE.toFixed(1)}) / ${CAUSTIC_SCALE.toFixed(1)}, 0.0, 0.0, 1.0);
 }
 `;
 
 const WATER_VERTEX = `
 layout(location = 0) in vec3 aPosition;
-uniform vec4 uRiver;
 uniform sampler2D uWaves;
 uniform float uHasWaves;
 out vec3 vWorld;
 out vec2 vUv;
 
 void main() {
-  vec2 uv = vec2(aPosition.x * uRiver.x / ${HALF_W.toFixed(2)}, aPosition.z) * 0.5 + 0.5;
-  vec3 world = vec3(aPosition.x * uRiver.x, uRiver.z, aPosition.z * uRiver.y);
+  vec2 uv = aPosition.xz * 0.5 + 0.5;
+  vec3 world = vec3(mix(${f(-SX)}, ${f(SX)}, uv.x), ${f(LEVEL)}, mix(${f(Z0)}, ${f(Z1)}, uv.y));
 
-  world.y += texture(uWaves, uv).r * ${WAVE_HEIGHT.toFixed(2)} * uHasWaves;
+  world.y += texture(uWaves, uv).r * ${f(WAVE_HEIGHT)} * uHasWaves;
   vWorld = world;
   vUv = uv;
   gl_Position = uViewProj * vec4(world, 1.0);
 }
 `;
 
-// The water: the slope of the simulated waves and of finer waves running downstream gives the normal, in which the
-// shared material reflects the studio; shallows and foam along the banks, and foam where the waves are steep.
+// The water as it is seen: the normal of the simulated surface and of finer waves; the scene reflected in it (the
+// mirrored pass, bent by the waves; the sky where nothing is reflected) weighed by Fresnel's law against what is seen
+// through it, the bed refracted and lit by the caustics, its light absorbed and scattered by the water; the sun's
+// glints; foam at the shore, in the trail of what disturbed the water and on steep crests.
 const WATER_FRAGMENT = `
 in vec3 vWorld;
 in vec2 vUv;
-uniform vec4 uRiver;
+uniform sampler2D uReflection;
+uniform sampler2D uCaustics;
 uniform sampler2D uWaves;
 uniform float uHasWaves;
 uniform vec2 uTexel;
-uniform vec3 uDeep;
-uniform vec3 uShallow;
+uniform vec4 uWater;
+uniform vec3 uScatter;
+uniform vec3 uAbsorb;
 uniform vec3 uFoam;
-uniform float uBank;
+uniform vec3 uSand;
+uniform vec3 uMud;
+uniform vec3 uStone;
+uniform vec3 uWeed;
 ${NOISE}
-void wave(vec2 p, vec2 d, float k, float speed, float amplitude, float t, inout vec2 g) {
-  g += amplitude * k * d * cos(k * dot(d, p) - speed * t);
+${GROUND}
+${FINE_WAVES}
+vec3 sky(vec3 r) {
+  vec3 radiance = vec3(0.0);
+
+  for (int i = 0; i < 5; i++) {
+    radiance += sgFiltered(uEnv[2 * i], uEnv[2 * i + 1].rgb, r, 400.0);
+  }
+
+  return radiance;
+}
+
+// How far the ray from p along r goes before it meets the bed.
+float march(vec3 p, vec3 r) {
+  float t = max(p.y - ground(p.xz), 0.0) / max(-r.y, 0.15);
+
+  for (int i = 0; i < 4; i++) {
+    vec3 q = p + r * t;
+
+    t = max(t - (q.y - ground(q.xz)) / max(-r.y, 0.15), 0.0);
+  }
+
+  return t;
+}
+
+// The riverbed: sand rippled across the current, mud at the edge, pebbles towards the banks, weed in the deep.
+vec3 bedColor(vec2 p, float depth) {
+  float ripples = sin(p.y * 46.0 + noise(p * 5.0) * 5.0) * 0.5 + 0.5;
+  vec3 sand = uSand * (0.82 + 0.12 * ripples + 0.12 * noise(p * 90.0));
+  float stones = smoothstep(0.55, 0.75, noise(p * 26.0)) * (1.0 - smoothstep(0.08, 0.25, depth));
+  vec3 color = mix(sand, uStone * (0.7 + 0.5 * noise(p * 60.0)), stones);
+  float weed = smoothstep(0.55, 0.8, noise(p * 3.0 + 11.0)) * smoothstep(0.12, 0.3, depth);
+
+  color = mix(color, uWeed * (0.7 + 0.5 * noise(p * 40.0)), weed * 0.8);
+
+  return mix(uMud * 0.6, color, smoothstep(0.0, 0.035, depth));
 }
 
 void main() {
   vec2 p = vWorld.xz;
-  float t = uRiver.w;
-  vec2 g = vec2(0.0);
+  float t = uWater.x;
+  vec2 g = fineWaves(p, t, 0.5);
 
-  wave(p, normalize(vec2(0.15, 1.0)), 9.0, 2.1, 0.003, t, g);
-  wave(p, normalize(vec2(-0.35, 1.0)), 14.0, 2.9, 0.002, t, g);
-  wave(p, normalize(vec2(0.6, 1.0)), 23.0, 3.7, 0.0012, t, g);
-  wave(p, normalize(vec2(-0.8, 0.6)), 37.0, 4.9, 0.0007, t, g);
-
+  vec4 state = texture(uWaves, vUv);
   float steep = 0.0;
-  float trail = 0.0;
 
   if (uHasWaves > 0.0) {
-    trail = texture(uWaves, vUv).b;
     float l = texture(uWaves, vUv - vec2(uTexel.x, 0.0)).r;
     float r = texture(uWaves, vUv + vec2(uTexel.x, 0.0)).r;
     float d = texture(uWaves, vUv - vec2(0.0, uTexel.y)).r;
     float u = texture(uWaves, vUv + vec2(0.0, uTexel.y)).r;
-    vec2 slope = vec2(r - l, u - d) * ${WAVE_HEIGHT.toFixed(2)} / (2.0 * vec2(${((2 * HALF_W) / 64).toFixed(4)}, ${((2 * HALF_L) / 96).toFixed(4)}));
+    vec2 slope = vec2(r - l, u - d) * ${f(WAVE_HEIGHT)} / (2.0 * ${SIM_TEXEL});
 
     g += slope;
     steep = length(slope);
@@ -433,26 +758,52 @@ void main() {
 
   vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
   vec3 v = normalize(uCamera.xyz - vWorld);
-  float edge = 1.0 - smoothstep(0.0, 0.34, uBank - abs(p.x));
-  Material m;
+  float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+  vec3 reflected = sky(reflect(-v, n));
 
-  m.albedo = mix(uDeep, uShallow, edge * 0.85);
-  m.roughness = 0.06;
-  m.metalness = 0.0;
-  m.emissive = vec3(0.0);
-  m.ao = 1.0;
+  if (uWater.y > 0.5) {
+    vec4 mirrored = texture(uReflection, gl_FragCoord.xy * uViewport.zw + n.xz * 0.045);
+    vec3 decoded = mirrored.rgb / max(1.0 - max(max(mirrored.r, mirrored.g), mirrored.b), 0.02);
 
-  vec3 color = shade(m, vWorld, n, v, shadowAt(vWorld, n));
+    reflected = mix(reflected, decoded, mirrored.a);
+  }
+
+  vec3 ray = refract(-v, n, 0.75);
+  float depthHere = vWorld.y - ground(p);
+  float travel = march(vWorld, ray);
+  vec3 bedPoint = vWorld + ray * travel;
+  float depth = max(${f(LEVEL)} - bedPoint.y, 0.0);
+  float caustic = uWater.z > 0.5 ? texture(uCaustics, waterUv(bedPoint.xz)).r * ${CAUSTIC_SCALE.toFixed(1)} : 1.0;
+  vec3 L = uLightDir.xyz;
+  vec3 sunlight = uLightColor.rgb * uLightDir.w * max(L.y, 0.0) * caustic * exp(-uAbsorb * depth / max(L.y, 0.3))
+    * shadowAt(bedPoint, vec3(0.0, 1.0, 0.0));
+  vec3 skylight = irradiance(vec3(0.0, 1.0, 0.0)) * exp(-uAbsorb * depth * 1.4);
+  vec3 bed = bedColor(bedPoint.xz, depth) * (sunlight + skylight) / PI;
+  vec3 scattered = uScatter * irradiance(vec3(0.0, 1.0, 0.0)) / PI * (1.0 - exp(-2.6 * travel));
+  vec3 color = mix(bed * exp(-uAbsorb * travel) + scattered, reflected, fresnel);
+
+  Material glint;
+
+  glint.albedo = vec3(0.0);
+  glint.roughness = 0.07;
+  glint.metalness = 0.0;
+  glint.emissive = vec3(0.0);
+  glint.ao = 1.0;
+
+  float shadow = shadowAt(vWorld, n);
+
+  color += brdf(glint, n, v, L, uLightColor.rgb * uLightDir.w) * shadow;
+
   float churn = noise(vec2(p.x * 16.0, p.y * 9.0 - t * 0.9)) * 0.6 + noise(vec2(p.x * 37.0, p.y * 23.0 - t * 1.7)) * 0.4;
-  float foam = max(smoothstep(0.84, 1.0, edge + (churn - 0.5) * 0.4), smoothstep(0.35, 0.8, steep) * 0.7);
-
-  // The trail of foam that the boat, the oars, the landings and the fish leave, broken into bubbles that thin out as
-  // it fades.
   float bubbles = noise(p * vec2(58.0, 42.0) + vec2(0.0, -t * 0.4)) * 0.6 + noise(p * 131.0) * 0.4;
+  float foam = (1.0 - smoothstep(0.0, 0.006, depthHere + (churn - 0.5) * 0.006)) * 0.75;
 
-  foam = max(foam, smoothstep(0.3, 0.75, trail * 1.3 + (bubbles - 0.5) * 0.9) * 0.78 * smoothstep(0.02, 0.12, trail));
+  foam = max(foam, smoothstep(0.3, 0.75, state.b * 1.3 + (bubbles - 0.5) * 0.9) * 0.8 * smoothstep(0.02, 0.12, state.b));
+  foam = max(foam, smoothstep(0.5, 1.0, steep) * 0.5);
 
-  writeColor(mix(color, uFoam, foam * 0.6), 1.0);
+  vec3 lit = (irradiance(vec3(0.0, 1.0, 0.0)) + uLightColor.rgb * uLightDir.w * max(L.y, 0.0) * shadow) / PI;
+
+  writeColor(mix(uFog.rgb, mix(color, uFoam * lit, foam), edgeFade(p)), 1.0);
 }
 `;
 
@@ -468,6 +819,7 @@ uniform sampler2D uWaves;
 uniform float uHasWaves;
 uniform vec2 uTexel;
 uniform float uTime;
+${GROUND}
 out vec3 vWorld;
 out vec3 vNormal;
 out vec2 vLocal;
@@ -478,18 +830,18 @@ void main() {
   float yaw = aPad.w + 0.12 * sin(uTime * 0.45 + aPad.x * 7.0);
   float c = cos(yaw);
   float s = sin(yaw);
-  vec2 uv = vec2(aPad.x / ${HALF_W.toFixed(2)}, aPad.y / ${HALF_L.toFixed(2)}) * 0.5 + 0.5;
+  vec2 uv = waterUv(aPad.xy);
   float h = texture(uWaves, uv).r * uHasWaves;
   vec2 slope = vec2(texture(uWaves, uv + vec2(uTexel.x, 0.0)).r - texture(uWaves, uv - vec2(uTexel.x, 0.0)).r,
     texture(uWaves, uv + vec2(0.0, uTexel.y)).r - texture(uWaves, uv - vec2(0.0, uTexel.y)).r)
-    * ${WAVE_HEIGHT.toFixed(2)} / (2.0 * vec2(${((2 * HALF_W) / 64).toFixed(4)}, ${((2 * HALF_L) / 96).toFixed(4)})) * uHasWaves;
+    * ${f(WAVE_HEIGHT)} / (2.0 * ${SIM_TEXEL}) * uHasWaves;
   vec3 n = vec3(c * aNormal.x + s * aNormal.z, aNormal.y, -s * aNormal.x + c * aNormal.z);
 
   p = vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
   p.y += dot(slope, p.xz);
   n = normalize(n - vec3(slope.x, 0.0, slope.y) * n.y);
 
-  vec3 world = vec3(aPad.x, ${LEVEL.toFixed(2)} + h * ${WAVE_HEIGHT.toFixed(2)} + 0.007, aPad.y) + p;
+  vec3 world = vec3(aPad.x, ${f(LEVEL)} + h * ${f(WAVE_HEIGHT)} + 0.006, aPad.y) + p;
 
   vWorld = world;
   vNormal = n;
@@ -524,7 +876,6 @@ void main() {
   m.ao = 1.0;
 
   if (vPart == 0) {
-    // The pad: veins running out from its middle, a waxy shine, and a rim that turns red.
     float r = length(vLocal);
     float veins = pow(abs(cos(atan(vLocal.x, vLocal.y) * 9.0)), 24.0) * smoothstep(0.08, 0.3, r) * (1.0 - smoothstep(0.78, 0.92, r));
     float rim = smoothstep(0.86, 0.99, r);
@@ -546,56 +897,6 @@ void main() {
 
   color += m.albedo * translucency * max(dot(-n, uLightDir.xyz), 0.0) * uLightColor.rgb * uLightDir.w * 0.35;
   writeColor(color, 1.0);
-}
-`;
-
-// The front of the diorama, cut away: the depth of the water, lit from its surface with moving caustics, over a bed
-// of sand and pebbles.
-const SIDE_VERTEX = `
-layout(location = 0) in vec3 aPosition;
-out vec3 vWorld;
-
-void main() {
-  vec3 world = vec3(aPosition.x * ${(HALF_W + 0.07).toFixed(2)}, mix(${BOTTOM.toFixed(2)}, ${LEVEL.toFixed(2)}, aPosition.z * 0.5 + 0.5),
-    ${(HALF_L - 0.003).toFixed(3)});
-
-  vWorld = world;
-  gl_Position = uViewProj * vec4(world, 1.0);
-}
-`;
-
-const SIDE_FRAGMENT = `
-in vec3 vWorld;
-uniform vec3 uDeep;
-uniform vec3 uShallow;
-uniform vec3 uSand;
-uniform float uTime;
-${NOISE}
-void main() {
-  float depth = clamp((${LEVEL.toFixed(2)} - vWorld.y) / ${(LEVEL - BOTTOM).toFixed(2)}, 0.0, 1.0);
-  vec3 water = mix(uShallow * 1.15, uDeep * 0.45, sqrt(depth));
-  float caustic = noise(vec2(vWorld.x * 11.0 + uTime * 0.25, vWorld.y * 30.0 + uTime * 0.6))
-    * noise(vec2(vWorld.x * 23.0 - uTime * 0.4, vWorld.y * 12.0 - uTime * 0.3));
-
-  water += uShallow * caustic * (1.0 - depth) * 0.9;
-
-  float bedTop = ${(BOTTOM + 0.07).toFixed(2)} + 0.025 * noise(vec2(vWorld.x * 7.0, 1.0));
-  float bed = smoothstep(bedTop + 0.006, bedTop - 0.006, vWorld.y);
-  float pebbles = smoothstep(0.55, 0.75, noise(vWorld.xy * 60.0));
-  vec3 sand = uSand * (0.75 + 0.35 * noise(vWorld.xy * 90.0)) * (1.0 - 0.35 * pebbles);
-  vec3 color = mix(water, sand, bed);
-
-  // The surface, seen from below: a bright line.
-  color += uShallow * (1.0 - smoothstep(0.0, 0.012, ${LEVEL.toFixed(2)} - vWorld.y)) * 1.2;
-
-  Material m;
-
-  m.albedo = color;
-  m.roughness = 0.22;
-  m.metalness = 0.0;
-  m.emissive = color * 0.3;
-  m.ao = 1.0;
-  writeColor(shade(m, vWorld, vec3(0.0, 0.0, 1.0), normalize(uCamera.xyz - vWorld), 1.0), 1.0);
 }
 `;
 
@@ -639,10 +940,6 @@ void main() {
 }
 `;
 
-// --- The scene -------------------------------------------------------------------------------------------------------
-
-const easeInOut = t => t * t * (3 - 2 * t);
-
 // A blade of grass: a strip in 3 segments, x across (-1 to 1) and y along (0 to 1).
 function bladeMesh() {
   const positions = [-1, 0, 0, 1, 0, 0, -0.8, 0.34, 0, 0.8, 0.34, 0, -0.52, 0.68, 0, 0.52, 0.68, 0, 0, 1, 0];
@@ -652,45 +949,47 @@ function bladeMesh() {
   return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint16Array(indices), extra: null };
 }
 
+const easeInOut = t => t * t * (3 - 2 * t);
+const clamp01 = t => Math.min(1, Math.max(0, t));
+
+// --- The scene -------------------------------------------------------------------------------------------------------
+
 export default function createRiverScene(engine, init) {
   const { gl } = engine;
   const figures = {
-    f: createFigure(engine, FARMER.mesh()),
-    w: createFigure(engine, WOLF.mesh()),
-    g: createFigure(engine, GOAT.mesh()),
+    w: createFigure(engine, WOLF.mesh(), { shells: 8 }),
+    g: createFigure(engine, GOAT.mesh(), { shells: 7 }),
     c: createFigure(engine, CABBAGE.mesh(), { twoSided: true }),
   };
+  const farmer = createFigure(engine, FARMER.mesh());
+  const seated = createFigure(engine, FARMER_SEATED.mesh());
   const boat = createFigure(engine, BOAT.mesh());
+  const lid = createFigure(engine, BOAT.lid(), { mask: true });
+  const oarMesh = OAR.mesh();
+  const oars = [createFigure(engine, oarMesh), createFigure(engine, oarMesh)];
   const fish = createFigure(engine, FISH.mesh());
   const scenery = createFigure(engine, riverside(SCENERY), { twoSided: true });
-  const bankGeometry = roundedBox(BANK_HX, (BANK_TOP_Y - BOTTOM) / 2, HALF_L, 0.11, 5);
-  const waterGeometry = grid(64);
-  const tags = engine.text.batch(32);
-  const ground = engine.text.batch(24);
-  // The tags over the characters are flat on the screen, a size in pixels that reads on a phone as on a desk.
+  const grove = createFigure(engine, trees(SCENERY.grove), { shells: 5 });
+  const all = [...Object.values(figures), farmer, seated, boat, lid, ...oars, fish, scenery, grove];
+  const tags = engine.text.batch(56);
   const tagDraw = { world: false, screenWidth: 1, screenHeight: 1, halo: new Float32Array(4), haloWidth: 0.2 };
   const tagColor = Object.fromEntries([...ITEMS, 'ink'].map(key => [key, new Float32Array(3)]));
-  const groundDraw = { world: true, right: new Float32Array([1, 0, 0]), up: new Float32Array([0, 0, -1]), halo: new Float32Array(4), haloWidth: 0 };
-  const river = new Float32Array([HALF_W + 0.07, HALF_L, LEVEL, 0]);
+  const water = new Float32Array(4);
   const sources = new Float32Array(SOURCES * 4);
-  const patches = new Float32Array(8 * 4);
-  const blades = new Float32Array(BLADES * 2 * 8);
-  const reeds = new Float32Array(REEDS * 2 * 8);
+  const worn = new Float32Array(12 * 4);
+  const blades = new Float32Array(BLADES * 8);
+  const reeds = new Float32Array(REEDS * 8);
   const lilies = new Float32Array(LILIES.flat());
   const flies = new Float32Array(FLIES * 4);
   const random = seeded(23);
-  // The fish's leap: when it started, from where and which way.
-  const leap = { start: -10, x: 0, z: 0, heading: 0, splashed: true };
-  const at = Object.fromEntries(ITEMS.map(item => [item, new Float32Array(3)]));
-  const yaw = { f: 0, w: 0, g: 0, c: 0 };
-  const landed = { f: -10, w: -10, g: -10, c: -10 };
+  // Where each of the four is now, which way it faces, and how it holds itself.
+  const pose = Object.fromEntries(ITEMS.map(item => [item, {
+    x: 0, y: 0, z: 0, yaw: 0, stride: 0, walking: 0, seated: false, carrying: 0, landed: -10, leap: 0,
+  }]));
   const canTake = { f: false, w: false, g: false, c: false, boat: false };
-  const c = {
-    grass: new Float32Array(3), soil: new Float32Array(3), deep: new Float32Array(3), shallow: new Float32Array(3),
-    foam: new Float32Array(3), base: new Float32Array(3), tip: new Float32Array(3), red: new Float32Array(3),
-    reedBase: new Float32Array(3), reedTip: new Float32Array(3), sand: new Float32Array(3), pad: new Float32Array(3),
-    petal: new Float32Array(3), heart: new Float32Array(3),
-  };
+  const leap = { start: -10, x: 0, z: 0, heading: 0, splashed: true };
+  const pointer = { x: 1e9, z: 1e9 };
+  const c = {};
   let palette = (init && init.palette) || {};
   let state = (init && init.state) || 0;
   let crossing = null;
@@ -698,265 +997,509 @@ export default function createRiverScene(engine, init) {
   let hops = null;
   let hovered = null;
   let boatX = side(state, 'f') ? DOCK_X : -DOCK_X;
+  let boatY = LEVEL;
   let rowing = 0;
-  let oars = 0;
+  let oarsOut = 0;
+  let stroke = 0;
   let rocked = -10;
   let time = 0;
   let owed = 0;
-  let nextFish = 2;
+  let nextFish = 3;
   let pending = 0;
   let gpu = null;
   let sim = null;
+  let caustics = null;
   let changed = true;
 
-  engine.floor.height = BOTTOM;
-  engine.floor.footprint = [0, 0, BANK_X + BANK_HX, HALF_L];
-  engine.floor.contact = 0.35;
-  engine.floor.reach = 0.3;
-  engine.floor.pool = 5;
-  engine.floor.shadowReach = 0.8;
-  engine.bounds.center = [0, -0.1, 0];
-  engine.bounds.radius = 3.6;
+  engine.floor.height = LEVEL - DEPTH - 0.6;
+  engine.floor.footprint = [0, 0, 0.01, 0.01];
+  engine.floor.contact = 0;
+  engine.floor.reach = 0.01;
+  engine.floor.pool = 0.01;
+  engine.floor.shadowReach = 0.01;
+  engine.bounds.center = [0, 0.2, -0.3];
+  engine.bounds.radius = 3.7;
+  engine.reflection = { height: LEVEL };
 
-  // The grass: blades on both banks' tops, kept clear of where the characters stand and of the banks' names, their
-  // place, height, turn, phase, shade, lean and width drawn from a fixed seed.
+  // The grass, the reeds and the fireflies, sown from a fixed seed: blades on the meadow (thinner on the worn ground,
+  // none where the four wait or step into the boat), reeds along the waterline (not in the boat's lane), and the
+  // fireflies' homes over the banks and the river.
   (function sow() {
-    let seed = 11;
-    const random = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
+    const r = seeded(11);
+    const near = (x, z, item, room) => Math.hypot(Math.abs(x) - SLOT[item][0], z - SLOT[item][1]) < room;
     let k = 0;
 
-    for (let bank = -1; bank <= 1; bank += 2) {
-      let placed = 0;
+    while (k < BLADES) {
+      const x = (r() - 0.5) * 7.4;
+      const z = -2.9 + r() * 5.2;
+      const g = groundHeight(x, z);
 
-      while (placed < BLADES) {
-        const x = bank * (HALF_W + 0.14 + random() * (2 * BANK_HX - 0.24));
-        const z = -HALF_L + 0.08 + random() * (2 * HALF_L - 0.16);
-        const clear = ITEMS.every(item => Math.hypot(x - bank * SLOT[item][0], z - SLOT[item][1]) > 0.22)
-          && !(Math.abs(x - bank * (BANK_X + 0.05)) < 0.5 && z > HALF_L - 0.42);
-
-        if (clear) {
-          const o = k * 8;
-
-          blades[o] = x;
-          blades[o + 1] = z;
-          blades[o + 2] = 0.045 + random() * 0.07;
-          blades[o + 3] = random() * Math.PI;
-          blades[o + 4] = random();
-          blades[o + 5] = random();
-          blades[o + 6] = random() * 2 * Math.PI;
-          blades[o + 7] = 0.006 + random() * 0.006;
-          k += 1;
-          placed += 1;
-        }
+      if (g < LEVEL + 0.012 || ITEMS.some(item => near(x, z, item, 0.13)) || Math.hypot(Math.abs(x) - EMBARK, z - BOAT_Z) < 0.16) {
+        continue;
       }
+
+      const shoreward = g < LEVEL + 0.07;
+
+      if ((shoreward && r() < 0.6) || (!roomy(x, z, 0.12) && r() < 0.55)) {
+        continue;
+      }
+
+      const o = k * 8;
+
+      blades[o] = x;
+      blades[o + 1] = z;
+      blades[o + 2] = (shoreward ? 0.025 : 0.034) + r() * 0.045;
+      blades[o + 3] = r() * Math.PI;
+      blades[o + 4] = r();
+      blades[o + 5] = r();
+      blades[o + 6] = r() * 2 * Math.PI;
+      blades[o + 7] = 0.0035 + r() * 0.0035;
+      k += 1;
     }
 
-    // The reeds: tall and thin, thick at the water's edge and thinning away from it, leaning over the water; not
-    // where the boat lands and the characters hop.
     k = 0;
 
-    for (let bank = -1; bank <= 1; bank += 2) {
-      let placed = 0;
+    while (k < REEDS) {
+      const s = r() < 0.5 ? -1 : 1;
+      const z = -2.8 + r() * 5.4;
+      const x = centre(z) + s * (W - 0.05 + r() ** 1.5 * 0.17);
 
-      while (placed < REEDS) {
-        const x = bank * (HALF_W + 0.03 + random() ** 2 * 0.2);
-        const z = -1.38 + random() * 2.76;
-
-        if (z < -0.02 || z > 1.16) {
-          const o = k * 8;
-
-          reeds[o] = x;
-          reeds[o + 1] = z;
-          reeds[o + 2] = 0.13 + random() * 0.17;
-          reeds[o + 3] = random() * Math.PI;
-          reeds[o + 4] = random();
-          reeds[o + 5] = random();
-          reeds[o + 6] = (bank < 0 ? 1 : -1) * Math.PI / 2 + (random() - 0.5) * 1.2;
-          reeds[o + 7] = 0.0035 + random() * 0.003;
-          k += 1;
-          placed += 1;
-        }
+      if (Math.abs(z - BOAT_Z) < 0.62) {
+        continue;
       }
+
+      const o = k * 8;
+
+      reeds[o] = x;
+      reeds[o + 1] = z;
+      reeds[o + 2] = 0.1 + r() * 0.15;
+      reeds[o + 3] = r() * Math.PI;
+      reeds[o + 4] = r();
+      reeds[o + 5] = r();
+      reeds[o + 6] = (s < 0 ? 1 : -1) * Math.PI / 2 + (r() - 0.5) * 1.3;
+      reeds[o + 7] = 0.0028 + r() * 0.0025;
+      k += 1;
     }
 
-    // The fireflies' homes: over both banks and the river, a little above the grass.
     for (let i = 0; i < FLIES; i++) {
-      flies[i * 4] = (random() - 0.5) * 2 * (BANK_X + BANK_HX - 0.3);
-      flies[i * 4 + 1] = (random() - 0.5) * 2 * (HALF_L - 0.25);
-      flies[i * 4 + 2] = 0.14 + random() * 0.42;
-      flies[i * 4 + 3] = random();
+      flies[i * 4] = (r() - 0.5) * 5.6;
+      flies[i * 4 + 1] = -2.0 + r() * 3.6;
+      flies[i * 4 + 2] = 0.12 + r() * 0.45;
+      flies[i * 4 + 3] = r();
     }
   }());
 
-  // Bare patches under the eight places where the characters stand.
-  ITEMS.forEach((item, k) => {
-    [-1, 1].forEach((bank, b) => {
-      const o = (k * 2 + b) * 4;
-
-      patches[o] = bank * SLOT[item][0];
-      patches[o + 1] = SLOT[item][1];
-      patches[o + 2] = item === 'c' ? 0.2 : 0.24;
-    });
-  });
+  // The worn ground: where each of the four waits on each bank, where they step into the boat, and the way between.
+  [...ITEMS.flatMap(item => [-1, 1].map(s => [s * SLOT[item][0], SLOT[item][1], 0.17, 0.25])),
+    [-EMBARK - 0.05, BOAT_Z, 0.26, 0.6], [EMBARK + 0.05, BOAT_Z, 0.26, 0.6]].forEach((w, i) => worn.set(w, i * 4));
 
   const colour = (key, fallback) => palette[key] || fallback;
   const lin = hex => linearRgb(hex, []);
   const mixed = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-  // The colours: the characters' accents (the farmer's shirt, the goat's collar, the wolf's coat, the cabbage) and the
-  // boat from the page's palette, the colours of the 2D figure and of its diagram; the rest natural.
+  // The colours: the farmer's shirt, the goat's collar, the wolf's coat, the cabbage and the boat from the page's
+  // palette (the colours of the 2D figure and of its diagram), the rest natural; the materials' detail and fur.
   function theme() {
     const { colors, dark } = engine;
-    const bank = lin(colour('bank', dark ? '#132a1c' : '#eef7ee'));
     const green = lin(colour('c', dark ? '#4ade80' : '#15803d'));
-    const blue = lin(colors.blue);
-    const aqua = lin(colors.aqua);
-    const white = [1, 1, 1];
+    const meadow = dark ? [0.03, 0.07, 0.035] : lin('#5f9f3c');
 
-    // The grass: a fresh green in the light, a deep one at night, both leaning a little to the palette's green.
-    const meadow = lin('#5f9f3c');
-
-    for (let i = 0; i < 3; i++) {
-      c.grass[i] = dark ? bank[i] + (green[i] - bank[i]) * 0.3 : meadow[i] + (green[i] - meadow[i]) * 0.15;
-      c.deep[i] = blue[i] * (dark ? 0.26 : 0.6);
-      c.shallow[i] = (blue[i] + aqua[i]) * (dark ? 0.2 : 0.46);
-      c.base[i] = c.grass[i] * (dark ? 0.5 : 0.42);
-      c.tip[i] = c.grass[i] * (dark ? 1.1 : 1.15) + (dark ? 0.02 : 0.05) * (i === 2 ? 0 : 1);
-    }
-
-    linearRgb(dark ? '#3b2d22' : '#9c7a55', c.soil);
-    linearRgb(dark ? '#a8c8f0' : '#ffffff', c.foam);
-
-    if (dark) {
-      c.foam[0] *= 0.55; c.foam[1] *= 0.55; c.foam[2] *= 0.55;
-    }
-
-    linearRgb(colors.red, c.red);
-    srgbRgb(dark ? colors.surface : colors.surface2, tagDraw.halo);
-    tagDraw.halo[3] = 0.92;
-    ITEMS.forEach(item => srgbRgb(colour(item, '#888888'), tagColor[item]));
-    srgbRgb(dark ? colors.text : colors.ink, tagColor.ink);
+    c.grass = mixed(meadow, green, 0.15);
+    c.soil = lin(dark ? '#3a2b20' : '#7a5c3e');
+    c.mud = lin(dark ? '#251c15' : '#4d3b2b');
+    c.sand = lin(dark ? '#5f513d' : '#c2a87c');
+    c.stone = lin(dark ? '#55524e' : '#8e8a84');
+    c.weed = lin(dark ? '#16261a' : '#3e5a2e');
+    c.base = c.grass.map(v => v * (dark ? 0.5 : 0.42));
+    c.tip = c.grass.map((v, i) => v * 1.15 + (dark ? 0.01 : 0.05) * (i === 2 ? 0 : 1));
+    c.dry = lin(dark ? '#5c5a2c' : '#c9b46a');
+    c.reedBase = mixed(c.grass, lin('#557a2a'), 0.5).map(v => v * 0.5);
+    c.reedTip = mixed(c.grass, lin('#c9b46a'), dark ? 0.2 : 0.35);
+    c.scatter = lin(dark ? '#0d2b2c' : '#2f6058');
+    c.absorb = [1.55, 0.62, 0.72];
+    c.foam = dark ? [0.5, 0.56, 0.62] : [0.95, 0.97, 1.0];
+    c.pad = mixed(c.grass, lin('#3f7f2f'), 0.4).map(v => v * 0.85);
+    c.petal = lin(dark ? '#f1dbe6' : '#fff0f5').map(v => v * (dark ? 0.8 : 1));
+    c.heart = lin('#f3c63c');
+    c.red = lin(colors.red);
+    c.warm = lin(colors.yellow);
     c.ink = lin(dark ? colors.text : colors.ink);
     c.item = Object.fromEntries(ITEMS.map(item => [item, lin(colour(item, '#888888'))]));
-    c.warm = lin(colors.yellow);
 
-    const fur = mixed(lin(colour('w', dark ? '#cbd5e1' : '#475569')), lin('#8a8f98'), dark ? 0.55 : 0.35);
-    const shade = dark ? 0.85 : 1;
+    // The wolf: grey fur, paler beneath, a dark saddle; long guard hairs, combed back.
+    const fur = mixed(lin('#77736d'), lin(colour('w', '#64748b')), 0.15).map(v => v * (dark ? 0.9 : 1));
 
-    figures.w.material(0, { color: fur, roughness: 0.8, sheen: 0.7 });
-    figures.w.material(1, { color: mixed(fur, white, 0.62), roughness: 0.8, sheen: 0.6 });
+    figures.w.material(0, { color: fur, roughness: 0.85, sheen: 0.4, detail: [1, 70, 0.001, 0], fur: [0.028, 95, 0.5] });
+    figures.w.material(1, { color: mixed(fur, lin('#e8e0d2'), 0.55), roughness: 0.85, sheen: 0.35, detail: [1, 70, 0.001, 0], fur: [0.022, 95, 0.4] });
     figures.w.material(2, { color: lin('#17171b'), roughness: 0.25 });
-    figures.w.material(3, { color: lin('#e3a21a'), roughness: 0.15, glow: dark ? 0.25 : 0.05 });
+    figures.w.material(3, { color: lin('#d9961a'), roughness: 0.1, glow: dark ? 0.25 : 0.04 });
+    figures.w.material(4, { color: mixed(fur, lin('#3b3631'), 0.55), roughness: 0.85, sheen: 0.4, detail: [1, 70, 0.001, 0], fur: [0.032, 95, 0.5] });
 
-    const coat = lin(dark ? '#d6d0c2' : '#f3efe6').map(v => v * shade);
+    // The goat: a cream coat and a long beard, ridged horns, a collar in its colour and a brass bell.
+    const coat = lin(dark ? '#cfc8b8' : '#efe9dc').map(v => v * (dark ? 0.85 : 1));
 
-    figures.g.material(0, { color: coat, roughness: 0.85, sheen: 0.55 });
-    figures.g.material(1, { color: mixed(coat, lin('#9a8f7a'), 0.45), roughness: 0.9, sheen: 0.4 });
+    figures.g.material(0, { color: coat, roughness: 0.85, sheen: 0.35, detail: [1, 80, 0.0008, 0], fur: [0.02, 100, 0.5] });
+    figures.g.material(1, { color: mixed(coat, lin('#9a8f7a'), 0.4), roughness: 0.9, sheen: 0.3, detail: [1, 80, 0.0008, 0], fur: [0.05, 90, 1.2] });
     figures.g.material(2, { color: lin('#2a2420'), roughness: 0.35 });
-    figures.g.material(3, { color: lin('#dcb03a'), roughness: 0.15, glow: dark ? 0.2 : 0.04 });
-    figures.g.material(4, { color: lin('#b5a487'), roughness: 0.45 });
-    figures.g.material(5, { color: c.item.g, roughness: 0.5, sheen: 0.2 });
-    figures.g.material(6, { color: lin('#e0b24a'), roughness: 0.28, metalness: 1 });
-    figures.g.material(7, { color: lin('#e3a19a'), roughness: 0.6 });
+    figures.g.material(3, { color: lin('#d4a535'), roughness: 0.1, glow: dark ? 0.2 : 0.03 });
+    figures.g.material(4, { color: lin('#a8977a'), roughness: 0.45, detail: [7, 45, 0.0012, 0.93] });
+    figures.g.material(5, { color: c.item.g, roughness: 0.55, sheen: 0.15, detail: [6, 40, 0.0008, 0] });
+    figures.g.material(6, { color: lin('#d9a944'), roughness: 0.25, metalness: 1 });
+    figures.g.material(7, { color: lin('#d9a29a'), roughness: 0.6 });
 
-    // The cabbage in natural greens (a tenth of the palette's), matte, a little light coming through its leaves.
+    // The cabbage, in natural greens (a tenth of the palette's), matte, a little light through its leaves.
     figures.c.material(0, { color: mixed(lin('#c9df98'), c.item.c, 0.1), roughness: 0.7, translucency: 0.15 });
     figures.c.material(1, { color: mixed(lin('#78a95c'), c.item.c, 0.1), roughness: 0.8, translucency: 0.3 });
     figures.c.material(2, { color: mixed(lin('#3d7434'), c.item.c, 0.1), roughness: 0.8, translucency: 0.3 });
     figures.c.material(3, { color: lin('#d6e6b4'), roughness: 0.7 });
 
-    figures.f.material(0, { color: lin(dark ? '#d9a17c' : '#eab18a'), roughness: 0.6, sheen: 0.15 });
-    figures.f.material(1, { color: c.item.f, roughness: 0.75, sheen: 0.3 });
-    figures.f.material(2, { color: lin(dark ? '#4c6ca8' : '#3b5a8e'), roughness: 0.8, sheen: 0.25 });
-    figures.f.material(3, { color: lin('#4a3424'), roughness: 0.55 });
-    figures.f.material(4, { color: lin('#e8c878'), roughness: 0.8, sheen: 0.3 });
-    figures.f.material(5, { color: lin('#8e2f1e'), roughness: 0.6 });
-    figures.f.material(6, { color: lin('#2b221d'), roughness: 0.5 });
-    figures.f.material(7, { color: lin('#5a3a22'), roughness: 0.5 });
+    // The farmer: skin, a checked shirt in his colour, denim, leather boots, a straw hat, a brown beard.
+    [farmer, seated].forEach(figure => {
+      figure.material(0, { color: lin(dark ? '#c99272' : '#dba27f'), roughness: 0.55, sheen: 0.12, detail: [9, 60, 0.0003, 0] });
+      figure.material(1, { color: c.item.f, roughness: 0.8, sheen: 0.25, detail: [3, 16, 0.0005, 0.6] });
+      figure.material(2, { color: lin(dark ? '#3c5482' : '#34507e'), roughness: 0.85, sheen: 0.2, detail: [4, 110, 0.0004, 0] });
+      figure.material(3, { color: lin('#4a3424'), roughness: 0.5, detail: [6, 30, 0.001, 0] });
+      figure.material(4, { color: lin('#dcbc72'), roughness: 0.8, sheen: 0.25, detail: [5, 70, 0.0008, 0] });
+      figure.material(5, { color: lin('#7e2a1c'), roughness: 0.6 });
+      figure.material(6, { color: lin('#1e1814'), roughness: 0.4 });
+      figure.material(7, { color: lin('#5a3e2a'), roughness: 0.9, sheen: 0.3, detail: [1, 90, 0.0008, 0] });
+    });
 
-    // The riverside: stones, darker and glossy where wet; reeds and cattails; foliage; flowers.
-    const stem = mixed(Array.from(c.grass), lin('#557a2a'), 0.5);
-
-    scenery.material(0, { color: lin(dark ? '#85878c' : '#b4b5b8'), roughness: 0.85 });
-    scenery.material(1, { color: lin(dark ? '#646a73' : '#868b92'), roughness: 0.32 });
-    scenery.material(2, { color: stem, roughness: 0.6, translucency: 0.4 });
-    scenery.material(3, { color: lin(dark ? '#5b3a22' : '#6e4426'), roughness: 0.9, sheen: 0.4 });
-    scenery.material(4, { color: mixed(Array.from(c.grass), lin('#2f5a24'), 0.55).map(v => v * 0.8), roughness: 0.75, sheen: 0.35, translucency: 0.5 });
-    scenery.material(5, { color: mixed(Array.from(c.grass), lin('#6f9a35'), 0.5), roughness: 0.75, sheen: 0.35, translucency: 0.5 });
-    scenery.material(6, { color: lin(dark ? '#d9d6e6' : '#ffffff'), roughness: 0.5, translucency: 0.5 });
-    scenery.material(7, { color: lin('#f2c230'), roughness: 0.45, glow: dark ? 0.08 : 0 });
-
-    for (let i = 0; i < 3; i++) {
-      c.reedBase[i] = stem[i] * 0.5;
-      c.reedTip[i] = stem[i] * 0.7 + lin('#c9b46a')[i] * 0.3 * (dark ? 0.6 : 1);
-    }
-
-    linearRgb(dark ? '#8a7350' : '#d8c08c', c.sand);
-    linearRgb(dark ? '#f1dbe6' : '#fff0f5', c.petal);
-    linearRgb('#f3c63c', c.heart);
-
-    for (let i = 0; i < 3; i++) {
-      c.pad[i] = stem[i] * 0.85;
-      c.petal[i] *= dark ? 0.8 : 1;
-    }
+    // The boat: painted planks outside, bare wood inside, dark trim, iron oarlocks; the oars of ash.
+    boat.material(0, { color: lin(colour('boat', dark ? '#d98a12' : '#9a4a12')), roughness: 0.42, detail: [2, 14, 0.0005, 0] });
+    boat.material(1, { color: lin(dark ? '#8a613d' : '#b58552'), roughness: 0.75, detail: [2, 14, 0.0005, 0] });
+    boat.material(3, { color: lin('#4a3222'), roughness: 0.55, detail: [2, 30, 0.0004, 2] });
+    boat.material(4, { color: lin('#3a3a3c'), roughness: 0.35, metalness: 1 });
+    oars.forEach(oar => {
+      oar.material(0, { color: lin(dark ? '#a98458' : '#cfa877'), roughness: 0.6, detail: [2, 10, 0.0004, 2] });
+      oar.material(1, { color: lin('#3b2a1d'), roughness: 0.5, detail: [6, 40, 0.0008, 0] });
+    });
 
     fish.material(0, { color: lin('#4b6a5c'), roughness: 0.3, metalness: 0.3 });
     fish.material(1, { color: lin('#e3e8e6'), roughness: 0.22, metalness: 0.6 });
     fish.material(2, { color: lin('#d27a40'), roughness: 0.5, translucency: 0.5 });
     fish.material(3, { color: lin('#101012'), roughness: 0.1 });
 
-    boat.material(0, { color: lin(colour('boat', dark ? '#f59e0b' : '#92400e')), roughness: 0.45 });
-    boat.material(1, { color: lin(dark ? '#9a6a42' : '#b98552'), roughness: 0.75 });
-    boat.material(2, { color: lin('#c79a64'), roughness: 0.6 });
+    // The riverside: stones (glossy where wet), reeds and cattails, foliage, flowers.
+    const stem = mixed(c.grass, lin('#557a2a'), 0.5);
+
+    scenery.material(0, { color: lin(dark ? '#77777a' : '#a4a29d'), roughness: 0.85, detail: [8, 30, 0.002, 0] });
+    scenery.material(1, { color: lin(dark ? '#565b62' : '#7c7f84'), roughness: 0.3, detail: [8, 30, 0.0015, 0] });
+    scenery.material(2, { color: stem, roughness: 0.6, translucency: 0.4 });
+    scenery.material(3, { color: lin(dark ? '#5b3a22' : '#6e4426'), roughness: 0.9, sheen: 0.4 });
+    scenery.material(4, { color: mixed(c.grass, lin('#2f5a24'), 0.55).map(v => v * 0.8), roughness: 0.75, sheen: 0.35, translucency: 0.5 });
+    scenery.material(5, { color: mixed(c.grass, lin('#6f9a35'), 0.5), roughness: 0.75, sheen: 0.35, translucency: 0.5 });
+    scenery.material(6, { color: lin(dark ? '#d9d6e6' : '#ffffff'), roughness: 0.5, translucency: 0.5 });
+    scenery.material(7, { color: lin('#f2c230'), roughness: 0.45, glow: dark ? 0.08 : 0 });
+
+    // The trees: rough bark, and foliage in clumps of leaves (fur, coarse and short).
+    grove.material(0, { color: lin(dark ? '#3a3029' : '#5b4a3c'), roughness: 0.9, detail: [6, 14, 0.002, 0] });
+    grove.material(1, { color: mixed(c.grass, lin('#2c5222'), 0.6).map(v => v * 0.85), roughness: 0.8, sheen: 0.3, translucency: 0.6,
+      detail: [1, 9, 0.0015, 0], fur: [0.07, 10, 0.1] });
+    grove.material(2, { color: mixed(c.grass, lin('#5d8a30'), 0.5), roughness: 0.8, sheen: 0.3, translucency: 0.6,
+      detail: [1, 9, 0.0015, 0], fur: [0.07, 10, 0.1] });
 
     const rim = dark ? [0.05, 0.08, 0.16] : [0, 0, 0];
 
-    [...Object.values(figures), boat, fish, scenery].forEach(figure => figure.rim.set(rim));
-    // Thin leaves are seen edge-on so often that a rim light turns them pale: none on the cabbage.
+    all.forEach(figure => figure.rim.set(rim));
     figures.c.rim.fill(0);
-    writeGround();
+    srgbRgb(dark ? colors.surface : colors.surface2, tagDraw.halo);
+    tagDraw.halo[3] = 0.92;
+    ITEMS.forEach(item => srgbRgb(colour(item, '#888888'), tagColor[item]));
+    srgbRgb(dark ? colors.text : colors.ink, tagColor.ink);
     engine.fog = dark ? 0.02 : 0;
     changed = true;
   }
 
   // The joints' pivots and axes, which do not change.
   function rig() {
-    const set = (figure, j, [px, py, pz, ax, ay, az]) => figure.joint(j, px, py, pz, ax, ay, az, 0);
+    const set = (figure, joints, names) => names.forEach((name, k) => {
+      const [px, py, pz, ax, ay, az] = joints[name];
 
-    set(figures.w, 1, WOLF.joints.head);
-    set(figures.w, 2, WOLF.joints.tail);
-    set(figures.g, 1, GOAT.joints.head);
-    set(figures.g, 2, GOAT.joints.tail);
-    set(figures.c, 1, CABBAGE.joints.leaves);
-    set(figures.f, 1, FARMER.joints.head);
-    set(figures.f, 2, FARMER.joints.left);
-    set(figures.f, 3, FARMER.joints.right);
-    set(boat, 1, BOAT.joints.left);
-    set(boat, 2, BOAT.joints.right);
-    set(fish, 1, FISH.joints.tail);
+      figure.joint(k + 1, px, py, pz, ax, ay, az, 0);
+    });
+
+    set(figures.w, WOLF.joints, ['head', 'tail', 'jaw', 'lf', 'rf', 'lh', 'rh']);
+    set(figures.g, GOAT.joints, ['head', 'tail', 'jaw', 'lf', 'rf', 'lh', 'rh']);
+    set(figures.c, CABBAGE.joints, ['leaves']);
+    set(farmer, FARMER.joints, ['head', 'left', 'right', 'leftLeg', 'rightLeg']);
+    set(seated, FARMER_SEATED.joints, ['head', 'left', 'right']);
+    set(fish, FISH.joints, ['tail']);
   }
 
-  const slotX = (item, s) => s * SLOT[item][0];
-  const seat = (item, x) => x + (item === 'f' ? SEAT_F : SEAT_CARGO);
+  // Where one of the four waits on bank s, and which way it faces there: towards the water and a little towards the
+  // reader.
+  const slotOf = (item, s) => [s * SLOT[item][0], SLOT[item][1]];
+  const restYaw = s => (s < 0 ? 1.2 : -1.2);
+  const deckY = () => boatY + DECK;
+  const seatOf = item => (item === 'f' ? SEAT_F : SEAT_C);
 
-  // A hop from (x0, y0, z0) to (x1, y1, z1), `a` of the way, on an arc.
-  function hop(out, x0, y0, z0, x1, y1, z1, a, lift) {
-    const e = easeInOut(a);
+  // Where the boat is at u seconds into the crossing (it lies at its bank before and after the rowing).
+  function boatAt(u) {
+    if (!crossing) {
+      return (side(state, 'f') ? 1 : -1) * DOCK_X;
+    }
 
-    out[0] = x0 + (x1 - x0) * e;
-    out[1] = y0 + (y1 - y0) * e + lift * Math.sin(Math.PI * a);
-    out[2] = z0 + (z1 - z0) * e;
+    const a = clamp01((u - crossing.rowStart) / (crossing.rowEnd - crossing.rowStart));
+
+    return crossing.from * DOCK_X + (crossing.to - crossing.from) * DOCK_X * easeInOut(a);
+  }
+
+  // A crossing's plan: for each of those who cross, its segments in time (seconds from the crossing's start):
+  // wait (at a place on the ground), walk (from one place to another), hop (from the ground, the boat or the
+  // farmer's arms to another), ride (at its place in the boat), carried (in the farmer's arms). Those who sit at
+  // the far end of the boat board first and leave last, so that nobody climbs over anybody; the farmer fetches the
+  // cabbage and carries it. While the search plays its path, they only hop in, cross and hop out.
+  function planCrossing(from, movers, quick) {
+    const to = -from;
+    const cargo = movers.find(item => item !== 'f') || null;
+    const plan = {};
+    const embark = s => [s * EMBARK, BOAT_Z];
+    const walkTime = (a, b) => Math.max(0.18, Math.hypot(b[0] - a[0], b[1] - a[1]) / WALK);
+    const add = (item, segment) => {
+      (plan[item] = plan[item] || []).push(segment);
+      return segment.t1;
+    };
+
+    if (quick) {
+      const { hop, row } = QUICK;
+
+      movers.forEach(item => {
+        add(item, { t0: 0, t1: hop, kind: 'hop', from: { ground: slotOf(item, from) }, to: { boat: seatOf(item) } });
+        add(item, { t0: hop, t1: hop + row, kind: 'ride' });
+        add(item, { t0: hop + row, t1: 2 * hop + row, kind: 'hop', from: { boat: seatOf(item) }, to: { ground: slotOf(item, to) } });
+      });
+
+      return { plan, rowStart: hop, rowEnd: hop + row, end: 2 * hop + row, landings: [hop, hop + row] };
+    }
+
+    let boarded = 0;
+    let end = 0;
+
+    if (cargo === 'c') {
+      const fetch = walkTime(slotOf('f', from), slotOf('c', from));
+      const down = walkTime(slotOf('c', from), embark(from));
+      const stepIn = fetch + 0.28 + down;
+
+      add('f', { t0: 0, t1: fetch, kind: 'walk', from: slotOf('f', from), to: slotOf('c', from) });
+      add('f', { t0: fetch, t1: fetch + 0.28, kind: 'wait', at: slotOf('c', from), carrying: 'lift' });
+      add('f', { t0: fetch + 0.28, t1: stepIn, kind: 'walk', from: slotOf('c', from), to: embark(from), carrying: 1 });
+      boarded = add('f', { t0: stepIn, t1: stepIn + STEP, kind: 'hop', from: { ground: embark(from) }, to: { boat: SEAT_F } });
+      add('c', { t0: 0, t1: fetch + 0.14, kind: 'wait', at: slotOf('c', from) });
+      add('c', { t0: fetch + 0.14, t1: stepIn, kind: 'carried' });
+      add('c', { t0: stepIn, t1: stepIn + STEP, kind: 'hop', from: { hands: true }, to: { boat: SEAT_C } });
+    } else if (cargo) {
+      const first = from < 0 ? cargo : 'f';
+      const second = first === 'f' ? cargo : 'f';
+      const w1 = walkTime(slotOf(first, from), embark(from));
+      const w2 = walkTime(slotOf(second, from), embark(from));
+      const arrive = Math.max(w2, w1 + STEP * 0.8);
+
+      add(first, { t0: 0, t1: w1, kind: 'walk', from: slotOf(first, from), to: embark(from) });
+      add(first, { t0: w1, t1: w1 + STEP, kind: 'hop', from: { ground: embark(from) }, to: { boat: seatOf(first) } });
+      add(second, { t0: 0, t1: arrive - w2, kind: 'wait', at: slotOf(second, from) });
+      add(second, { t0: arrive - w2, t1: arrive, kind: 'walk', from: slotOf(second, from), to: embark(from) });
+      boarded = add(second, { t0: arrive, t1: arrive + STEP, kind: 'hop', from: { ground: embark(from) }, to: { boat: seatOf(second) } });
+      add(first, { t0: w1 + STEP, t1: boarded, kind: 'ride' });
+    } else {
+      const w = walkTime(slotOf('f', from), embark(from));
+
+      add('f', { t0: 0, t1: w, kind: 'walk', from: slotOf('f', from), to: embark(from) });
+      boarded = add('f', { t0: w, t1: w + STEP, kind: 'hop', from: { ground: embark(from) }, to: { boat: SEAT_F } });
+    }
+
+    const rowStart = boarded + 0.15;
+    const rowEnd = rowStart + ROW;
+    const out = rowEnd + 0.1;
+
+    movers.forEach(item => add(item, { t0: boarded, t1: out, kind: 'ride' }));
+
+    if (cargo === 'c') {
+      const place = walkTime(embark(to), slotOf('c', to));
+      const home = walkTime(slotOf('c', to), slotOf('f', to));
+      const landed = out + STEP;
+
+      add('f', { t0: out, t1: landed, kind: 'hop', from: { boat: SEAT_F }, to: { ground: embark(to) }, carrying: 1 });
+      add('c', { t0: out, t1: landed, kind: 'hop', from: { boat: SEAT_C }, to: { hands: true } });
+      add('f', { t0: landed, t1: landed + place, kind: 'walk', from: embark(to), to: slotOf('c', to), carrying: 1 });
+      add('f', { t0: landed + place, t1: landed + place + 0.28, kind: 'wait', at: slotOf('c', to), carrying: 'set' });
+      end = add('f', { t0: landed + place + 0.28, t1: landed + place + 0.28 + home, kind: 'walk', from: slotOf('c', to), to: slotOf('f', to) });
+      add('c', { t0: landed, t1: landed + place + 0.14, kind: 'carried' });
+    } else if (cargo) {
+      const first = to > 0 ? cargo : 'f';
+      const second = first === 'f' ? cargo : 'f';
+      const w1 = walkTime(embark(to), slotOf(first, to));
+      const w2 = walkTime(embark(to), slotOf(second, to));
+      const out2 = out + STEP + Math.min(0.3, w1 * 0.5);
+
+      add(first, { t0: out, t1: out + STEP, kind: 'hop', from: { boat: seatOf(first) }, to: { ground: embark(to) } });
+      add(first, { t0: out + STEP, t1: out + STEP + w1, kind: 'walk', from: embark(to), to: slotOf(first, to) });
+      add(second, { t0: out, t1: out2, kind: 'ride' });
+      add(second, { t0: out2, t1: out2 + STEP, kind: 'hop', from: { boat: seatOf(second) }, to: { ground: embark(to) } });
+      end = Math.max(out + STEP + w1, add(second, { t0: out2 + STEP, t1: out2 + STEP + w2, kind: 'walk', from: embark(to), to: slotOf(second, to) }));
+    } else {
+      const w = walkTime(embark(to), slotOf('f', to));
+
+      add('f', { t0: out, t1: out + STEP, kind: 'hop', from: { boat: SEAT_F }, to: { ground: embark(to) } });
+      end = add('f', { t0: out + STEP, t1: out + STEP + w, kind: 'walk', from: embark(to), to: slotOf('f', to) });
+    }
+
+    // When someone lands in the boat or leaves it (it rocks, the water splashes).
+    const landings = [];
+
+    movers.forEach(item => plan[item].forEach(segment => {
+      if (segment.kind === 'hop') {
+        landings.push(segment.to.boat !== undefined ? segment.t1 : segment.t0);
+      }
+    }));
+
+    return { plan, rowStart, rowEnd, end, landings };
+  }
+
+  // A point that a hop starts from or lands on, at u seconds into the crossing.
+  function endpoint(spot, u, out) {
+    if (spot.ground) {
+      out[0] = spot.ground[0];
+      out[2] = spot.ground[1];
+      out[1] = groundHeight(out[0], out[2]);
+    } else if (spot.boat !== undefined) {
+      out[0] = boatAt(u) + spot.boat;
+      out[1] = deckY();
+      out[2] = BOAT_Z;
+    } else {
+      carryPoint(out);
+    }
+
+    return out;
+  }
+
+  // Where the cabbage rides in the farmer's arms: in front of his chest.
+  function carryPoint(out) {
+    const p = pose.f;
+    const fx = Math.sin(p.yaw);
+    const fz = Math.cos(p.yaw);
+
+    out[0] = p.x + fx * 0.11;
+    out[1] = p.y + 0.42;
+    out[2] = p.z + fz * 0.11;
+
+    return out;
+  }
+
+  const fromPoint = new Float32Array(3);
+  const toPoint = new Float32Array(3);
+
+  // Where one of the four is at u seconds into the crossing, which way it faces, and how it holds itself.
+  function follow(item, u) {
+    const p = pose[item];
+    const segments = crossing.plan[item];
+    let segment = segments[segments.length - 1];
+
+    for (let i = 0; i < segments.length; i++) {
+      if (u < segments[i].t1) {
+        segment = segments[i];
+        break;
+      }
+    }
+
+    const a = clamp01((u - segment.t0) / Math.max(1e-6, segment.t1 - segment.t0));
+
+    p.walking = 0;
+    p.seated = false;
+    p.carrying = 0;
+    p.leap = 0;
+
+    if (u >= segment.t1 && segment === segments[segments.length - 1] && segment.kind !== 'ride') {
+      // The crossing is over for this one: at its place on the other bank.
+      const [x, z] = slotOf(item, crossing.to);
+
+      p.x = x;
+      p.z = z;
+      p.y = groundHeight(x, z);
+      p.yaw = restYaw(crossing.to);
+      return;
+    }
+
+    switch (segment.kind) {
+      case 'wait': {
+        p.x = segment.at[0];
+        p.z = segment.at[1];
+        p.y = groundHeight(p.x, p.z);
+
+        if (segment.carrying) {
+          p.carrying = segment.carrying === 'lift' ? a : 1 - a;
+        } else {
+          p.yaw = restYaw(crossing.from);
+        }
+
+        break;
+      }
+      case 'walk': {
+        const [x0, z0] = segment.from;
+        const [x1, z1] = segment.to;
+        const length = Math.hypot(x1 - x0, z1 - z0);
+
+        p.x = x0 + (x1 - x0) * a;
+        p.z = z0 + (z1 - z0) * a;
+        p.y = groundHeight(p.x, p.z);
+        p.yaw = Math.atan2(x1 - x0, z1 - z0);
+        p.stride = length * a;
+        p.walking = Math.min(1, a * 6, (1 - a) * 6);
+        p.carrying = segment.carrying ? 1 : 0;
+        break;
+      }
+      case 'hop': {
+        endpoint(segment.from, u, fromPoint);
+        endpoint(segment.to, u, toPoint);
+
+        const e = easeInOut(a);
+        const span = Math.hypot(toPoint[0] - fromPoint[0], toPoint[2] - fromPoint[2]);
+
+        p.x = fromPoint[0] + (toPoint[0] - fromPoint[0]) * e;
+        p.y = fromPoint[1] + (toPoint[1] - fromPoint[1]) * e + (0.06 + 0.12 * span) * Math.sin(Math.PI * a);
+        p.z = fromPoint[2] + (toPoint[2] - fromPoint[2]) * e;
+
+        if (span > 0.01 && item !== 'c') {
+          p.yaw = Math.atan2(toPoint[0] - fromPoint[0], toPoint[2] - fromPoint[2]);
+        }
+
+        p.leap = Math.sin(Math.PI * a);
+        p.carrying = segment.carrying ? 1 : 0;
+        break;
+      }
+      case 'ride': {
+        p.x = boatAt(u) + seatOf(item);
+        p.y = deckY();
+        p.z = BOAT_Z;
+        p.yaw = item === 'f' ? -Math.PI / 2 : Math.PI / 2;
+        p.seated = item === 'f';
+        break;
+      }
+      default: {
+        carryPoint(toPoint);
+        p.x = toPoint[0];
+        p.y = toPoint[1];
+        p.z = toPoint[2];
+        p.yaw = pose.f.yaw;
+      }
+    }
+
+    // A squash as it lands from a hop.
+    for (let i = 0; i < segments.length; i++) {
+      const s = segments[i];
+
+      if (s.kind === 'hop' && u >= s.t1 && u - s.t1 < SQUASH) {
+        p.landed = crossing.start + s.t1;
+      }
+    }
   }
 
   // A source for the next step of the waves: at (x, z) of the scene, `radius` texels wide, `strength` a step.
   function splash(x, z, radius, strength) {
     for (let i = 0; i < SOURCES; i++) {
       if (sources[i * 4 + 3] === 0) {
-        sources[i * 4] = (x / HALF_W) * 0.5 + 0.5;
-        sources[i * 4 + 1] = (z / HALF_L) * 0.5 + 0.5;
+        sources[i * 4] = (x + SX) / (2 * SX);
+        sources[i * 4 + 1] = (z - Z0) / (Z1 - Z0);
         sources[i * 4 + 2] = radius;
         sources[i * 4 + 3] = strength;
         pending = 1;
@@ -966,100 +1509,77 @@ export default function createRiverScene(engine, init) {
     }
   }
 
-  // The places and turns of everything at this moment.
+  // The places, poses and joints of everything at this moment.
   function place() {
     const still = engine.still;
-    const bob = still ? 0 : 0.006 * Math.sin(time * 1.7) + 0.003 * Math.sin(time * 3.1 + 1);
-    let u = 1;
+    const u = crossing ? time - crossing.start : 0;
 
-    boatX = (side(state, 'f') ? 1 : -1) * DOCK_X;
-    rowing = 0;
-
-    if (crossing) {
-      u = Math.min(1, (time - crossing.start) / crossing.duration);
-      const row = Math.min(1, Math.max(0, (u - STEP_IN) / (STEP_OUT - STEP_IN)));
-
-      boatX = crossing.from * DOCK_X + (crossing.to - crossing.from) * DOCK_X * easeInOut(row);
-      rowing = row > 0 && row < 1 ? 1 : 0;
-    }
-
-    // The oars come out as he starts to row and are shipped again as he lands.
-    oars = crossing ? easeInOut(Math.min(1, Math.max(0, Math.min((u - STEP_IN + 0.1) / 0.12, (STEP_OUT + 0.1 - u) / 0.12)))) : 0;
-
-    const boatY = LEVEL + FLOAT + bob;
+    boatY = LEVEL + (still ? 0 : 0.004 * Math.sin(time * 1.7) + 0.002 * Math.sin(time * 3.1 + 1));
+    boatX = boatAt(u);
+    rowing = crossing && u > crossing.rowStart && u < crossing.rowEnd ? 1 : 0;
+    oarsOut = crossing ? easeInOut(clamp01(Math.min((u - crossing.rowStart + 0.25) / 0.25, (crossing.rowEnd + 0.25 - u) / 0.25))) : 0;
+    stroke = time * 5.2;
 
     for (let k = 0; k < ITEMS.length; k++) {
       const item = ITEMS[k];
-      const p = at[item];
-      const s = side(state, item) ? 1 : -1;
-      let facing = s < 0 ? 1.0 : -1.0;
+      const p = pose[item];
 
-      if (crossing && crossing.movers.includes(item)) {
-        const dockFrom = crossing.from * DOCK_X;
-        const dockTo = crossing.to * DOCK_X;
-        const deckY = boatY + DECK;
-
-        if (u < STEP_IN) {
-          hop(p, slotX(item, crossing.from), 0, SLOT[item][1], seat(item, dockFrom), deckY, BOAT_Z, u / STEP_IN, 0.26);
-        } else if (u < STEP_OUT) {
-          p[0] = seat(item, boatX);
-          p[1] = deckY;
-          p[2] = BOAT_Z;
-        } else {
-          hop(p, seat(item, dockTo), deckY, BOAT_Z, slotX(item, crossing.to), 0, SLOT[item][1], (u - STEP_OUT) / (1 - STEP_OUT), 0.26);
-        }
-
-        if (u >= STEP_IN && u < STEP_OUT) {
-          facing = crossing.to > 0 ? Math.PI / 2 : -Math.PI / 2;
-        }
+      if (crossing && crossing.plan[item]) {
+        follow(item, u);
       } else {
-        p[0] = slotX(item, s);
-        p[1] = 0;
-        p[2] = SLOT[item][1];
+        const s = side(state, item) ? 1 : -1;
+        const [x, z] = slotOf(item, s);
+
+        p.x = x;
+        p.z = z;
+        p.y = groundHeight(x, z);
+        p.yaw = restYaw(s);
+        p.walking = 0;
+        p.seated = false;
+        p.carrying = 0;
+        p.leap = 0;
       }
 
-      // The forbidden pair: the one that would eat lunges, the other one recoils.
+      // The forbidden pair: the one that would eat lunges, the other one shies away.
       if (flash && flash.items.includes(item)) {
         const age = (time - flash.start) / FLASH;
-        const other = flash.items[flash.items[0] === item ? 1 : 0];
-        const dx = at[other][0] - p[0];
-        const dz = at[other][2] - p[2];
+        const other = pose[flash.items[flash.items[0] === item ? 1 : 0]];
+        const dx = other.x - p.x;
+        const dz = other.z - p.z;
         const length = Math.hypot(dx, dz) || 1;
         const lunge = age < 1 ? Math.sin(Math.PI * Math.min(1, age * 1.8)) : 0;
-        const amount = item === flash.items[0] ? 0.16 * lunge : -0.06 * lunge;
+        const amount = item === flash.items[0] ? 0.14 * lunge : -0.05 * lunge;
 
-        p[0] += (dx / length) * amount;
-        p[2] += (dz / length) * amount;
-        facing = Math.atan2(dx, dz);
+        p.x += (dx / length) * amount;
+        p.z += (dz / length) * amount;
+
+        if (item !== 'c') {
+          p.yaw = Math.atan2(dx, dz);
+        }
       }
 
       if (hops) {
-        const a = Math.min(1, Math.max(0, ((time - hops.start) / HOP - k * 0.1) / 0.38));
+        const a = clamp01(((time - hops.start) / HOP - k * 0.1) / 0.38);
 
-        p[1] += 0.2 * Math.sin(Math.PI * a);
+        p.y += 0.14 * Math.sin(Math.PI * a);
+        p.leap = Math.max(p.leap, Math.sin(Math.PI * a));
       }
-
-      yaw[item] = facing;
     }
 
-    // The landings: a squash as they reach the boat and as they reach the bank, and a splash in the water.
+    // The boat rocks as they land in it and leave it.
     if (crossing && !still) {
-      if (!crossing.inside && u >= STEP_IN) {
-        crossing.inside = true;
-        rocked = time;
-        crossing.movers.forEach(item => { landed[item] = time; });
-        splash(crossing.from * DOCK_X, BOAT_Z, 3.2, -0.012);
-      }
+      for (let i = 0; i < crossing.landings.length; i++) {
+        const at = crossing.start + crossing.landings[i];
 
-      if (!crossing.out && u >= 1) {
-        crossing.out = true;
-        rocked = time;
-        crossing.movers.forEach(item => { landed[item] = time; });
-        splash(crossing.to * DOCK_X, BOAT_Z, 3.0, -0.008);
+        if (time >= at && !crossing.splashed[i]) {
+          crossing.splashed[i] = true;
+          rocked = time;
+          splash(boatX, BOAT_Z, 3.4, -0.012);
+        }
       }
     }
 
-    if (crossing && u >= 1) {
+    if (crossing && u >= crossing.end) {
       crossing = null;
 
       if (state === GOAL && !still) {
@@ -1067,9 +1587,124 @@ export default function createRiverScene(engine, init) {
       }
     }
 
-    pose(boatY);
+    posed();
     swim();
     lights();
+  }
+
+  function flashTint(item) {
+    if (!flash || !flash.items.includes(item)) {
+      return 0;
+    }
+
+    const age = (time - flash.start) / FLASH;
+
+    return age < 1 ? (1 - age) * (0.5 + 0.5 * Math.cos(age * 20)) * 0.6 : 0;
+  }
+
+  // The figures in their poses: idle life, walking, carrying, rowing, a lunge, joy.
+  function posed() {
+    const t = engine.still ? 0 : time;
+    const joy = hops ? Math.min(1, (time - hops.start) / 0.3) * (1 - Math.max(0, (time - hops.start - HOP + 0.4) / 0.4)) : 0;
+    const lunging = item => (flash && flash.items[0] === item ? Math.sin(Math.PI * clamp01(((time - flash.start) / FLASH) * 1.8)) : 0);
+
+    for (let k = 0; k < ITEMS.length; k++) {
+      const item = ITEMS[k];
+      const p = pose[item];
+      const since = time - p.landed;
+      const squash = since < SQUASH && since >= 0 ? Math.sin((Math.PI * since) / SQUASH) * 0.12 : 0;
+      const size = SIZE[item];
+      const figure = item === 'f' ? (p.seated ? seated : farmer) : figures[item];
+      const bob = p.walking * 0.012 * Math.abs(Math.sin((p.stride / (STRIDE[item] || 0.3)) * Math.PI));
+
+      if (item === 'f') {
+        farmer.show(!p.seated);
+        seated.show(p.seated);
+      }
+
+      figure.place(p.x, p.y + bob, p.z, p.yaw);
+      figure.scale(size * (1 + squash * 0.5), size * (1 - squash), size * (1 + squash * 0.5));
+      figure.glow(hovered === item ? (engine.dark ? 0.2 : 0.08) : 0);
+      figure.flash(flashTint(item), c.red[0], c.red[1], c.red[2]);
+    }
+
+    // The legs: a walk (the diagonal pairs in turn), folded a little in a hop; standing still otherwise.
+    ['w', 'g'].forEach(item => {
+      const p = pose[item];
+      const figure = figures[item];
+      const phase = (p.stride / STRIDE[item]) * 2 * Math.PI;
+      const swing = 0.45 * p.walking;
+      const tuck = 0.5 * p.leap;
+
+      figure.angle(4, swing * Math.sin(phase + Math.PI / 2) + tuck);
+      figure.angle(5, swing * Math.sin(phase + 1.5 * Math.PI) + tuck);
+      figure.angle(6, swing * Math.sin(phase) - tuck);
+      figure.angle(7, swing * Math.sin(phase + Math.PI) - tuck);
+    });
+
+    // The wolf pants and wags (fast when happy), looks about, and snaps when it lunges.
+    figures.w.angle(1, 0.06 * Math.sin(t * 0.7) - 0.18 * lunging('w'));
+    figures.w.angle(2, Math.sin(t * (joy ? 15 : 4.5)) * (joy ? 0.5 : 0.25));
+    figures.w.angle(3, 0.07 + 0.04 * Math.sin(t * 7) + 0.45 * lunging('w'));
+
+    // The goat chews and flicks its tail, and lowers its head to butt when it lunges.
+    figures.g.angle(1, 0.05 * Math.sin(t * 0.5) + 0.4 * lunging('g'));
+    figures.g.angle(2, Math.sin(t * 9) * 0.3);
+    figures.g.angle(3, 0.06 + 0.06 * Math.max(0, Math.sin(t * 5.2)) + 0.3 * lunging('g'));
+
+    // The cabbage's leaves stir (and tremble when it is about to be eaten).
+    figures.c.angle(1, 0.03 * Math.sin(t * 2.2) + (flash && flash.items.includes('c') ? 0.12 * Math.sin(t * 40) : 0));
+
+    // The farmer: walking (arms swinging, or holding the cabbage), standing (swaying), rowing, or arms up for joy.
+    const f = pose.f;
+    const phase = (f.stride / STRIDE.f) * 2 * Math.PI;
+    const s = Math.sin(phase) * f.walking;
+    const hold = Math.max(f.carrying, 0);
+
+    farmer.angle(1, 0.22 * Math.sin(t * 0.45));
+    farmer.angle(4, -0.5 * s);
+    farmer.angle(5, 0.5 * s);
+    farmer.angle(2, joy ? -2.6 * joy : (0.35 * s + 0.06 * Math.sin(t * 1.3)) * (1 - hold) - 1.1 * hold);
+    farmer.angle(3, joy ? -2.6 * joy : (-0.35 * s - 0.06 * Math.sin(t * 1.3)) * (1 - hold) - 1.1 * hold);
+
+    // Rowing: he reaches forward and leans in at the catch, and draws the oars to him, leaning back, at the finish.
+    const sweep = Math.sin(stroke);
+    const reach = rowing ? -0.78 - 0.22 * sweep : -0.45;
+
+    seated.angle(1, rowing ? 0 : 0.3 * Math.sin(t * 0.4));
+    seated.angle(2, reach * oarsOut + -0.45 * (1 - oarsOut));
+    seated.angle(3, reach * oarsOut + -0.45 * (1 - oarsOut));
+    seated.tilt(rowing ? 0.18 * sweep * oarsOut : 0, 0);
+
+    // The boat: rocking from side to side as they board and leave, pitching a little with each stroke.
+    const since = time - rocked;
+    const rock = since < 1.6 ? 0.07 * Math.exp(-2.8 * since) * Math.sin(since * 9) : 0;
+    const calm = engine.still ? 0 : 1;
+    const pitch = calm * (0.015 * Math.sin(t * 1.3) + rock);
+    const roll = calm * (0.006 * Math.sin(t * 0.9 + 1) + 0.01 * Math.cos(stroke) * rowing);
+
+    boat.place(boatX, boatY, BOAT_Z, 0);
+    boat.scale(M, M, M);
+    boat.tilt(pitch, roll);
+    boat.glow(hovered === 'boat' ? (engine.dark ? 0.16 : 0.07) : 0);
+    lid.place(boatX, boatY, BOAT_Z, 0);
+    lid.scale(M, M, M);
+    lid.tilt(pitch, roll);
+
+    // The oars: shipped along the hull at rest; while he rows, each stroke sweeps them back with the blades in the
+    // water and forward with the blades lifted clear.
+    const dip = rowing ? easeInOut(clamp01((-Math.cos(stroke) + 0.25) / 0.7)) : 0;
+    const angle = 0.38 * sweep * oarsOut + 1.2 * (1 - oarsOut);
+    const lift = (0.08 + 0.17 * dip) * oarsOut + 0.2 * (1 - oarsOut);
+
+    oars.forEach((oar, k) => {
+      const s = k === 0 ? 1 : -1;
+      const [lx, ly, lz] = oarlock(s);
+
+      oar.place(boatX + lx * M, boatY + ly * M, BOAT_Z + lz * M, s > 0 ? angle : Math.PI - angle);
+      oar.scale(M, M, M);
+      oar.tilt(lift, 0);
+    });
   }
 
   // The fish: under the water it is not drawn; in a leap it arcs out of the water, nose up and then down, its tail
@@ -1093,78 +1728,19 @@ export default function createRiverScene(engine, init) {
 
     if (!leap.splashed) {
       leap.splashed = true;
-      splash(leap.x + Math.sin(leap.heading) * 0.34, leap.z + Math.cos(leap.heading) * 0.34, 2.2, -0.016);
+      splash(leap.x + Math.sin(leap.heading) * 0.34, leap.z + Math.cos(leap.heading) * 0.34, 2.4, -0.016);
     }
   }
 
   // Now and then a fish leaps, upstream of the boat.
   function leapNow() {
     leap.start = time;
-    leap.x = (random() - 0.5) * 1.0;
-    leap.z = -1.05 + random() * 0.9;
+    leap.x = centre(-1.4) + (random() - 0.5) * 1.6;
+    leap.z = -2.3 + random() * 1.6;
     leap.heading = random() * 2 * Math.PI;
     leap.splashed = false;
-    splash(leap.x, leap.z, 1.5, -0.01);
-    nextFish = time + 4.5 + 4 * random();
-  }
-
-  function flashTint(item) {
-    if (!flash || !flash.items.includes(item)) {
-      return 0;
-    }
-
-    const age = (time - flash.start) / FLASH;
-
-    return age < 1 ? (1 - age) * (0.5 + 0.5 * Math.cos(age * 20)) * 0.7 : 0;
-  }
-
-  // The characters' poses: idle life, rowing, flashes and joy.
-  function pose(boatY) {
-    const t = time;
-    const joy = hops ? Math.min(1, (time - hops.start) / 0.3) * (1 - Math.max(0, (time - hops.start - HOP + 0.4) / 0.4)) : 0;
-
-    for (let k = 0; k < ITEMS.length; k++) {
-      const item = ITEMS[k];
-      const p = at[item];
-      const figure = figures[item];
-      const since = time - landed[item];
-      const squash = since < SQUASH ? Math.sin(Math.PI * since / SQUASH) * 0.16 : 0;
-
-      const size = SIZE[item];
-
-      figure.place(p[0], p[1], p[2], yaw[item]);
-      figure.scale(size * (1 + squash * 0.5), size * (1 - squash), size * (1 + squash * 0.5));
-      figure.glow(hovered === item ? (engine.dark ? 0.22 : 0.1) : 0);
-      figure.flash(flashTint(item), c.red[0], c.red[1], c.red[2]);
-    }
-
-    // The wolf wags (fast when happy) and looks about; the goat chews; the cabbage's leaves shiver; the farmer sways,
-    // rows, and throws his arms up at the goal.
-    figures.w.angle(2, Math.sin(t * (joy ? 16 : 5.5)) * (joy ? 0.55 : 0.32));
-    figures.w.angle(1, 0.06 * Math.sin(t * 0.7) - (flash && flash.items[0] === 'w' ? 0.25 : 0));
-    figures.g.angle(1, 0.12 * Math.max(0, Math.sin(t * 2.4)) + 0.04 * Math.sin(t * 0.5) + (flash && flash.items[0] === 'g' ? 0.35 : 0));
-    figures.g.angle(2, Math.sin(t * 7) * 0.25);
-    figures.c.angle(1, 0.03 * Math.sin(t * 2.2) + (flash && flash.items.includes('c') ? 0.12 * Math.sin(t * 40) : 0));
-    figures.f.angle(1, 0.25 * Math.sin(t * 0.45));
-
-    const stroke = Math.sin(t * 7.5);
-    const arm = rowing ? -0.9 + 0.45 * stroke : joy ? -2.6 * joy : 0.07 * Math.sin(t * 1.3);
-
-    figures.f.angle(2, arm);
-    figures.f.angle(3, rowing ? arm : joy ? -2.6 * joy : -0.07 * Math.sin(t * 1.3));
-
-    // The boat rocks from side to side as they land in it and leave it, and pitches a little with each stroke.
-    const since = time - rocked;
-    const rock = since < 1.4 ? 0.09 * Math.exp(-3.2 * since) * Math.sin(since * 11) : 0;
-    const calm = engine.still ? 0 : 1;
-
-    boat.place(boatX, boatY, BOAT_Z, 0);
-    boat.scale(BOAT_SIZE, BOAT_SIZE, BOAT_SIZE);
-    boat.tilt(calm * (0.02 * Math.sin(t * 1.3) + rock), calm * (0.008 * Math.sin(t * 0.9 + 1) + 0.012 * stroke * rowing));
-    // The oars: shipped along the hull at rest, swept while he rows.
-    boat.angle(1, -1.2 * (1 - oars) + 0.55 * stroke * oars);
-    boat.angle(2, 1.2 * (1 - oars) - 0.55 * stroke * oars);
-    boat.glow(hovered === 'boat' ? (engine.dark ? 0.2 : 0.1) : 0);
+    splash(leap.x, leap.z, 1.6, -0.01);
+    nextFish = time + 5 + 5 * random();
   }
 
   // The point light: red over a forbidden pair, warm over the goal while the four jump.
@@ -1173,13 +1749,13 @@ export default function createRiverScene(engine, init) {
       const a = 1 - (time - flash.start) / FLASH;
       const [first, second] = flash.items;
 
-      engine.light(0, (at[first][0] + at[second][0]) / 2, 0.7, (at[first][2] + at[second][2]) / 2, 2.2,
+      engine.light(0, (pose[first].x + pose[second].x) / 2, 0.6, (pose[first].z + pose[second].z) / 2, 2,
         c.red[0] * 3 * a, c.red[1] * 3 * a, c.red[2] * 3 * a);
       engine.lightCount = 1;
     } else if (hops && time - hops.start < HOP) {
       const a = Math.sin(Math.PI * ((time - hops.start) / HOP));
 
-      engine.light(0, BANK_X, 1, 0, 3.2, c.warm[0] * 2.5 * a, c.warm[1] * 2.5 * a, c.warm[2] * 2.5 * a);
+      engine.light(0, SLOT.f[0], 1, 0.4, 3, c.warm[0] * 2.5 * a, c.warm[1] * 2.5 * a, c.warm[2] * 2.5 * a);
       engine.lightCount = 1;
     } else {
       engine.lightCount = 0;
@@ -1196,25 +1772,22 @@ export default function createRiverScene(engine, init) {
 
     for (let k = 0; k < ITEMS.length; k++) {
       const item = ITEMS[k];
-      const p = at[item];
-      const y = p[1] + TOP[item] + 0.05;
+      const p = pose[item];
+      const top = item === 'f' && p.seated ? TOP_OF.f - 0.5 * M : TOP_OF[item];
+      const y = p.y + top + 0.05;
 
-      tags.text(item, p[0], y, p[2], 17 * ratio, tagColor[item], 0.5, named ? 0.95 : 0.2, 1);
+      tags.text(item, p.x, y, p.z, 17 * ratio, tagColor[item], 0.5, named ? 0.95 : 0.2, 1);
 
       if (named) {
-        tags.text(NAMES[item], p[0], y, p[2], 11 * ratio, tagColor.ink, 0.5, 0.15, 0.9);
+        tags.text(NAMES[item], p.x, y, p.z, 11 * ratio, tagColor.ink, 0.5, 0.15, 0.9);
       }
     }
+
+    // The banks' names, at the front of each bank.
+    tags.text('left bank', -1.8, groundHeight(-1.8, 1.45), 1.45, 12 * ratio, tagColor.ink, 0.5, -0.36, 0.7);
+    tags.text('right bank', 1.8, groundHeight(1.8, 1.45), 1.45, 12 * ratio, tagColor.ink, 0.5, -0.36, 0.7);
   }
 
-  // The banks' names, on the grass at the front.
-  function writeGround() {
-    const alpha = engine.dark ? 0.65 : 0.5;
-
-    ground.clear();
-    ground.text('left bank', -BANK_X - 0.05, 0.004, HALF_L - 0.24, 0.16, c.ink, 0.5, -0.36, alpha);
-    ground.text('right bank', BANK_X + 0.05, 0.004, HALF_L - 0.24, 0.16, c.ink, 0.5, -0.36, alpha);
-  }
 
   // How far along a ray (origin o, unit direction d) it enters a sphere, or Infinity.
   function enters(o, d, x, y, z, radius) {
@@ -1228,15 +1801,28 @@ export default function createRiverScene(engine, init) {
     return t > 0 ? t : Infinity;
   }
 
-  // The character (or 'boat') under a ray, or null: the nearest of their bounding spheres that the ray enters.
+  const REACH = { f: [0.42, 0.3], w: [0.22, 0.3], g: [0.22, 0.28], c: [0.07, 0.14] };
+
+  // The character (or 'boat') under a ray, or null: the nearest of their bounding spheres that the ray enters (the
+  // boat has three along its length).
   function pick(origin, direction) {
-    let best = enters(origin, direction, boatX, LEVEL, BOAT_Z, 0.42);
-    let hit = best < Infinity ? 'boat' : null;
+    let best = Infinity;
+    let hit = null;
+
+    for (let i = -1; i <= 1; i++) {
+      const t = enters(origin, direction, boatX + i * BOAT_HALF * 0.6, LEVEL + 0.03, BOAT_Z, 0.3);
+
+      if (t < best) {
+        best = t;
+        hit = 'boat';
+      }
+    }
 
     for (let k = 0; k < ITEMS.length; k++) {
       const item = ITEMS[k];
-      const p = at[item];
-      const t = enters(origin, direction, p[0], p[1] + TOP[item] / 2, p[2], item === 'c' ? 0.24 : 0.34);
+      const p = pose[item];
+      const [up, radius] = REACH[item];
+      const t = enters(origin, direction, p.x, p.y + (item === 'f' && p.seated ? up * 0.6 : up), p.z, radius);
 
       if (t < best) {
         best = t;
@@ -1245,6 +1831,26 @@ export default function createRiverScene(engine, init) {
     }
 
     return hit;
+  }
+
+  // Where a ray meets the river's surface, if it does, into `out` (x, z).
+  function onWater(origin, direction, out) {
+    if (direction[1] >= -1e-4) {
+      return false;
+    }
+
+    const t = (LEVEL - origin[1]) / direction[1];
+    const x = origin[0] + direction[0] * t;
+    const z = origin[2] + direction[2] * t;
+
+    if (Math.abs(x) > SX || z < Z0 + 0.3 || z > Z1 - 0.3 || groundHeight(x, z) > LEVEL - 0.01) {
+      return false;
+    }
+
+    out[0] = x;
+    out[1] = z;
+
+    return true;
   }
 
   // Which moves the state allows (made when the state changes: hover asks every frame while the pointer is over the
@@ -1265,10 +1871,9 @@ export default function createRiverScene(engine, init) {
     }
 
     const before = state;
-    const changedItems = ITEMS.filter(item => side(before, item) !== side(next, item));
-    const fromSide = side(before, 'f') ? 1 : -1;
-    const single = changedItems.includes('f') && changedItems.length <= 2
-      && changedItems.every(item => side(before, item) === side(before, 'f'));
+    const movers = ITEMS.filter(item => side(before, item) !== side(next, item));
+    const from = side(before, 'f') ? 1 : -1;
+    const single = movers.includes('f') && movers.length <= 2 && movers.every(item => side(before, item) === side(before, 'f'));
 
     crossing = null;
     hops = null;
@@ -1276,9 +1881,9 @@ export default function createRiverScene(engine, init) {
     allowed();
 
     if (single && !engine.still) {
-      crossing = {
-        start: time, duration: quick ? CROSS_QUICK : CROSS, from: fromSide, to: -fromSide, movers: changedItems, inside: false, out: false,
-      };
+      const plan = planCrossing(from, movers, quick);
+
+      crossing = { start: time, from, to: -from, ...plan, splashed: plan.landings.map(() => false) };
     } else if (next === GOAL && !engine.still) {
       hops = { start: time };
     }
@@ -1301,8 +1906,9 @@ export default function createRiverScene(engine, init) {
     changed = true;
   }
 
-  // --- The waves on the GPU --------------------------------------------------------------------------------------------
+  // --- The water on the GPU --------------------------------------------------------------------------------------------
 
+  // The waves: two textures of half floats in turn. Null without float targets (the water is then still).
   function createSim() {
     if (!engine.caps.floatTargets) {
       return null;
@@ -1328,14 +1934,35 @@ export default function createRiverScene(engine, init) {
       textures,
       framebuffers,
       current: 0,
-      program: createProgram(gl, FULLSCREEN, STEP_FRAGMENT, { uState: 3 }),
+      program: createProgram(gl, FULLSCREEN, STEP_FRAGMENT, { uState: 9, uGround: 8 }),
       ready: false,
       vao: gl.createVertexArray(),
     };
   }
 
-  // Steps of the waves, each into the other texture. Run before the engine draws (in update), so that the frame sees
-  // the new surface; the engine sets its own framebuffer, viewport and state for its passes afterwards.
+  // The caustics' target (8-bit, the light added cell by cell) and their program; null if the driver cannot.
+  function createCaustics() {
+    const texture = createTexture(gl, { width: CAUSTICS_W, height: CAUSTICS_H, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE });
+    const framebuffer = createFramebuffer(gl, texture);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    if (!framebuffer) {
+      return null;
+    }
+
+    return {
+      texture,
+      framebuffer,
+      program: createProgram(gl, `${HEADER}${FRAME}${CAUSTICS_VERTEX}`, `${HEADER}${CAUSTICS_FRAGMENT}`, { uWaves: 4, uGround: 8 }),
+      mesh: createMesh(gl, plane(SIM_W - 1, SIM_H - 1)),
+      ready: false,
+    };
+  }
+
+  // Steps of the waves, each into the other texture, then the caustics of the new surface. Run before the engine
+  // draws (in update), so that the frame sees them; the engine sets its own framebuffer, viewport and state for its
+  // passes afterwards.
   function simulate(steps) {
     if (!sim.ready) {
       finishProgram(gl, sim.program);
@@ -1352,10 +1979,12 @@ export default function createRiverScene(engine, init) {
     gl.bindVertexArray(sim.vao);
     gl.uniform2f(u.uTexel, 1 / SIM_W, 1 / SIM_H);
     gl.uniform1f(u.uFlow, 0.0009);
+    gl.activeTexture(gl.TEXTURE8);
+    gl.bindTexture(gl.TEXTURE_2D, gpu.groundMap);
 
     for (let s = 0; s < steps; s++) {
       gl.uniform4fv(u.uSource, sources);
-      gl.activeTexture(gl.TEXTURE3);
+      gl.activeTexture(gl.TEXTURE9);
       gl.bindTexture(gl.TEXTURE_2D, sim.textures[sim.current]);
       gl.bindFramebuffer(gl.FRAMEBUFFER, sim.framebuffers[1 - sim.current]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1364,25 +1993,58 @@ export default function createRiverScene(engine, init) {
       sources.fill(0);
     }
 
+    gl.activeTexture(gl.TEXTURE9);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+
+    if (caustics) {
+      drawCaustics();
+    }
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
   }
 
-  // What disturbs the water this step: the boat as it rows, and its oars.
+  function drawCaustics() {
+    if (!caustics.ready) {
+      finishProgram(gl, caustics.program);
+      caustics.ready = true;
+    }
+
+    const u = caustics.program.uniforms;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, caustics.framebuffer);
+    gl.viewport(0, 0, CAUSTICS_W, CAUSTICS_H);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(caustics.program.program);
+    gl.uniform2f(u.uTexel, 1 / SIM_W, 1 / SIM_H);
+    gl.uniform1f(u.uTime, engine.still ? 0 : time);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, sim ? sim.textures[sim.current] : gpu.flat);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    drawMesh(gl, caustics.mesh);
+    gl.disable(gl.BLEND);
+  }
+
+  // What disturbs the water this step: the boat as it rows (a wave at its bow, foam at its stern) and its oars as
+  // they dip.
   function disturb() {
     if (rowing && crossing) {
       const direction = Math.sign(crossing.to - crossing.from);
 
-      splash(boatX + direction * 0.24, BOAT_Z, 3.4, -0.0065);
-      splash(boatX - direction * 0.5, BOAT_Z, 2.4, 0.0025);
+      splash(boatX + direction * BOAT_HALF * 0.85, BOAT_Z, 3.2, -0.006);
+      splash(boatX - direction * BOAT_HALF * 0.95, BOAT_Z, 2.2, 0.0022);
 
-      if (Math.sin(time * 7.5) > 0.96) {
-        splash(boatX, BOAT_Z + 0.42, 1.6, -0.006);
-        splash(boatX, BOAT_Z - 0.42, 1.6, -0.006);
+      if (Math.abs(Math.cos(stroke) + 0.6) < 0.08) {
+        [1, -1].forEach(s => {
+          const [lx, , lz] = oarlock(s);
+
+          splash(boatX + lx * M + 0.64 * Math.sin(0.38 * Math.sin(stroke)), BOAT_Z + lz * M + s * 0.64, 1.5, -0.005);
+        });
       }
     }
-
   }
 
   theme();
@@ -1392,39 +2054,48 @@ export default function createRiverScene(engine, init) {
 
   return {
     gpu() {
-      const bankProgram = engine.program({ vertex: BANK_VERTEX, fragment: BANK_FRAGMENT, shadow: true });
-      const waterProgram = engine.program({ vertex: WATER_VERTEX, fragment: WATER_FRAGMENT, samplers: { uWaves: 4 } });
-      const grassProgram = engine.program({ vertex: GRASS_VERTEX, fragment: GRASS_FRAGMENT });
-      const bladeBuffer = createBuffer(gl, gl.ARRAY_BUFFER, blades);
-      const reedBuffer = createBuffer(gl, gl.ARRAY_BUFFER, reeds);
-      const lilyBuffer = createBuffer(gl, gl.ARRAY_BUFFER, lilies);
-      const instanced = buffer => ({
-        buffer, stride: 32, attributes: [{ location: 3, size: 4, offset: 0 }, { location: 4, size: 4, offset: 16 }],
+      const groundMap = createTexture(gl, {
+        width: GX + 1, height: GZ + 1, internalFormat: gl.R16F, format: gl.RED, type: gl.FLOAT, data: HEIGHTS,
       });
+      const instanced = (buffer, stride, attributes) => ({ buffer, stride, attributes });
+      const bladeAttributes = [{ location: 3, size: 4, offset: 0 }, { location: 4, size: 4, offset: 16 }];
 
       gpu = {
-        bank: { mesh: createMesh(gl, bankGeometry), program: bankProgram },
-        water: { mesh: createMesh(gl, waterGeometry), program: waterProgram },
-        grass: { mesh: createMesh(gl, bladeMesh(), instanced(bladeBuffer)), program: grassProgram },
-        reeds: createMesh(gl, bladeMesh(), instanced(reedBuffer)),
-        lily: {
-          mesh: createMesh(gl, lilyMesh(), {
-            buffer: lilyBuffer, stride: 20, attributes: [{ location: 3, size: 4, offset: 0 }, { location: 4, size: 1, offset: 16 }],
-          }),
-          program: engine.program({ vertex: LILY_VERTEX, fragment: LILY_FRAGMENT, samplers: { uWaves: 4 } }),
+        groundMap,
+        ground: {
+          mesh: createMesh(gl, groundMesh()),
+          program: engine.program({ vertex: GROUND_VERTEX, fragment: GROUND_FRAGMENT, samplers: { uGround: 8 } }),
         },
-        side: { mesh: createMesh(gl, quad()), program: engine.program({ vertex: SIDE_VERTEX, fragment: SIDE_FRAGMENT }) },
-        flies: {
-          mesh: createMesh(gl, quad(), {
-            buffer: createBuffer(gl, gl.ARRAY_BUFFER, flies), stride: 16, attributes: [{ location: 3, size: 4, offset: 0 }],
+        grass: {
+          mesh: createMesh(gl, bladeMesh(), instanced(createBuffer(gl, gl.ARRAY_BUFFER, blades), 32, bladeAttributes)),
+          program: engine.program({ vertex: GRASS_VERTEX, fragment: GRASS_FRAGMENT, samplers: { uGround: 8 } }),
+        },
+        reeds: createMesh(gl, bladeMesh(), instanced(createBuffer(gl, gl.ARRAY_BUFFER, reeds), 32, bladeAttributes)),
+        water: {
+          mesh: createMesh(gl, plane(80, 200)),
+          program: engine.program({
+            vertex: WATER_VERTEX, fragment: WATER_FRAGMENT, samplers: { uReflection: 2, uCaustics: 3, uWaves: 4, uGround: 8 },
           }),
+        },
+        lily: {
+          mesh: createMesh(gl, lilyMesh(), instanced(createBuffer(gl, gl.ARRAY_BUFFER, lilies), 20,
+            [{ location: 3, size: 4, offset: 0 }, { location: 4, size: 1, offset: 16 }])),
+          program: engine.program({ vertex: LILY_VERTEX, fragment: LILY_FRAGMENT, samplers: { uWaves: 4, uGround: 8 } }),
+        },
+        flies: {
+          mesh: createMesh(gl, quad(), instanced(createBuffer(gl, gl.ARRAY_BUFFER, flies), 16, [{ location: 3, size: 4, offset: 0 }])),
           program: engine.program({ vertex: FLY_VERTEX, fragment: FLY_FRAGMENT }),
         },
-        // A texture of zero height, for the water where there is no simulation.
+        // Textures of zero height and of even light, for the water where there is no simulation or no caustics.
         flat: createTexture(gl, { width: 1, height: 1, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(4) }),
+        even: createTexture(gl, {
+          width: 1, height: 1, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array([32, 0, 0, 255]),
+        }),
       };
       sim = createSim();
-      [...Object.values(figures), boat, fish, scenery].forEach(figure => figure.gpu());
+      caustics = createCaustics();
+      all.forEach(figure => figure.gpu());
+      pending = 1;
       changed = true;
     },
     theme,
@@ -1451,12 +2122,24 @@ export default function createRiverScene(engine, init) {
         hovered = next;
         changed = true;
       }
+
+      // The pointer drawn over the water ruffles it.
+      if (!name && onWater(origin, direction, toPoint)) {
+        if (Math.hypot(toPoint[0] - pointer.x, toPoint[1] - pointer.z) > 0.035) {
+          splash(toPoint[0], toPoint[1], 1.6, -0.0032);
+          pointer.x = toPoint[0];
+          pointer.z = toPoint[1];
+        }
+      }
     },
     tap(origin, direction) {
       const name = pick(origin, direction);
 
       if (takeable(name)) {
         engine.send({ type: 'take', cargo: name === 'f' || name === 'boat' ? null : name });
+      } else if (!name && onWater(origin, direction, toPoint)) {
+        // A tap on the water: a drop.
+        splash(toPoint[0], toPoint[1], 2.6, -0.02);
       }
     },
     motion() {
@@ -1490,10 +2173,10 @@ export default function createRiverScene(engine, init) {
       }
 
       place();
-      river[3] = time;
+      water[0] = time;
 
       // The waves: a step a 60th of a second (at most three a frame), not at all under reduced motion.
-      if (sim && gpu && !engine.still) {
+      if (gpu && sim && !engine.still) {
         owed = Math.min(3, owed + dt / SIM_STEP);
 
         let steps = 0;
@@ -1507,8 +2190,15 @@ export default function createRiverScene(engine, init) {
           disturb();
           simulate(steps);
         }
-      } else if (sim && gpu && pending) {
-        simulate(1);
+      } else if (gpu && pending) {
+        if (sim) {
+          simulate(1);
+        } else if (caustics) {
+          drawCaustics();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.enable(gl.DEPTH_TEST);
+          gl.enable(gl.CULL_FACE);
+        }
       }
 
       pending = 0;
@@ -1529,30 +2219,39 @@ export default function createRiverScene(engine, init) {
         return;
       }
 
-      const bankEntry = pass === 'shadow' ? gpu.bank.program.shadow : gpu.bank.program.color;
+      const color = pass !== 'shadow';
+      const reflection = pass === 'reflection';
 
-      gl.useProgram(bankEntry.program);
+      gl.activeTexture(gl.TEXTURE8);
+      gl.bindTexture(gl.TEXTURE_2D, gpu.groundMap);
 
-      if (pass !== 'shadow') {
-        gl.uniform3fv(bankEntry.uniforms.uGrass, c.grass);
-        gl.uniform3fv(bankEntry.uniforms.uSoil, c.soil);
-        gl.uniform4fv(bankEntry.uniforms.uPatches, patches);
+      if (color) {
+        const entry = gpu.ground.program.color;
+        const u = entry.uniforms;
+
+        gl.useProgram(entry.program);
+        gl.uniform3fv(u.uGrass, c.grass);
+        gl.uniform3fv(u.uSoil, c.soil);
+        gl.uniform3fv(u.uMud, c.mud);
+        gl.uniform3fv(u.uSand, c.sand);
+        gl.uniform3fv(u.uStone, c.stone);
+        gl.uniform4fv(u.uWorn, worn);
+        drawMesh(gl, gpu.ground.mesh);
       }
 
-      gl.uniform3f(bankEntry.uniforms.uOffset, -BANK_X, (BANK_TOP_Y + BOTTOM) / 2, 0);
-      drawMesh(gl, gpu.bank.mesh);
-      gl.uniform3f(bankEntry.uniforms.uOffset, BANK_X, (BANK_TOP_Y + BOTTOM) / 2, 0);
-      drawMesh(gl, gpu.bank.mesh);
-
-      figures.f.draw(pass);
       figures.w.draw(pass);
       figures.g.draw(pass);
       figures.c.draw(pass);
+      farmer.draw(pass);
+      seated.draw(pass);
       boat.draw(pass);
+      oars[0].draw(pass);
+      oars[1].draw(pass);
       fish.draw(pass);
       scenery.draw(pass);
+      grove.draw(pass);
 
-      if (pass === 'shadow') {
+      if (!color) {
         return;
       }
 
@@ -1560,55 +2259,61 @@ export default function createRiverScene(engine, init) {
 
       gl.useProgram(grass.program);
       gl.uniform1f(grass.uniforms.uTime, engine.still ? 0 : time);
-      gl.uniform1f(grass.uniforms.uTop, BANK_TOP_Y);
       gl.uniform1f(grass.uniforms.uWind, engine.still ? 0 : 0.4);
+      gl.uniform1f(grass.uniforms.uLean, 0.35);
       gl.uniform3fv(grass.uniforms.uBase, c.base);
       gl.uniform3fv(grass.uniforms.uTip, c.tip);
+      gl.uniform3fv(grass.uniforms.uDry, c.dry);
       gl.disable(gl.CULL_FACE);
-      drawMesh(gl, gpu.grass.mesh, BLADES * 2);
+      drawMesh(gl, gpu.grass.mesh, BLADES);
       gl.uniform3fv(grass.uniforms.uBase, c.reedBase);
       gl.uniform3fv(grass.uniforms.uTip, c.reedTip);
       gl.uniform1f(grass.uniforms.uWind, engine.still ? 0 : 0.25);
-      drawMesh(gl, gpu.reeds, REEDS * 2);
+      gl.uniform1f(grass.uniforms.uLean, 0.2);
+      drawMesh(gl, gpu.reeds, REEDS);
       gl.enable(gl.CULL_FACE);
 
-      const water = gpu.water.program.color;
+      if (!reflection) {
+        // The lid keeps the water out of the boat; then the water, on the reflection (unit 2, bound by the engine),
+        // the caustics (3), the waves (4) and the ground (8).
+        lid.draw(pass);
 
-      gl.useProgram(water.program);
-      gl.activeTexture(gl.TEXTURE4);
-      gl.bindTexture(gl.TEXTURE_2D, sim ? sim.textures[sim.current] : gpu.flat);
-      gl.uniform1f(water.uniforms.uHasWaves, sim ? 1 : 0);
-      gl.uniform2f(water.uniforms.uTexel, 1 / SIM_W, 1 / SIM_H);
-      gl.uniform4fv(water.uniforms.uRiver, river);
-      gl.uniform3fv(water.uniforms.uDeep, c.deep);
-      gl.uniform3fv(water.uniforms.uShallow, c.shallow);
-      gl.uniform3fv(water.uniforms.uFoam, c.foam);
-      gl.uniform1f(water.uniforms.uBank, HALF_W);
-      drawMesh(gl, gpu.water.mesh);
+        const entry = gpu.water.program.color;
+        const u = entry.uniforms;
 
-      // The lilies, on the waves (the same texture is still bound to unit 4), seen from both sides.
-      const lily = gpu.lily.program.color;
+        gl.useProgram(entry.program);
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, caustics ? caustics.texture : gpu.even);
+        gl.activeTexture(gl.TEXTURE4);
+        gl.bindTexture(gl.TEXTURE_2D, sim ? sim.textures[sim.current] : gpu.flat);
+        water[1] = 1;
+        water[2] = caustics ? 1 : 0;
+        gl.uniform4fv(u.uWater, water);
+        gl.uniform1f(u.uHasWaves, sim ? 1 : 0);
+        gl.uniform2f(u.uTexel, 1 / SIM_W, 1 / SIM_H);
+        gl.uniform3fv(u.uScatter, c.scatter);
+        gl.uniform3fv(u.uAbsorb, c.absorb);
+        gl.uniform3fv(u.uFoam, c.foam);
+        gl.uniform3fv(u.uSand, c.sand);
+        gl.uniform3fv(u.uMud, c.mud);
+        gl.uniform3fv(u.uStone, c.stone);
+        gl.uniform3fv(u.uWeed, c.weed);
+        drawMesh(gl, gpu.water.mesh);
 
-      gl.useProgram(lily.program);
-      gl.uniform1f(lily.uniforms.uHasWaves, sim ? 1 : 0);
-      gl.uniform2f(lily.uniforms.uTexel, 1 / SIM_W, 1 / SIM_H);
-      gl.uniform1f(lily.uniforms.uTime, engine.still ? 0 : time);
-      gl.uniform3fv(lily.uniforms.uPad, c.pad);
-      gl.uniform3fv(lily.uniforms.uPetal, c.petal);
-      gl.uniform3fv(lily.uniforms.uHeart, c.heart);
-      gl.disable(gl.CULL_FACE);
-      drawMesh(gl, gpu.lily.mesh, LILIES.length);
+        // The lilies, on the waves, seen from both sides.
+        const lily = gpu.lily.program.color;
 
-      // The cut-away front of the water.
-      const side = gpu.side.program.color;
-
-      gl.useProgram(side.program);
-      gl.uniform3fv(side.uniforms.uDeep, c.deep);
-      gl.uniform3fv(side.uniforms.uShallow, c.shallow);
-      gl.uniform3fv(side.uniforms.uSand, c.sand);
-      gl.uniform1f(side.uniforms.uTime, engine.still ? 0 : time);
-      drawMesh(gl, gpu.side.mesh);
-      gl.enable(gl.CULL_FACE);
+        gl.useProgram(lily.program);
+        gl.uniform1f(lily.uniforms.uHasWaves, sim ? 1 : 0);
+        gl.uniform2f(lily.uniforms.uTexel, 1 / SIM_W, 1 / SIM_H);
+        gl.uniform1f(lily.uniforms.uTime, engine.still ? 0 : time);
+        gl.uniform3fv(lily.uniforms.uPad, c.pad);
+        gl.uniform3fv(lily.uniforms.uPetal, c.petal);
+        gl.uniform3fv(lily.uniforms.uHeart, c.heart);
+        gl.disable(gl.CULL_FACE);
+        drawMesh(gl, gpu.lily.mesh, LILIES.length);
+        gl.enable(gl.CULL_FACE);
+      }
 
       // The fireflies at night, adding light (and blooming); pollen by day.
       const fly = gpu.flies.program.color;
@@ -1616,9 +2321,9 @@ export default function createRiverScene(engine, init) {
 
       gl.useProgram(fly.program);
       gl.uniform1f(fly.uniforms.uTime, engine.still ? 0 : time);
-      gl.uniform1f(fly.uniforms.uSize, dark ? 0.04 : 0.018);
+      gl.uniform1f(fly.uniforms.uSize, dark ? 0.035 : 0.014);
       gl.uniform1f(fly.uniforms.uBlink, dark && !engine.still ? 1 : 0);
-      gl.uniform4f(fly.uniforms.uColor, dark ? 2.2 : 1, dark ? 2.6 : 0.98, dark ? 0.7 : 0.9, dark ? 0 : 0.75);
+      gl.uniform4f(fly.uniforms.uColor, dark ? 2.2 : 1, dark ? 2.6 : 0.98, dark ? 0.7 : 0.9, dark ? 0 : 0.7);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
@@ -1628,11 +2333,6 @@ export default function createRiverScene(engine, init) {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
 
-      const a = engine.camera.azimuth;
-
-      groundDraw.right[0] = Math.cos(a); groundDraw.right[2] = -Math.sin(a);
-      groundDraw.up[0] = -Math.sin(a); groundDraw.up[2] = -Math.cos(a);
-      ground.draw(groundDraw);
     },
     overlay(width, height) {
       writeTags();
