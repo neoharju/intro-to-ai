@@ -313,14 +313,12 @@ export const FISH = {
 };
 
 
-// The riverside's scenery as one static mesh, in the scene's units: stones, cattails with their leaves, bushes and
-// small flowers, each given as a list of placements on the ground. Stones: [x, y, z, sx, sy, sz, yaw, wet];
-// cattails: [x, y, z, height, lean, turn]; bushes: [x, y, z, size]; flowers: [x, y, z, height, kind (0 a daisy, 1 a
-// buttercup)]. Materials: 0 stone, 1 wet stone, 2 stems and leaves, 3 cattails' heads, 4 foliage, 5 light foliage,
-// 6 white petals, 7 yellow petals and hearts.
-export function riverside({ stones = [], cattails = [], bushes = [], flowers = [] }) {
+// The riverside's scenery as one static mesh, in the scene's units: stones, cattails with their leaves and small
+// flowers, each given as a list of placements on the ground. Stones: [x, y, z, sx, sy, sz, yaw, wet]; cattails: [x, y, z,
+// height, lean, turn]; flowers: [x, y, z, height, kind (0 a daisy, 1 a buttercup)]. Materials: 0 stone, 1 wet stone,
+// 2 stems and leaves, 3 cattails' heads, 4 white petals, 5 yellow petals and hearts. (The trees and bushes: foliage.js.)
+export function riverside({ stones = [], cattails = [], flowers = [] }) {
   const pebble = sphere(1, 14, 9);
-  const lump = sphere(1, 16, 10);
   const petal = sphere(1, 6, 4);
   const parts = [];
 
@@ -346,13 +344,6 @@ export function riverside({ stones = [], cattails = [], bushes = [], flowers = [
     }
   });
 
-  bushes.forEach(([x, y, z, size]) => {
-    [[0, 0.55, 0, 0.62], [0.45, 0.4, 0.15, 0.48], [-0.42, 0.42, 0.1, 0.5], [0.1, 0.36, 0.45, 0.46], [-0.15, 0.4, -0.4, 0.5],
-      [0.25, 0.86, -0.05, 0.42], [-0.22, 0.8, 0.15, 0.4]].forEach(([lx, ly, lz, r], k) => {
-      parts.push([lump, { at: [x + lx * size, y + ly * size, z + lz * size], scale: r * size }, [0, k % 3 === 1 ? 5 : 4]]);
-    });
-  });
-
   flowers.forEach(([x, y, z, height, kind]) => {
     parts.push([tube([[x, y, z], [x, y + height, z]], [0.0022, 0.0018], 4), {}, [0, 2]]);
 
@@ -362,56 +353,10 @@ export function riverside({ stones = [], cattails = [], bushes = [], flowers = [
       parts.push([petal, {
         at: [x + Math.sin(a) * 0.009, y + height + 0.002, z + Math.cos(a) * 0.009], scale: [0.0072, 0.002, 0.0044],
         turn: [0, a - Math.PI / 2, 0],
-      }, [0, kind ? 7 : 6]]);
+      }, [0, kind ? 5 : 4]]);
     }
 
-    parts.push([petal, { at: [x, y + height + 0.003, z], scale: [0.0048, 0.003, 0.0048] }, [0, kind ? 3 : 7]]);
-  });
-
-  return merge(parts);
-}
-
-// Trees for the banks behind, as one static mesh in the scene's units: a trunk that flares at its roots, leans and
-// tapers, a few boughs, and a crown of clumps (the scene gives the clumps fur, which turns them into foliage). Each
-// tree: [x, y, z, height, lean, turn]. Materials: 0 bark, 1 leaves, 2 lighter leaves.
-export function trees(list) {
-  const lump = sphere(1, 18, 12);
-  const parts = [];
-
-  list.forEach(([x, y, z, height, lean, turn], k) => {
-    const dx = Math.sin(turn) * lean;
-    const dz = Math.cos(turn) * lean;
-    const stem = t => [x + dx * t * t, y + height * 0.6 * t, z + dz * t * t];
-    const top = stem(1);
-
-    parts.push(
-      [tube([stem(0), stem(0.35), stem(0.7), stem(1)], [height * 0.045, height * 0.034, height * 0.026, height * 0.018], 10), {}, [0, 0]],
-      [tube([[x, y - 0.03, z], [x, y + height * 0.07, z]], [height * 0.075, height * 0.046], 10), {}, [0, 0]],
-    );
-
-    for (let b = 0; b < 4; b++) {
-      const a = turn + b * 1.7 + k * 0.9;
-      const start = stem(0.5 + 0.13 * b);
-      const reach = height * (0.2 + 0.04 * (b % 2));
-      const end = [start[0] + Math.sin(a) * reach, start[1] + height * 0.16, start[2] + Math.cos(a) * reach];
-      const middle = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + height * 0.02, (start[2] + end[2]) / 2];
-
-      parts.push([tube([start, middle, end], [height * 0.016, height * 0.012, height * 0.007], 6), {}, [0, 0]]);
-    }
-
-    // The crown: a broad dome of clumps round the top, and a few hanging lower at its edge.
-    const crown = [[0, 0.16, 0, 0.3], [0.22, 0.1, 0.06, 0.24], [-0.2, 0.12, 0.1, 0.25], [0.05, 0.12, 0.22, 0.24],
-      [-0.06, 0.1, -0.22, 0.25], [0.16, 0.28, -0.1, 0.2], [-0.14, 0.3, -0.04, 0.2], [0.02, 0.36, 0.08, 0.18],
-      [0.3, -0.04, -0.14, 0.17], [-0.3, -0.02, 0.18, 0.17], [0.12, -0.05, 0.3, 0.16]];
-
-    crown.forEach(([cx, cy, cz, r], c) => {
-      const a = turn + k;
-      const rx = cx * Math.cos(a) + cz * Math.sin(a);
-      const rz = -cx * Math.sin(a) + cz * Math.cos(a);
-
-      parts.push([lump, { at: [top[0] + rx * height, top[1] + cy * height, top[2] + rz * height], scale: [r * height, r * height * 0.82, r * height] },
-        [0, c % 3 === 1 ? 2 : 1]]);
-    });
+    parts.push([petal, { at: [x, y + height + 0.003, z], scale: [0.0048, 0.003, 0.0048] }, [0, kind ? 3 : 5]]);
   });
 
   return merge(parts);
