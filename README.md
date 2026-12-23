@@ -37,9 +37,10 @@ Compared with the original material:
 - **The notes in a new voice:** the prose of weeks 1–7, with their bonus and extra sections, is rewritten after
   the style of David Tong's lecture notes: each idea starts from the question it answers, is worked through
   concrete examples, and is argued in prose instead of bold labels and lists. The exercises (which must match the
-  official course), the formulas, code, tables, diagrams and figures are as they were, and so are the anchors of
-  the sections. The rewrite also corrected small factual slips, such as the longest wavelength of Week 5's
-  positional encoding, SRGAN against bicubic interpolation and where a random forest draws its features.
+  official course, and do so but for the PyTorch in two of them), the formulas, code, tables, diagrams and figures
+  are as they were, and so are the anchors of the sections. The rewrite also corrected small factual slips, such as
+  the longest wavelength of Week 5's positional encoding, SRGAN against bicubic interpolation and where a random
+  forest draws its features.
 - **PyTorch in the exercises:** the two exercises that used TensorFlow and Keras, on the activation functions
   (Week 4) and on the autoencoder (Week 5), use PyTorch here, with the complete script on the page. The tasks and
   the points are the same; the code and the exact numbers differ from the official course.
@@ -569,7 +570,9 @@ Every exercise has a "Done" switch in its header (`src/javascripts/progress.js`)
 exercises in its list of exercises and counts them under its title ("2 of 5 done"), and the front page shows a table of
 the weeks under the course schedule: the exercises marked done and the questions answered in the practice
 quiz. Like the quiz results, the marks stay in the browser (`localStorage`, key `introai-progress-v1`, by
-the stable anchors of the exercises); nothing is sent anywhere.
+the stable anchors of the exercises); nothing is sent anywhere. An exercise that gets a new name keeps its old
+anchor in `data-was` (`<div class="exercise" data-was="exercise-…">`), so that the readers' marks and the links to
+it stay.
 
 ## Shared parts and dates
 
