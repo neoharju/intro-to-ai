@@ -129,6 +129,7 @@ const REACH_DOWN = 0.36 * M;
 const STOWED = HULL.floor + 0.315;
 const TAU = 2 * Math.PI;
 const BLADES = 11000;
+const TUFTS = 4000;
 const REEDS = 900;
 const FLIES = 30;
 // A fish's leap, in seconds.
@@ -1047,7 +1048,7 @@ export default function createRiverScene(engine, init) {
   const water = new Float32Array(4);
   const sources = new Float32Array(SOURCES * 4);
   const worn = new Float32Array(12 * 4);
-  const blades = new Float32Array(BLADES * 8);
+  const blades = new Float32Array((BLADES + TUFTS) * 8);
   const reeds = new Float32Array(REEDS * 8);
   const lilies = new Float32Array(LILIES.flat());
   const flies = new Float32Array(FLIES * 4);
@@ -1098,11 +1099,14 @@ export default function createRiverScene(engine, init) {
   engine.reflection = { height: LEVEL };
 
   // The grass, the reeds and the fireflies, sown from a fixed seed: blades on the meadow (thinner on the worn ground,
-  // none where the four wait or step into the boat), reeds along the waterline (not in the boat's lane), and the
-  // fireflies' homes over the banks and the river.
+  // none where the four wait or step into the boat), reeds along the waterline (not in the boat's lane), the
+  // fireflies' homes over the banks and the river, and taller blades at the feet of the trees and bushes.
   (function sow() {
     const r = seeded(11);
     const near = (x, z, item, room) => Math.hypot(Math.abs(x) - SLOT[item][0], z - SLOT[item][1]) < room;
+    const blade = (o, x, z, height, lean) => {
+      blades.set([x, z, height, r() * Math.PI, r(), r(), lean || r() * 2 * Math.PI, 0.0035 + r() * 0.0035], o * 8);
+    };
     let k = 0;
 
     while (k < BLADES) {
@@ -1120,16 +1124,7 @@ export default function createRiverScene(engine, init) {
         continue;
       }
 
-      const o = k * 8;
-
-      blades[o] = x;
-      blades[o + 1] = z;
-      blades[o + 2] = (shoreward ? 0.025 : 0.034) + r() * 0.045;
-      blades[o + 3] = r() * Math.PI;
-      blades[o + 4] = r();
-      blades[o + 5] = r();
-      blades[o + 6] = r() * 2 * Math.PI;
-      blades[o + 7] = 0.0035 + r() * 0.0035;
+      blade(k, x, z, (shoreward ? 0.025 : 0.034) + r() * 0.045);
       k += 1;
     }
 
@@ -1162,6 +1157,18 @@ export default function createRiverScene(engine, init) {
       flies[i * 4 + 1] = -2.0 + r() * 3.6;
       flies[i * 4 + 2] = 0.12 + r() * 0.45;
       flies[i * 4 + 3] = r();
+    }
+
+    // Three blades of four stand at a tree, in tufts that lean away from it; the others at a bush.
+    const feet = [...SCENERY.grove, ...SCENERY.grove, ...SCENERY.grove, ...SCENERY.bushes];
+
+    for (let i = 0; i < TUFTS; i++) {
+      const [x, , z, size] = feet[i % feet.length];
+      const a = ((Math.floor(r() * 13) + r() ** 2) / 13) * TAU;
+      const out = r() ** 2;
+      const far = size * (i % feet.length < 3 * SCENERY.grove.length ? 0.064 + 0.06 * out : 0.75 + 0.5 * out);
+
+      blade(BLADES + i, x + Math.sin(a) * far, z + Math.cos(a) * far, 0.05 + (0.09 - 0.06 * out) * r(), a);
     }
   }());
 
@@ -2613,7 +2620,7 @@ export default function createRiverScene(engine, init) {
       gl.uniform3fv(grass.uniforms.uTip, c.tip);
       gl.uniform3fv(grass.uniforms.uDry, c.dry);
       gl.disable(gl.CULL_FACE);
-      drawMesh(gl, gpu.grass.mesh, BLADES);
+      drawMesh(gl, gpu.grass.mesh, BLADES + TUFTS);
       gl.uniform3fv(grass.uniforms.uBase, c.reedBase);
       gl.uniform3fv(grass.uniforms.uTip, c.reedTip);
       gl.uniform1f(grass.uniforms.uWind, engine.still ? 0 : 0.25);
