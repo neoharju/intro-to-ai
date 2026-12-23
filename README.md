@@ -47,10 +47,10 @@ Compared with the original material:
   week, from search algorithms and alpha-beta pruning to attention and Q-learning. The figures run the
   algorithms described in the text, in the browser; their code is in `src/javascripts/viz/`. A figure is
   built when it comes near the screen or when the browser is idle (`mountAll` in `viz/lib.js`), so it does
-  not hold up the loading of the page, and its animation runs only while it is on screen. Seven of them are
-  real-time 3D scenes drawn in a worker (see "The 3D figures" below): the search of Week 1, logistic regression
-  (Week 3), the multilayer perceptron (Week 4), Q-learning and the boids (Week 6), and the race of specification
-  gaming and model collapse (Week 7).
+  not hold up the loading of the page, and its animation runs only while it is on screen. Nine of them are
+  real-time 3D scenes drawn in a worker (see "The 3D figures" below): the river crossing and the search of Week 1,
+  logistic regression (Week 3), the multilayer perceptron (Week 4), Q-learning, the boids and dead reckoning
+  (Week 6), and the race of specification gaming and model collapse (Week 7).
 - **Practice quiz:** `quiz/` has 20 multiple-choice questions for each week and 11 from the 2025 sample
   exam, each with an explanation.
 - **Extra sections on cost and performance:** Weeks 4 and 5 end with optional sections on time and memory
@@ -103,7 +103,7 @@ Compared with the original material:
 
 ## The 3D figures
 
-Seven figures are drawn in 3D, where their ideas are spatial: logistic regression (Week 3) as the model's
+Nine figures are drawn in 3D, where their ideas are spatial: logistic regression (Week 3) as the model's
 probability over the plane of its two features, a ramp that turns and sharpens as the model trains, cut by a pane of
 glass at the height of the threshold, so that moving the threshold visibly changes nothing of the model, only which
 points (they sit on the surface at their predicted p) lie above the glass; Q-learning (Week 6) as a board of columns,
@@ -119,7 +119,15 @@ and Week 7's race as a small track that a kart drives, with the checkered finish
 glows while it is lit and fills a ring as it recharges, the race that we meant painted as a dashed line (it fades
 ahead once the kart leaves it), the route that the plan will drive as orange beads, and the value of the plan on every
 cell; and model collapse (Week 7) as a landscape of ridges, the distribution of each generation behind the next,
-from the original at the back to the newest in front, so that the tails erode generation after generation. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
+from the original at the back to the newest in front, so that the tails erode generation after generation; the river
+crossing of Week 1 as a diorama of two grassy banks with a river between them, where the farmer, the wolf, the goat
+and the cabbage are small sculpted pieces (the farmer in his hat, the wolf with ears and snout, the goat with horns
+and beard) that step into a rowing boat, cross and step out, the water ringing where the boat leaves and lands (the
+river is a shader: waves running downstream, shallows and foam along the banks, the studio reflected), a forbidden
+move making the two that would be left together flash red, and a tap on a piece or the boat making that move; and
+dead reckoning of Week 6 as six small rovers that drive the plan on a floor marked out in sides of 50 cm, leaving
+their trails, the plan dashed over them, the first rover flashing a beacon at each position fix with a line to the
+corner it aims for, and red lines from where each stopped back to the start. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
 fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
 without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`.
 
@@ -241,7 +249,8 @@ shadow })`, which puts the shared GLSL of `shaders.js` in front of the scene's o
 material model `shade()`, the soft shadows `shadowAt()`, and `writeColor()` for the HDR target) and makes the
 variant of the shadow pass, and `text`, batches of labels and numbers. `props.js` draws many copies of a mesh in
 one call (markers, arrows, an agent), `lines.js` lines of a given width in CSS pixels, `geometry.js` makes
-the meshes, and `spring.js` moves values on critically damped springs, as `createSpring` of `viz/lib.js` does on
+the meshes (and `shapes.js` turns profiles on a lathe and merges meshes into one, for figures such as the river's
+pieces), and `spring.js` moves values on critically damped springs, as `createSpring` of `viz/lib.js` does on
 the page.
 
 **Measuring.** With `introai-gl-debug` set to `1` in `localStorage`, each renderer records the intervals between
