@@ -1823,10 +1823,12 @@
         <figure class="viz" data-viz="logreg">
           <figcaption class="viz__caption">
             Two numerical features, and two classes, 0 and 1. The model is <span class="math">p = \sigma(\langle w, x \rangle + w_0)</span>,
-            trained by gradient descent on the mean log-loss (also called cross-entropy). The shading shows <span class="math">p</span>, and
-            the line marks where <span class="math">p</span> equals the threshold <span class="math">t</span>, which is where the logit
-            <span class="math">\langle w, x \rangle + w_0</span> equals <span class="math">\log\bigl(t / (1 - t)\bigr)</span>. Moving the threshold
-            doesn't change the model at all, only which of its predictions count as class 1. Here the accuracy is
+            trained by gradient descent on the mean log-loss (also called cross-entropy). The surface shows <span class="math">p</span> as its
+            height over the plane of the two features, and each point sits on it at its predicted <span class="math">p</span>. The glass is at
+            the height of the threshold <span class="math">t</span>: it cuts the surface along the decision line, where <span class="math">p</span>
+            equals <span class="math">t</span>, which is where the logit <span class="math">\langle w, x \rangle + w_0</span> equals
+            <span class="math">\log\bigl(t / (1 - t)\bigr)</span>. Moving the threshold moves the glass but doesn't change the model at all,
+            only which points lie above it and count as class 1. Here the accuracy is
             measured on the points shown; in practice, we would choose the threshold on a validation set.
           </figcaption>
         </figure>
