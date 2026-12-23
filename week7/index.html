@@ -351,7 +351,9 @@
             <span class="math">b</span> points each time the agent drives onto it while it is lit. The agent plans with
             value iteration, which finds exactly the moves with the highest discounted return
             (<a href="../week6/#policies-return">Week 6</a>): a point that comes one step later counts
-            <span class="math">\gamma = 0.9</span> times as much, and the race has no time limit. From the start,
+            <span class="math">\gamma = 0.9</span> times as much, and the race has no time limit. On the track, each cell shows its value under the plan,
+            the orange beads show the route that the plan will drive from where the kart is, and the dashed line is the
+            race that we meant. From the start,
             finishing is worth <span class="math">F\gamma^6</span>, while circling the bonus forever is worth
             <span class="math">b\gamma^4 / (1 - \gamma^4)</span>. So the agent stops finishing once
             <span class="math">b > F\gamma^2 (1 - \gamma^4) \approx 0.28\,F</span>: with 10 points for the finish,

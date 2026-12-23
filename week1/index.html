@@ -1816,7 +1816,9 @@
             <code>h</code> (greedy best-first) or by <code>cost + h</code> (A*). Here <code>h</code> is the Manhattan
             distance to the goal, the number of horizontal and vertical steps it would take if there were no walls. It
             never overestimates, because every move costs at least 1. Neighbours are added in the order up, right,
-            down, left. Drag S and G, draw walls or mud, and press <b>Compare all</b> to see how many nodes each method
+            down, left. On the board, a tile rises when the search takes it from <code>node_list</code>, bluer the later,
+            and glows for a moment, so that the front of the search shows: a ring for BFS, a probe for DFS, a beam
+            towards the goal for A*; the tiles still in <code>node_list</code> are edged in yellow. Drag S and G, draw walls or mud, and press <b>Compare all</b> to see how many nodes each method
             visits and what its path costs.
           </figcaption>
         </figure>
