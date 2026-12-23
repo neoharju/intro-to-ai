@@ -3,7 +3,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 precision highp sampler2DShadow;
-`;var o=`
+`;var t=`
 layout(std140) uniform Frame {
   mat4 uView;
   mat4 uProj;
@@ -26,7 +26,13 @@ layout(std140) uniform Frame {
                       // (world units), w: unused
   vec4 uSH[9];        // the studio's diffuse light as nine spherical harmonics (environment.js), ready to sum
 };
-`,t=`
+`,o=`
+vec3 irradiance(vec3 n) {
+  return max(uSH[0].rgb + uSH[1].rgb * n.y + uSH[2].rgb * n.z + uSH[3].rgb * n.x + uSH[4].rgb * (n.x * n.y)
+    + uSH[5].rgb * (n.y * n.z) + uSH[6].rgb * (3.0 * n.z * n.z - 1.0) + uSH[7].rgb * (n.x * n.z)
+    + uSH[8].rgb * (n.x * n.x - n.y * n.y), vec3(0.0));
+}
+`,a=`
 const float PI = 3.14159265359;
 
 struct Material {
@@ -72,13 +78,7 @@ vec2 envBRDF(float roughness, float NoV) {
 // How much of the studio a surface mirrors: a skin may lower it where something stands in the way of the reflection.
 float mirrored = 1.0;
 
-// The irradiance of the studio on a surface of normal n, from its spherical harmonics.
-vec3 irradiance(vec3 n) {
-  return max(uSH[0].rgb + uSH[1].rgb * n.y + uSH[2].rgb * n.z + uSH[3].rgb * n.x + uSH[4].rgb * (n.x * n.y)
-    + uSH[5].rgb * (n.y * n.z) + uSH[6].rgb * (3.0 * n.z * n.z - 1.0) + uSH[7].rgb * (n.x * n.z)
-    + uSH[8].rgb * (n.x * n.x - n.y * n.y), vec3(0.0));
-}
-
+${o}
 // The integral of a lobe times a normalized Gaussian of sharpness s2 around r.
 vec3 sgFiltered(vec4 lobe, vec3 amplitude, vec3 r, float s2) {
   float m = length(lobe.w * lobe.xyz + s2 * r);
@@ -211,14 +211,14 @@ vec3 shade(Material m, vec3 position, vec3 n, vec3 v, float shadow) {
 vec3 toLinear(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
-`,a=`
+`,r=`
 layout(location = 0) out vec4 outColor;
 
 void writeColor(vec3 color, float alpha) {
   color = max(color, vec3(0.0));
   outColor = vec4(color / (1.0 + max(max(color.r, color.g), color.b)), alpha);
 }
-`,r=`${e}
+`,i=`${e}
 out vec2 vUv;
 
 void main() {
@@ -226,7 +226,7 @@ void main() {
   vUv = p;
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }
-`,i=`${e}
+`,n=`${e}
 void main() {
 }
-`;export{e as a,o as b,t as c,a as d,r as e,i as f};
+`;export{e as a,t as b,o as c,a as d,r as e,i as f,n as g};

@@ -1,6 +1,6 @@
 // The river crossing of Week 1 in 3D: a stretch of a small river and its banks, a rowing boat, and the four of the
-// puzzle, all to the proportions of the real things (characters.js): the farmer, a man of 1.75 m in a straw hat, a
-// grey wolf, a white goat, and a cabbage. They are alive while they wait (the wolf pants and wags, the goat
+// puzzle, all to the proportions of the real things: the farmer (farmer/), a man of 1.75 m in a straw hat, a grey wolf
+// (wolf.js), a white goat (goat.js), and a cabbage (cabbage.js). They are alive while they wait (the wolf pants and wags, the goat
 // chews, the cabbage's leaves stir). When the state changes by a crossing they go down to the boat at the pace of
 // the real things (motion.js): an animal leaps in over the rower's thwart and hops over the other to the far end;
 // the farmer steps in, walks to his thwart, turns and sits down facing the bank they leave (the boat has a rowing
@@ -37,7 +37,7 @@
 // has been eaten).
 import { GOAL, ITEMS, meals, moves, side } from '../../river-core';
 import { CABBAGE } from '../cabbage';
-import { BOAT, FISH, HULL, OAR, ROWING, lilyMesh, oarlock, riverside } from '../characters';
+import { BOAT, FISH, HULL, OAR, ROWING, lilyMesh, oarlock } from '../characters';
 import { FARMER } from '../farmer';
 import { createFigure } from '../figures';
 import { GOAT } from '../goat';
@@ -47,6 +47,8 @@ import { quad } from '../geometry';
 import { createGrove } from '../foliage';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from '../gpu';
 import { linearRgb, srgbRgb } from '../math';
+import { createMeadow, TURF } from '../meadow';
+import { RIVERSIDE } from '../riverside';
 import { FRAME, FULLSCREEN, HEADER } from '../shaders';
 import { WOLF } from '../wolf';
 
@@ -128,8 +130,8 @@ const REACH_DOWN = 0.36 * M;
 // How high the oars lie on the thwarts, stowed (the boat's metres).
 const STOWED = HULL.floor + 0.315;
 const TAU = 2 * Math.PI;
-const BLADES = 11000;
-const TUFTS = 4000;
+const TUFTS = 9500;
+const FEET = 480;
 const REEDS = 900;
 const FLIES = 30;
 // A fish's leap, in seconds.
@@ -305,6 +307,15 @@ function roomy(x, z, room) {
     && !(Math.abs(z - BOAT_Z) < 0.6 && Math.abs(x) < EMBARK + 0.25);
 }
 
+// How trodden the grass is at (x, z), from 0 to 1: most where the four wait, less along the ways they walk to the boat.
+function trodden(x, z) {
+  const s = Math.sign(x) || 1;
+  const near = ITEMS.reduce((least, item) => Math.min(least, Math.hypot(x - s * SLOT[item][0], z - SLOT[item][1]),
+    0.08 + 1.3 * fromSegment(x, z, s * SLOT[item][0], SLOT[item][1], s * EMBARK, BOAT_Z)), Math.hypot(x - s * EMBARK, z - BOAT_Z));
+
+  return Math.max(0, Math.min(1, 1.25 - near / 0.2));
+}
+
 // The scenery's places: stones at the waterline and in the shallows and a few in the grass, cattails in clumps at
 // the water's edge, bushes, flowers in the grass, and trees behind.
 const SCENERY = (function layout() {
@@ -362,13 +373,19 @@ const SCENERY = (function layout() {
     bushes.push([s * 3.2, ground(s * 3.2, -1.2), -1.2, 0.3], [s * 2.15, ground(s * 2.15, -2.05), -2.05, 0.24],
       [s * 3.15, ground(s * 3.15, 1.35), 1.35, 0.27]);
 
-    for (let k = 0, tries = 0; k < 26 && tries < 900; tries++) {
-      const x = s * (W + 0.35 + random() * 1.9);
-      const z = -2.2 + random() * 4.1;
-      const nearBush = bushes.some(([bx, , bz, size]) => Math.hypot(x - bx, z - bz) < size * 1.7);
+    // The flowers keep company: a dozen patches, each of one kind.
+    for (let k = 0, tries = 0; k < 12 && tries < 900; tries++) {
+      const [px, pz] = [s * (W + 0.45 + random() * 1.9), -2.4 + random() * 4.4];
+      const kind = random() < 0.45 ? 1 : 0;
 
-      if (roomy(x, z, 0.2) && !nearBush) {
-        flowers.push([x, ground(x, z), z, 0.05 + random() * 0.03, random() < 0.4 ? 1 : 0]);
+      if (roomy(px, pz, 0.16) && !bushes.some(([bx, , bz, size]) => Math.hypot(px - bx, pz - bz) < size * 1.7)) {
+        for (let j = 0, most = 4 + Math.floor(random() * 8); j < most; j++) {
+          const [a, far] = [random() * TAU, 0.2 * random() ** 0.7];
+          const [x, z] = [px + Math.sin(a) * far, pz + Math.cos(a) * far];
+
+          flowers.push([x, ground(x, z), z, 0.045 + random() * 0.03, kind]);
+        }
+
         k += 1;
       }
     }
@@ -479,6 +496,27 @@ float meadowSun(vec3 world, vec3 n) {
 }
 `;
 
+// The same for the blades of the grass, which are lit at their vertices: from four places in the shadow map.
+const SUNLIT = `
+uniform sampler2DShadow uShadowMap;
+
+float sunlit(vec3 world) {
+  vec3 c = (uLightViewProj * vec4(world, 1.0)).xyz;
+  vec3 q = c * 0.5 + vec3(0.5, 0.5, 0.5 - uShadow.y);
+  vec2 r = vec2(2.6, 1.1) * uShadow.x;
+  float side = max(abs(c.x), abs(c.y));
+  float shade = smoothstep(0.62, 0.95, sheltered(world.xz + uLightDir.xz * 1.5));
+
+  if (uShadow.z < 0.5 || side > 0.98) {
+    return shade;
+  }
+
+  return mix(0.25 * (texture(uShadowMap, vec3(q.xy + r, q.z)) + texture(uShadowMap, vec3(q.xy - r, q.z))
+    + texture(uShadowMap, vec3(q.xy + r.yx * vec2(1.0, -1.0), q.z)) + texture(uShadowMap, vec3(q.xy - r.yx * vec2(1.0, -1.0), q.z))),
+    shade, smoothstep(0.8, 0.98, side));
+}
+`;
+
 const GROUND_VERTEX = `
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
@@ -496,59 +534,102 @@ void main() {
 }
 `;
 
-// The ground: meadow (worn to soil where the four wait and walk, and on the steeper slopes), mud and pebbles at the
-// waterline, darker and glossy where wet, and sand under the water.
+// The ground: turf (meadow.js), worn where the four wait and walk so that the earth shows between its blades, first where
+// they are low; towards the water it frays into earth, and that into sand and gravel, darker and glossy where wet.
 const GROUND_FRAGMENT = `
 in vec3 vWorld;
 in vec3 vNormal;
-uniform vec3 uGrass;
 uniform vec3 uSoil;
 uniform vec3 uMud;
 uniform vec3 uSand;
 uniform vec3 uStone;
 uniform vec4 uWorn[12];
-${NOISE}
+${NOISE}${TURF}
 ${GROUND}${MEADOW}
+// Pebbles strewn on the ground, a grid of them: how far p is inside the nearest (1 its middle, 0 its edge, less than 0 outside
+// it), its number, its slope.
+vec4 pebbles(vec2 p) {
+  vec4 best = vec4(-9.0, 0.0, 0.0, 0.0);
+
+  for (int k = 0; k < 9; k++) {
+    vec2 c = floor(p) + vec2(k % 3 - 1, k / 3 - 1);
+    vec3 own = vec3(hash(c), hash(c + 17.3), hash(c + 41.7));
+    vec2 d = p - c - 0.2 - 0.6 * own.xy;
+    vec2 way = vec2(cos(own.z * 6.283), sin(own.z * 6.283));
+    float size = 0.2 + 0.4 * own.x * own.z + 0.12 * own.y;
+    vec2 q = vec2(dot(d, way), 1.4 * dot(d, vec2(-way.y, way.x))) / size;
+    float inside = 1.0 - dot(q, q);
+
+    best = inside > best.x ? vec4(inside, own.y, d / size) : best;
+  }
+
+  return best;
+}
+
 void main() {
-  vec3 n = normalize(vNormal);
+  vec3 smoothly = normalize(vNormal);
   vec3 v = normalize(uCamera.xyz - vWorld);
   vec2 p = vWorld.xz;
   float above = vWorld.y - ${f(LEVEL)};
-  float tuft = noise(p * 9.0) * 0.6 + noise(p * 31.0) * 0.4;
-  float patchy = smoothstep(0.58, 0.82, noise(p * 2.2 + 3.0));
-  float worn = 0.0;
+  float pixel = max(length(dFdx(p)), length(dFdy(p)));
+  float crumbs = noise(p * 24.0) * 0.3 + noise(p * 67.0) * 0.4 + mix(noise(p * 151.0), 0.5, smoothstep(0.2, 0.6, pixel * 151.0)) * 0.3;
+  float ragged = 0.03 * (noise(p * 7.0) - 0.5) + 0.03 * (noise(p * 23.0) - 0.5);
+  Turf grass = turf(p, sward(p));
+  // How bare the ground is.
+  float bare = smoothstep(0.2, 0.6, 1.0 - smoothly.y);
 
   for (int i = 0; i < 12; i++) {
     vec4 w = uWorn[i];
 
-    worn = max(worn, w.w * (1.0 - smoothstep(w.z * 0.35, w.z, length(p - w.xy))));
+    bare = max(bare, w.w * (1.0 - smoothstep(w.z * 0.35, w.z, length(p - w.xy))));
   }
 
-  float slope = 1.0 - n.y;
-  vec3 meadow = uGrass * (0.55 + 0.35 * tuft);
-  vec3 soil = uSoil * (0.78 + 0.32 * tuft);
-  vec3 albedo = mix(meadow, soil, clamp(worn * 0.75 + patchy * 0.3 + smoothstep(0.18, 0.5, slope) * 0.7, 0.0, 1.0));
-  float pebbles = smoothstep(0.62, 0.8, noise(p * 41.0)) * (0.5 + 0.5 * noise(p * 6.0));
-  vec3 shore = mix(uMud * (0.85 + 0.3 * tuft), uStone * (0.8 + 0.4 * noise(p * 77.0)), pebbles);
+  bare = max(bare, 1.0 - smoothstep(0.02, 0.085, above + ragged));
 
-  albedo = mix(albedo, shore, 1.0 - smoothstep(0.015, 0.075, above));
-  albedo = mix(albedo, uSand * (0.85 + 0.25 * tuft), 1.0 - smoothstep(-0.03, 0.0, above));
+  float grown = smoothstep(-0.14, 0.14, grass.light * 0.75 + 0.12 - 1.1 * bare + 0.25 * (crumbs - 0.5));
+  // The earth, and the sand and the gravel at the water.
+  float beach = 1.0 - smoothstep(0.015, 0.05, above + 0.7 * ragged);
+  vec3 earth = mix(mix(uSoil, uMud, 0.35 + 0.4 * noise(p * 5.0)), uSand * vec3(0.8, 0.77, 0.72), beach) * (0.5 + 0.85 * crumbs);
+  vec3 n = smoothly;
 
-  float wet = 1.0 - smoothstep(0.0, 0.035, above);
+  if (above < 0.14 && grown < 0.99) {
+    // (Gravel finer than the pixels is only its mean.)
+    vec4 fine = pebbles(p * 83.0 + 7.0);
+    vec4 coarse = pebbles(p * 34.0);
+    float strewn = noise(p * 4.3 + 9.0);
+
+    earth *= 1.0 - 0.35 * strewn;
+
+    for (int k = 0; k < 2; k++) {
+      vec4 one = k == 0 ? fine : coarse;
+      float sharp = pixel * (k == 0 ? 83.0 : 34.0);
+      float strong = step(one.y, k == 0 ? 0.45 + 0.5 * strewn : 0.2 + 0.6 * strewn) * (1.0 - 0.75 * smoothstep(0.25, 0.6, sharp));
+      float there = strong * smoothstep(-2.0 * sharp, max(0.1, 2.0 * sharp), one.x);
+      vec3 rock = mix(uStone, uSand, 0.6 * fract(one.y * 7.3)) * mix(0.4, 1.15, fract(one.y * 13.7));
+
+      // (In the shade at its foot; on it the light changes from side to side.)
+      earth *= 1.0 - 0.5 * strong * smoothstep(-1.1, 0.0, one.x);
+      earth = mix(earth, rock * (0.8 + 0.4 * crumbs) * mix(0.55, 1.0, smoothstep(0.0, 0.5, one.x)), there);
+      n = normalize(n + vec3(one.z, 0.0, one.w) * 1.5 * there);
+    }
+  }
+
+  float wet = 1.0 - smoothstep(0.004, 0.03, above + 0.3 * ragged);
   Material m;
 
-  m.albedo = albedo * mix(1.0, 0.6, wet);
-  m.roughness = mix(0.93, 0.32, wet);
+  m.albedo = mix(earth * mix(1.0, 0.55, wet), grass.albedo, grown);
+  m.roughness = mix(mix(0.92, 0.3, wet), 0.8, grown);
   m.metalness = 0.0;
   m.emissive = vec3(0.0);
-  m.ao = sheltered(p);
-  writeColor(mix(uFog.rgb, shade(m, vWorld, n, v, meadowSun(vWorld, n)), edgeFade(p)), 1.0);
+  m.ao = sheltered(p) * mix(1.0, 0.45 + 0.5 * min(grass.light, 1.0), grown);
+  mirrored = mix(0.7, 0.3, grown);
+  n = normalize(mix(n, vec3(smoothly.x, 0.0, smoothly.z) + grass.n, grown));
+  writeColor(mix(uFog.rgb, shade(m, vWorld, n, v, meadowSun(vWorld, smoothly)), edgeFade(p)), 1.0);
 }
 `;
 
-// A blade of grass (or a reed) standing on the ground: a tapered strip, bent by its own lean and by gusts of wind
-// that travel downstream.
-const GRASS_VERTEX = `
+// A reed: a tapered strip, bent by its own lean and by gusts of wind that travel downstream.
+const REED_VERTEX = `
 layout(location = 0) in vec3 aPosition;
 layout(location = 3) in vec4 aBlade;
 layout(location = 4) in vec4 aVary;
@@ -581,7 +662,7 @@ void main() {
 }
 `;
 
-const GRASS_FRAGMENT = `
+const REED_FRAGMENT = `
 in vec3 vWorld;
 in vec3 vNormal;
 in float vHeight;
@@ -1031,7 +1112,7 @@ export default function createRiverScene(engine, init) {
   const oarMesh = OAR.mesh();
   const oars = [createFigure(engine, oarMesh), createFigure(engine, oarMesh)];
   const fish = createFigure(engine, FISH.mesh());
-  const scenery = createFigure(engine, riverside(SCENERY), { twoSided: true });
+  const scenery = RIVERSIDE.create(engine, SCENERY, LEVEL);
   const grove = createGrove(engine, { trees: SCENERY.grove, bushes: SCENERY.bushes });
   // The heightmap's data: at each point of the grid the ground's height and the light that the trees and bushes let through.
   const land = new Float32Array(HEIGHTS.length * 2);
@@ -1048,7 +1129,6 @@ export default function createRiverScene(engine, init) {
   const water = new Float32Array(4);
   const sources = new Float32Array(SOURCES * 4);
   const worn = new Float32Array(12 * 4);
-  const blades = new Float32Array((BLADES + TUFTS) * 8);
   const reeds = new Float32Array(REEDS * 8);
   const lilies = new Float32Array(LILIES.flat());
   const flies = new Float32Array(FLIES * 4);
@@ -1098,34 +1178,52 @@ export default function createRiverScene(engine, init) {
   engine.bounds.radius = 3.7;
   engine.reflection = { height: LEVEL };
 
-  // The grass, the reeds and the fireflies, sown from a fixed seed: blades on the meadow (thinner on the worn ground,
-  // none where the four wait or step into the boat), reeds along the waterline (not in the boat's lane), the
-  // fireflies' homes over the banks and the river, and taller blades at the feet of the trees and bushes.
-  (function sow() {
+  // The grass, the reeds and the fireflies, sown from a fixed seed: tufts over the meadow (long in one place and short in
+  // another, low where the four wait and walk, sparse towards the water and in the mist), and taller ones at the feet of
+  // the trees and bushes; reeds along the waterline (not in the boat's lane), and the fireflies' homes over the banks and
+  // the river.
+  const tufts = (function sow() {
     const r = seeded(11);
-    const near = (x, z, item, room) => Math.hypot(Math.abs(x) - SLOT[item][0], z - SLOT[item][1]) < room;
-    const blade = (o, x, z, height, lean) => {
-      blades.set([x, z, height, r() * Math.PI, r(), r(), lean || r() * 2 * Math.PI, 0.0035 + r() * 0.0035], o * 8);
+    const lots = [[], []];
+    const tuft = (x, z, height, apart, lean, turn = r() * TAU, dry = 0) => {
+      lots[Math.abs(x - centre(z)) < W + 0.36 ? 0 : 1].push(x, z, height, turn, r(), apart, lean, dry);
     };
     let k = 0;
 
-    while (k < BLADES) {
-      const x = (r() - 0.5) * 7.4;
-      const z = -2.9 + r() * 5.2;
-      const g = groundHeight(x, z);
+    while (k < TUFTS) {
+      const x = (r() - 0.5) * 8.6;
+      const z = -4.4 + r() * 7.0;
+      const above = groundHeight(x, z) - LEVEL;
+      const low = trodden(x, z);
+      const long = clamp01(1.4 * noise2(x * 1.3 + 4, z * 1.3) + 0.7 * noise2(x * 4.2, z * 4.2) - 0.55);
 
-      if (g < LEVEL + 0.012 || ITEMS.some(item => near(x, z, item, 0.13)) || Math.hypot(Math.abs(x) - EMBARK, z - BOAT_Z) < 0.16) {
+      if (above < 0.01 + 0.08 * noise2(x * 7, z * 7) || r() < 0.45 * low + (above < 0.09 ? 0.35 : 0) + (z < -2.6 ? 0.4 : 0)) {
         continue;
       }
 
-      const shoreward = g < LEVEL + 0.07;
-
-      if ((shoreward && r() < 0.6) || (!roomy(x, z, 0.12) && r() < 0.55)) {
-        continue;
-      }
-
-      blade(k, x, z, (shoreward ? 0.025 : 0.034) + r() * 0.045);
+      tuft(x, z, (0.03 + 0.034 * long + 0.008 * r()) * (1 - 0.68 * low), 0.012 + 0.022 * r(), 0.45 + 0.6 * r());
       k += 1;
+    }
+
+    // Where the four stand it is short and close, and their feet are in it.
+    ITEMS.forEach(item => [-1, 1].forEach(s => {
+      for (let i = 0; i < 90; i++) {
+        const [a, far] = [r() * TAU, 0.21 * Math.sqrt(r())];
+
+        tuft(s * SLOT[item][0] + Math.sin(a) * far, SLOT[item][1] + Math.cos(a) * far, 0.015 + 0.011 * r() + 0.04 * far, 0.014, 0.35 + 0.5 * r());
+      }
+    }));
+
+    // Three of four stand at a tree and lean away from it; the others at a bush.
+    const feet = [...SCENERY.grove, ...SCENERY.grove, ...SCENERY.grove, ...SCENERY.bushes];
+
+    for (let i = 0; i < FEET; i++) {
+      const [x, , z, size] = feet[i % feet.length];
+      const a = r() * TAU;
+      const out = r() ** 2;
+      const far = size * (i % feet.length < 3 * SCENERY.grove.length ? 0.064 + 0.06 * out : 0.75 + 0.5 * out);
+
+      tuft(x + Math.sin(a) * far, z + Math.cos(a) * far, 0.06 + (0.08 - 0.05 * out) * r(), 0.012, 0.5);
     }
 
     k = 0;
@@ -1159,18 +1257,9 @@ export default function createRiverScene(engine, init) {
       flies[i * 4 + 3] = r();
     }
 
-    // Three blades of four stand at a tree, in tufts that lean away from it; the others at a bush.
-    const feet = [...SCENERY.grove, ...SCENERY.grove, ...SCENERY.grove, ...SCENERY.bushes];
-
-    for (let i = 0; i < TUFTS; i++) {
-      const [x, , z, size] = feet[i % feet.length];
-      const a = ((Math.floor(r() * 13) + r() ** 2) / 13) * TAU;
-      const out = r() ** 2;
-      const far = size * (i % feet.length < 3 * SCENERY.grove.length ? 0.064 + 0.06 * out : 0.75 + 0.5 * out);
-
-      blade(BLADES + i, x + Math.sin(a) * far, z + Math.cos(a) * far, 0.05 + (0.09 - 0.06 * out) * r(), a);
-    }
+    return lots.map(lot => new Float32Array(lot));
   }());
+  const meadow = createMeadow(engine, { land: `${NOISE}${GROUND}${SUNLIT}`, tufts });
 
   // The worn ground: where each of the four waits on each bank, where they step into the boat, and the way between.
   [...ITEMS.flatMap(item => [-1, 1].map(s => [s * SLOT[item][0], SLOT[item][1], 0.17, 0.25])),
@@ -1184,24 +1273,20 @@ export default function createRiverScene(engine, init) {
   // diagram), the rest natural; the materials' detail and fur.
   function theme() {
     const { colors, dark } = engine;
-    const green = lin(colour('c', dark ? '#4ade80' : '#15803d'));
-    const meadow = dark ? [0.03, 0.07, 0.035] : lin('#5f9f3c');
+    const night = hex => lin(hex).map((v, i) => v * (dark ? [0.36, 0.52, 0.62][i] : 1));
 
-    c.grass = mixed(meadow, green, 0.15);
     c.soil = lin(dark ? '#3a2b20' : '#7a5c3e');
     c.mud = lin(dark ? '#251c15' : '#4d3b2b');
     c.sand = lin(dark ? '#5f513d' : '#c2a87c');
     c.stone = lin(dark ? '#55524e' : '#8e8a84');
     c.weed = lin(dark ? '#16261a' : '#3e5a2e');
-    c.base = c.grass.map(v => v * (dark ? 0.5 : 0.42));
-    c.tip = c.grass.map((v, i) => v * 1.15 + (dark ? 0.01 : 0.05) * (i === 2 ? 0 : 1));
-    c.dry = lin(dark ? '#5c5a2c' : '#c9b46a');
-    c.reedBase = mixed(c.grass, lin('#557a2a'), 0.5).map(v => v * 0.5);
-    c.reedTip = mixed(c.grass, lin('#c9b46a'), dark ? 0.2 : 0.35);
+    c.reedBase = night('#3f5426');
+    c.reedTip = night('#97a35c');
+    c.reedDry = night('#c9b46a');
     c.scatter = lin(dark ? '#0d2b2c' : '#2f6058');
     c.absorb = [1.55, 0.62, 0.72];
     c.foam = dark ? [0.5, 0.56, 0.62] : [0.95, 0.97, 1.0];
-    c.pad = mixed(c.grass, lin('#3f7f2f'), 0.4).map(v => v * 0.85);
+    c.pad = dark ? [0.0351, 0.1584, 0.0414] : [0.0671, 0.239, 0.0328];
     c.petal = lin(dark ? '#f1dbe6' : '#fff0f5').map(v => v * (dark ? 0.8 : 1));
     c.heart = lin('#f3c63c');
     c.red = lin(colors.red);
@@ -1232,17 +1317,9 @@ export default function createRiverScene(engine, init) {
     fish.material(2, { color: lin('#d27a40'), roughness: 0.5, translucency: 0.5 });
     fish.material(3, { color: lin('#101012'), roughness: 0.1 });
 
-    // The riverside: stones (glossy where wet), reeds and cattails, flowers.
-    const stem = mixed(c.grass, lin('#557a2a'), 0.5);
-
-    scenery.material(0, { color: lin(dark ? '#77777a' : '#a4a29d'), roughness: 0.85, detail: [8, 30, 0.002, 0] });
-    scenery.material(1, { color: lin(dark ? '#565b62' : '#7c7f84'), roughness: 0.3, detail: [8, 30, 0.0015, 0] });
-    scenery.material(2, { color: stem, roughness: 0.6, translucency: 0.4 });
-    scenery.material(3, { color: lin(dark ? '#5b3a22' : '#6e4426'), roughness: 0.9, sheen: 0.4 });
-    scenery.material(4, { color: lin(dark ? '#d9d6e6' : '#ffffff'), roughness: 0.5, translucency: 0.5 });
-    scenery.material(5, { color: lin('#f2c230'), roughness: 0.45, glow: dark ? 0.08 : 0 });
-
+    RIVERSIDE.dress(scenery, dark);
     grove.dress(dark);
+    meadow.dress(dark);
 
     const rim = dark ? [0.05, 0.08, 0.16] : [0, 0, 0];
 
@@ -2402,19 +2479,18 @@ export default function createRiverScene(engine, init) {
         width: GX + 1, height: GZ + 1, internalFormat: gl.RG16F, format: gl.RG, type: gl.FLOAT, data: land,
       });
       const instanced = (buffer, stride, attributes) => ({ buffer, stride, attributes });
-      const bladeAttributes = [{ location: 3, size: 4, offset: 0 }, { location: 4, size: 4, offset: 16 }];
 
       gpu = {
         groundMap,
         ground: {
           mesh: createMesh(gl, groundMesh()),
-          program: engine.program({ vertex: GROUND_VERTEX, fragment: GROUND_FRAGMENT, samplers: { uGround: 8 } }),
+          program: engine.program({ vertex: GROUND_VERTEX, fragment: GROUND_FRAGMENT, samplers: { uGround: 8, ...meadow.samplers } }),
         },
-        grass: {
-          mesh: createMesh(gl, bladeMesh(), instanced(createBuffer(gl, gl.ARRAY_BUFFER, blades), 32, bladeAttributes)),
-          program: engine.program({ vertex: GRASS_VERTEX, fragment: GRASS_FRAGMENT, samplers: { uGround: 8 } }),
+        reeds: {
+          mesh: createMesh(gl, bladeMesh(), instanced(createBuffer(gl, gl.ARRAY_BUFFER, reeds), 32,
+            [{ location: 3, size: 4, offset: 0 }, { location: 4, size: 4, offset: 16 }])),
+          program: engine.program({ vertex: REED_VERTEX, fragment: REED_FRAGMENT, samplers: { uGround: 8 } }),
         },
-        reeds: createMesh(gl, bladeMesh(), instanced(createBuffer(gl, gl.ARRAY_BUFFER, reeds), 32, bladeAttributes)),
         water: {
           mesh: createMesh(gl, plane(80, 200)),
           program: engine.program({
@@ -2439,6 +2515,7 @@ export default function createRiverScene(engine, init) {
       sim = createSim();
       caustics = createCaustics();
       all.forEach(figure => figure.gpu());
+      meadow.gpu();
       pending = 1;
       changed = true;
     },
@@ -2586,7 +2663,7 @@ export default function createRiverScene(engine, init) {
         const u = entry.uniforms;
 
         gl.useProgram(entry.program);
-        gl.uniform3fv(u.uGrass, c.grass);
+        meadow.bind(u);
         gl.uniform3fv(u.uSoil, c.soil);
         gl.uniform3fv(u.uMud, c.mud);
         gl.uniform3fv(u.uSand, c.sand);
@@ -2610,22 +2687,19 @@ export default function createRiverScene(engine, init) {
         return;
       }
 
-      const grass = gpu.grass.program.color;
+      meadow.draw(pass);
 
-      gl.useProgram(grass.program);
-      gl.uniform1f(grass.uniforms.uTime, engine.still ? 0 : time);
-      gl.uniform1f(grass.uniforms.uWind, engine.still ? 0 : 0.4);
-      gl.uniform1f(grass.uniforms.uLean, 0.35);
-      gl.uniform3fv(grass.uniforms.uBase, c.base);
-      gl.uniform3fv(grass.uniforms.uTip, c.tip);
-      gl.uniform3fv(grass.uniforms.uDry, c.dry);
+      const reed = gpu.reeds.program.color;
+
+      gl.useProgram(reed.program);
+      gl.uniform1f(reed.uniforms.uTime, engine.still ? 0 : time);
+      gl.uniform1f(reed.uniforms.uWind, engine.still ? 0 : 0.25);
+      gl.uniform1f(reed.uniforms.uLean, 0.2);
+      gl.uniform3fv(reed.uniforms.uBase, c.reedBase);
+      gl.uniform3fv(reed.uniforms.uTip, c.reedTip);
+      gl.uniform3fv(reed.uniforms.uDry, c.reedDry);
       gl.disable(gl.CULL_FACE);
-      drawMesh(gl, gpu.grass.mesh, BLADES + TUFTS);
-      gl.uniform3fv(grass.uniforms.uBase, c.reedBase);
-      gl.uniform3fv(grass.uniforms.uTip, c.reedTip);
-      gl.uniform1f(grass.uniforms.uWind, engine.still ? 0 : 0.25);
-      gl.uniform1f(grass.uniforms.uLean, 0.2);
-      drawMesh(gl, gpu.reeds, REEDS);
+      drawMesh(gl, gpu.reeds.mesh, REEDS);
       gl.enable(gl.CULL_FACE);
 
       if (!reflection) {
