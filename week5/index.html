@@ -94,7 +94,7 @@
           <p class="page-hero__eyebrow"><b>Week 5</b><span>of 7</span></p>
           <h1 class="page-hero__title">Modern Architectures and Foundation-Model Applications</h1>
           <ul class="page-hero__meta" aria-label="About this page">
-            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 11 min read</li>
+            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 14 min read</li>
             <li><i class="fa fa-pencil" aria-hidden="true"></i>6 exercises</li>
             <li class="page-hero__progress"><i class="fa fa-check" aria-hidden="true"></i>0 of 6 done</li>
           </ul>
@@ -141,7 +141,7 @@
             <a class="exercise-list__link" href="#exercises" aria-label="Exercise 2: Running a Local Language Model with Ollama (0.5p)"><span class="exercise-list__number">2</span><span class="exercise-list__name">Running a Local Language Model with Ollama</span><span class="points-pill">0.5p</span></a>
             <a class="exercise-list__link" href="#exercises" aria-label="Exercise 3: NanoGPT: Generating Text with a Pre-trained Model (1p)"><span class="exercise-list__number">3</span><span class="exercise-list__name">NanoGPT: Generating Text with a Pre-trained Model</span><span class="points-pill">1p</span></a>
             <a class="exercise-list__link" href="#exercises" aria-label="Exercise 4: Bonus Exercise 4: NanoGPT Fine-Tuning on Shakespeare (0p)"><span class="exercise-list__number">4</span><span class="exercise-list__name">Bonus Exercise 4: NanoGPT Fine-Tuning on Shakespeare</span><span class="points-pill">0p</span></a>
-            <a class="exercise-list__link" href="#exercises" aria-label="Exercise 5: Exploring a Simple Autoencoder with TensorFlow (2p)"><span class="exercise-list__number">5</span><span class="exercise-list__name">Exploring a Simple Autoencoder with TensorFlow</span><span class="points-pill">2p</span></a>
+            <a class="exercise-list__link" href="#exercises" aria-label="Exercise 5: Exploring a Simple Autoencoder with PyTorch (2p)"><span class="exercise-list__number">5</span><span class="exercise-list__name">Exploring a Simple Autoencoder with PyTorch</span><span class="points-pill">2p</span></a>
             <a class="exercise-list__link" href="#exercises" aria-label="Exercise 6: Detecting AI-Generated Images (1.5p)"><span class="exercise-list__number">6</span><span class="exercise-list__name">Detecting AI-Generated Images</span><span class="points-pill">1.5p</span></a>
           </div>
 
@@ -2569,7 +2569,7 @@ I do this to you:</pre>
           <div class="exercise__header">
             <a data-bs-toggle="collapse" class="exercise__toggle">
               <i class="fa fa-pencil exercise__icon"></i>
-              <h1 class="exercise__heading">Exploring a Simple Autoencoder with TensorFlow (2p)</h1>
+              <h1 class="exercise__heading">Exploring a Simple Autoencoder with PyTorch (2p)</h1>
               <i class="fa fa-caret-down exercise__arrow"></i>
             </a>
           </div>
@@ -2577,23 +2577,91 @@ I do this to you:</pre>
           <div class="collapse">
             <div class="exercise__body">
               <p>
-                This exercise uses TensorFlow's complete
-                <a href="https://www.tensorflow.org/tutorials/generative/autoencoder"
-                  target="_blank" rel="noopener">Intro to Autoencoders</a>
-                tutorial. Open it in Google Colab using the
-                <i>Run in Google Colab</i> link at the top of the tutorial. You do
-                not need to create a notebook or implement the model from scratch.
+                This exercise uses the complete PyTorch script below, so you do not
+                need to implement the model from scratch. The script trains an
+                autoencoder on Fashion-MNIST, a set of 28 &times; 28 grey-scale images
+                of clothes, shoes and bags. After each epoch it prints the training and the
+                validation loss, and at the end it compares ten test images with
+                their reconstructions:
               </p>
+              <pre class="sh_python code-highlight"><code>import matplotlib.pyplot as plt
+import torch
+from torch import nn
+from torch.utils.data import DataLoader
+from torchvision.datasets import FashionMNIST
+
+latent_dim = 64   # how many numbers the encoder keeps of each image
+
+torch.manual_seed(1)   # the same random numbers in every run
+device = "cpu"         # or the GPU, if there is one
+if torch.accelerator.is_available():
+    device = torch.accelerator.current_accelerator()
+
+# Fashion-MNIST is downloaded on the first run. Pixel values 0-255 -&gt; 0-1.
+# Only the images are used, not their class labels
+x_train = FashionMNIST("data", train=True, download=True).data / 255
+x_test = FashionMNIST("data", train=False, download=True).data / 255
+loader = DataLoader(x_train, batch_size=32, shuffle=True)
+
+encoder = nn.Sequential(
+    nn.Flatten(),                 # an image as one long row of numbers
+    nn.Linear(784, latent_dim),
+    nn.ReLU(),
+)
+decoder = nn.Sequential(
+    nn.Linear(latent_dim, 784),
+    nn.Sigmoid(),                 # pixel values between 0 and 1
+    nn.Unflatten(1, (28, 28)),    # back to the shape of an image
+)
+
+# Both layers start from Xavier Glorot's weights and from biases of 0
+for layer in [encoder[1], decoder[0]]:
+    nn.init.xavier_uniform_(layer.weight)
+    nn.init.zeros_(layer.bias)
+
+autoencoder = nn.Sequential(encoder, decoder).to(device)
+
+loss_fn = nn.MSELoss()            # mean squared error
+optimizer = torch.optim.Adam(autoencoder.parameters(), lr=1e-3)
+
+for epoch in range(1, 11):
+    total = 0
+    for images in loader:
+        images = images.to(device)
+        loss = loss_fn(autoencoder(images), images)   # the images are input and target
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        total += loss.item()
+    with torch.inference_mode():                      # validation: the test images
+        reconstructed = autoencoder(x_test.to(device)).cpu()
+    print(f"Epoch {epoch}: training loss {total / len(loader):.4f}, "
+          f"validation loss {loss_fn(reconstructed, x_test):.4f}")
+
+# Ten test images (top) and their reconstructions (bottom)
+fig, axes = plt.subplots(2, 10, figsize=(15, 3))
+for row, images in zip(axes, [x_test, reconstructed]):
+    for ax, image in zip(row, images):
+        ax.imshow(image.numpy(), cmap="gray", vmin=0, vmax=1)
+        ax.axis("off")
+plt.savefig(f"reconstructions-{latent_dim}.png")
+plt.show()</code></pre>
 
               <p>
-                Complete only the section titled <b>First example: Basic
-                autoencoder</b>. The later denoising and anomaly-detection examples
-                are not required.
+                Run it in your course folder, after
+                <code>uv add torch torchvision</code>, or paste it into a new notebook
+                in <a href="https://colab.research.google.com/" target="_blank" rel="noopener">Google
+                Colab</a>, where PyTorch is already installed. The first run downloads
+                the images (about 31 MB) into a folder called <code>data</code>. The
+                comparison is also saved as a picture,
+                <code>reconstructions-64.png</code>. The script also runs without the
+                four lines that set the starting weights, but its losses are then
+                higher; the solution explains why.
               </p>
 
               <ol>
                 <li>
-                  Run the basic example unchanged with
+                  Run the script unchanged with
                   <code>latent_dim = 64</code>. Save the final training and
                   validation losses and a screenshot comparing original and
                   reconstructed Fashion-MNIST images.
@@ -2615,7 +2683,7 @@ I do this to you:</pre>
                   into 64 numbers.
                 </li>
                 <li>
-                  Explain why the training call uses the images as both the input
+                  Explain why the training loop uses the images as both the input
                   and the target. What does the model learn even though it is not
                   given class labels?
                 </li>
@@ -2642,21 +2710,13 @@ I do this to you:</pre>
           <div class="collapse">
             <div class="solution__body">
 
-              <p>
-                <b>Troubleshooting.</b> If you run the notebook locally with a very recent Keras (3.15) and get the
-                error &ldquo;invalid value for units&rdquo;, wrap the argument of the decoder's <code>Dense</code> layer
-                in <code>int(...)</code>, that is
-                <code>layers.Dense(int(tf.math.reduce_prod(shape).numpy()), &hellip;)</code>. Colab usually does not
-                show this error.
-              </p>
-
               <p><b>Final losses (10 epochs, mean squared error on pixel values between 0 and 1):</b></p>
 
               <table class="table">
-                <thead><tr><th scope="col">latent_dim</th><th scope="col">loss</th><th scope="col">val_loss</th><th scope="col">Reconstructions</th></tr></thead>
+                <thead><tr><th scope="col">latent_dim</th><th scope="col">Training loss</th><th scope="col">Validation loss</th></tr></thead>
                 <tbody>
-                  <tr><td>64</td><td>0.0087</td><td>0.0088</td><td>Sharp; shapes and most details kept</td></tr>
-                  <tr><td>2</td><td>0.0447</td><td>0.0446</td><td>Blurry &ldquo;average&rdquo; shapes; only the clothing type is recognisable, patterns and logos are lost</td></tr>
+                  <tr><td>64</td><td>0.0087</td><td>0.0088</td></tr>
+                  <tr><td>2</td><td>0.0449</td><td>0.0448</td></tr>
                 </tbody>
               </table>
 
@@ -2668,30 +2728,54 @@ I do this to you:</pre>
               </p>
 
               <p>
+                What do the reconstructions look like? With 64 numbers they are a little soft, but every item keeps its
+                shape, and even the check of the shirt is faintly there; only the lettering on the pullover has become a
+                smudge. With 2 numbers they are blurry &ldquo;average&rdquo; shapes. The trousers, the shoes and the
+                pullover can still be recognized, but the two shirts, the coat and the sandal are grey blobs, and no
+                pattern is left.
+              </p>
+
+              <p>
+                Why does the script set the starting weights itself? The framework of the original exercise starts its
+                layers from Glorot's weights and biases of 0 by default, and the four lines do the same here. With
+                PyTorch's own start, which <a href="../week4/#initialization">Week 4</a> compares with Glorot's, some of
+                the latent numbers are soon lost: usually within the first few dozen updates, the unit behind such a
+                number is 0 for every image, so ReLU passes it no gradient and it never recovers. With seed 1 this
+                leaves 45 of the 64 numbers, with both losses at 0.0106, and only one of the 2, with losses of 0.0626
+                and 0.0622. That is no accident of the seed: all ten seeds we tried lost at least one of the 2 numbers,
+                and five lost both, so that every image got the same average picture, at a loss of about 0.087.
+                Another cure is to keep PyTorch's start and replace <code>nn.ReLU()</code> by
+                <code>nn.LeakyReLU()</code>, which lets a small part of a negative sum through; with seed 1 the losses
+                for 2 numbers are then 0.0442 and 0.0440.
+              </p>
+
+              <p>
                 <b>Task 2: sizes.</b> The encoder flattens the input image of <span class="math">28 \times 28 =
-                784</span> pixel values and compresses it with <code>Dense(latent_dim)</code> into <b>64</b> numbers
-                (the latent representation). The decoder expands them again with <code>Dense(784)</code>, and
-                <code>Reshape((28, 28))</code> turns that into an image with <b>784</b> pixel values. The compression
-                ratio is <span class="math">784 / 64 = 12.25</span> for <code>latent_dim = 64</code> and
+                784</span> pixel values and compresses it with <code>nn.Linear(784, latent_dim)</code> into
+                <b>64</b> numbers (the latent representation). The decoder expands them again with
+                <code>nn.Linear(latent_dim, 784)</code>, and <code>nn.Unflatten(1, (28, 28))</code> turns that into an
+                image with <b>784</b> pixel values. The compression ratio is
+                <span class="math">784 / 64 = 12.25</span> for <code>latent_dim = 64</code> and
                 <span class="math">784 / 2 = 392</span> for <code>latent_dim = 2</code>. With
-                <code>latent_dim = 64</code>, the two Dense layers have <span class="math">784 \times 64 + 64 =
+                <code>latent_dim = 64</code>, the two linear layers have <span class="math">784 \times 64 + 64 =
                 50\,240</span> and <span class="math">64 \times 784 + 784 = 50\,960</span> parameters (weights and
                 biases).
               </p>
 
               <p>
                 <b>Task 4: why 2 numbers lose more than 64.</b> The decoder can only use what fits in the latent
-                numbers; it never sees the original image. 64 numbers are enough to store the shape plus many details.
-                2 numbers can store roughly &ldquo;which type of item and how big&rdquo; and little else. Many different
-                images (different patterns, logos and textures) then share almost the same two numbers. The decoder must
-                give them all the same output, and the output that minimises the squared error is the average of those
-                images, which is a typical but blurry item of that type. The loss is about five times higher (0.0447
-                against 0.0087).
+                numbers; it never sees the original image. 64 numbers are enough to store the shape plus the coarse
+                pattern. 2 numbers can store roughly the main shape of an item and how bright it is, and little else.
+                Many different images (different patterns, logos and textures, and even different types, such as coats
+                and pullovers) then share almost the same two numbers. The decoder must give them all the same output,
+                and the output that minimizes the squared error is the average of those images: a typical but blurry
+                pair of trousers, or only a grey blob where the images have less in common. The loss is about five times
+                higher (0.0449 against 0.0087).
               </p>
 
               <p>
-                <b>Task 5: why the images are the input and the target.</b> The call
-                <code>autoencoder.fit(x_train, x_train, &hellip;)</code> asks the model to <b>reconstruct</b> its own
+                <b>Task 5: why the images are the input and the target.</b> The line
+                <code>loss = loss_fn(autoencoder(images), images)</code> asks the model to <b>reconstruct</b> its own
                 input through the bottleneck. The &ldquo;correct answer&rdquo; is already in the data, so no class
                 labels are needed. This is called self-supervised (or unsupervised) learning. To reconstruct images
                 well from so few numbers, the model has to discover a compact description of the data: the main ways

@@ -40,6 +40,9 @@ Compared with the original material:
   official course), the formulas, code, tables, diagrams and figures are as they were, and so are the anchors of
   the sections. The rewrite also corrected small factual slips, such as the longest wavelength of Week 5's
   positional encoding, SRGAN against bicubic interpolation and where a random forest draws its features.
+- **PyTorch in the exercises:** the two exercises that used TensorFlow and Keras, on the activation functions
+  (Week 4) and on the autoencoder (Week 5), use PyTorch here, with the complete script on the page. The tasks and
+  the points are the same; the code and the exact numbers differ from the official course.
 - **Removed:** the original course's Google Analytics tracking, cookie banner and disabled login form,
   unused images, and the icon and font files the pages never load.
 - **Design:** a new look (Inter font, a sticky top bar, a header for each week, cards for hints and
