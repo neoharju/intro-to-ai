@@ -2,10 +2,11 @@
 // the goat and the farmer are sculpted (sculpt.js: shapes melted into one smooth body that knows its skeleton, carved
 // where they need it, painted with soft edges and dressed in raised layers; their heads, and the farmer's hands, on
 // finer grids than their bodies), the boat is a parametric surface, the rest are meshes of smooth parts (ellipsoids,
-// swept tubes, shapes turned on a lathe) tagged with the bone that moves them and their material. The characters, the boat and its oars are modelled in metres, to
-// the proportions of the real things (a grey wolf 0.8 m at the shoulder, a goat 0.72 m, a man of 1.75 m, a rowing boat
-// of 3.4 m), and the scene scales them all alike; each faces +z and stands on the ground at its origin. The bones and
-// materials are listed with each, for the scene that animates and colours them.
+// swept tubes, shapes turned on a lathe) tagged with the bone that moves them and their material. The characters, the
+// boat and its oars are modelled in metres, to the proportions of the real things (a grey wolf 0.8 m at the shoulder,
+// a goat 0.72 m, a man of 1.75 m, a rowing boat of 3.4 m), and the scene scales them all alike; each faces +z and
+// stands on the ground at its origin. The bones and materials are listed with each, for the scene that animates and
+// colours them.
 import { roundedBox, sphere } from './geometry';
 import { concat, sculpt, surface } from './sculpt';
 import { lathe, leaf, merge, torus, tube } from './shapes';
@@ -508,14 +509,16 @@ export const CABBAGE = {
 // The rowing boat: double-ended (a peapod, so that it can be rowed either way), 3.4 m long and 1.1 m in the beam,
 // its waterline at y = 0 and its long axis along x. The hull is a parametric surface: its half-beam narrows to a stem
 // at each end, its sheer rises towards them and its keel rocks up; the outside, the inside a plank's thickness in, and
-// the gunwale between them, with a rail along it, stem posts, a keel, floorboards, two thwarts (the rower's, and one
-// at the far end) and the oarlocks. Materials: 0 paint, 1 wood (inside, floorboards, thwarts), 3 dark wood (rails,
-// stems, keel), 4 metal (oarlocks).
+// the gunwale between them, with a rail along it, stem posts, a keel, floorboards from end to end, and two rowing
+// stations, one towards each end (a thwart and a pair of oarlocks), so that the rower always faces the bank he
+// leaves. Materials: 0 paint, 1 wood (inside, thwarts), 2 floorboards, 3 dark wood (rails, stems, keel), 4 metal
+// (oarlocks).
 export const HULL = { length: 1.7, beam: 0.55, sheer: 0.17, rise: 0.12, keel: -0.24, rocker: 0.25, thickness: 0.025, floor: -0.143 };
 
-// Along the boat (x, in metres): the rower's thwart, the oarlocks (ahead of him, as he faces the end he rows away
-// from) and where the cargo stands; and how far above the gunwale an oar turns in its oarlock.
-export const ROWING = { seat: -0.55, oarlocks: -0.85, cargo: 0.6, lift: 0.1 };
+// Along the boat (metres from its middle, towards the end the rower faces): his thwart, its oarlocks (ahead of him),
+// where one steps in at the near end, where the cabbage is set down (behind his back) and where an animal stands (at
+// the far end); and how far above the gunwale an oar turns in its oarlock.
+export const ROWING = { seat: 0.5, oarlocks: 0.8, near: 1.25, cabbage: 0.12, cargo: 1.0, lift: 0.1 };
 
 function hullBeam(u) {
   return HULL.beam * (Math.max(0, 1 - Math.abs(u) ** 2.4) ** 0.62);
@@ -535,11 +538,49 @@ export function innerBeam(x) {
   return Math.max(0, hullBeam(x / HULL.length) - HULL.thickness);
 }
 
-// Where an oar turns, in the boat's metres: in the oarlock on the side `side` (1 or -1).
-export function oarlock(side) {
+// Where an oar turns, in the boat's metres: in the oarlock on the side `side` (1 or -1, across the boat) of the
+// rowing station at the end `end` (1 or -1, along it).
+export function oarlock(side, end) {
   const u = ROWING.oarlocks / HULL.length;
 
-  return [ROWING.oarlocks, HULL.sheer + HULL.rise * u * u + ROWING.lift, side * hullBeam(u)];
+  return [end * ROWING.oarlocks, HULL.sheer + HULL.rise * u * u + ROWING.lift, side * hullBeam(u)];
+}
+
+// The half-width of the inside of the hull at height y, at u along it (0 where the hull is not that deep).
+function insideAt(u, y) {
+  const { sheer, rise, keel, rocker, thickness } = HULL;
+  const s = sheer + rise * u * u;
+  const t = (s - y) / (s - keel * (1 - rocker * u * u) - thickness);
+
+  return t >= 1 ? 0 : Math.max(0, hullBeam(u) - thickness) * Math.cos(Math.asin(Math.max(0, t) ** (1 / 1.5)));
+}
+
+// The floorboards: a deck of planks along the bottom, its top at HULL.floor, as wide as the hull is there.
+function floorboards() {
+  const mesh = builder();
+  const N = 40;
+  const rows = [];
+
+  for (let i = 0; i <= N; i++) {
+    const x = -1.4 + (2.8 * i) / N;
+    const w = insideAt(x / HULL.length, HULL.floor) * 0.97;
+    const top = HULL.floor;
+    const under = HULL.floor - 0.012;
+
+    rows.push([mesh.vertex([x, top, w], [0, 1, 0]), mesh.vertex([x, top, -w], [0, 1, 0]),
+      mesh.vertex([x, top, w], [0, 0, 1]), mesh.vertex([x, under, w], [0, 0, 1]),
+      mesh.vertex([x, top, -w], [0, 0, -1]), mesh.vertex([x, under, -w], [0, 0, -1])]);
+  }
+
+  for (let i = 0; i < N; i++) {
+    const [a, b] = [rows[i], rows[i + 1]];
+
+    mesh.quad(a[0], b[0], b[1], a[1], [0, 1, 0]);
+    mesh.quad(a[2], b[2], b[3], a[3], [0, 0, 1]);
+    mesh.quad(a[4], b[4], b[5], a[5], [0, 0, -1]);
+  }
+
+  return mesh.geometry();
 }
 
 // A small mesh builder: vertices with normals, and quads wound so that they face a given way.
@@ -674,9 +715,9 @@ export const BOAT = {
       [gunwale(), {}, [0, 3]],
       [rail(1), {}, [0, 3]],
       [rail(-1), {}, [0, 3]],
-      [roundedBox(0.95, 0.012, 0.2, 0.01, 2), { at: [0, HULL.floor - 0.012, 0] }, [0, 1]],
+      [floorboards(), {}, [0, 2]],
       thwart(ROWING.seat),
-      thwart(1.25),
+      thwart(-ROWING.seat),
     ];
 
     [-1, 1].forEach(end => {
@@ -693,15 +734,15 @@ export const BOAT = {
 
     parts.push([tube(keelLine, keelLine.map(() => 0.02), 6), {}, [0, 3]]);
 
-    // The oarlocks: a pin and its fork on each gunwale.
-    [-1, 1].forEach(s => {
-      const [x, y, z] = oarlock(s);
+    // The oarlocks: a pin and its fork on each gunwale, at both rowing stations.
+    [-1, 1].forEach(end => [-1, 1].forEach(s => {
+      const [x, y, z] = oarlock(s, end);
 
       parts.push(
         [tube([[x, y - ROWING.lift, z], [x, y - 0.008, z]], [0.012, 0.012], 6), {}, [0, 4]],
         [torus(0.024, 0.006, 16, 6), { at: [x, y, z], turn: [0, 0, Math.PI / 2] }, [0, 4]],
       );
-    });
+    }));
 
     return merge(parts);
   },

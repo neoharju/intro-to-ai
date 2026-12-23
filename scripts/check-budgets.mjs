@@ -68,11 +68,13 @@ const CHUNKS = 12 * KB;
 // on, its path as a lit tube, 8.2 kB with its shaders), the race of Week 7's specification gaming (a track with a
 // kart and the values of the plan, 9.4 kB with specgaming-core.js), and the scenes of Week 3's logistic regression
 // and Week 7's model collapse (13.4 kB, with their models in logreg-core.js and collapse-core.js), and the river
-// crossing of Week 1 (its river and banks, the water's simulation, reflection, refraction and caustics, the
-// characters sculpted from smooth shapes and walking, boarding and rowing, 24.9 kB) and the dead reckoning of Week 6
-// (rovers, the ghost of what the robot believes and the ellipse of their spread, 4.7 kB), with the skinned figures
-// (detail and fur) and shapes they share (9.9 kB), never part of a first visit.
-const GL_CHUNKS = 100 * KB;
+// crossing of Week 1 (its river and banks, the water's simulation, reflection, refraction and caustics, and its
+// characters: sculpted in detail, with faces, hands, clothes and fur, and moving at the pace of the real things,
+// walking, leaping into the boat, stepping in, sitting down and rowing with their hands on the oars, stooping for the
+// cabbage; 31.8 kB) and the dead reckoning of Week 6 (rovers, the ghost of what the robot believes and the ellipse of
+// their spread, 4.6 kB), with the skinned figures (detail and fur) and shapes they share (7.5 kB), never part of a
+// first visit. Raised from 100 kB for the river's characters.
+const GL_CHUNKS = 108 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised

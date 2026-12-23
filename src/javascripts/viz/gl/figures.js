@@ -377,7 +377,7 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
   const scale = new Float32Array([1, 1, 1, 0]);
   const tilt = new Float32Array(2);
   // The bones: parent, pivot, and their turn (Euler angles, or an axis and an angle); and their matrices.
-  const bones = Array.from({ length: BONES }, () => ({ parent: 0, pivot: [0, 0, 0], euler: null, axis: [0, 1, 0], angle: 0 }));
+  const bones = Array.from({ length: BONES }, () => ({ parent: 0, pivot: [0, 0, 0], euler: null, axis: [0, 1, 0], angle: 0, matrix: null }));
   const matrices = new Float32Array(BONES * 12);
   const world = new Float64Array(BONES * 12);
   // The way the hair of each bone lies, in the figure's space (its length the strength of the combing).
@@ -408,7 +408,9 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
     for (let j = 1; j < BONES; j++) {
       const b = bones[j];
 
-      if (b.euler) {
+      if (b.matrix) {
+        r.set(b.matrix);
+      } else if (b.euler) {
         const [x, y, z] = b.euler;
         const [cx, sx, cy, sy, cz, sz] = [Math.cos(x), Math.sin(x), Math.cos(y), Math.sin(y), Math.cos(z), Math.sin(z)];
 
@@ -491,7 +493,7 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
     },
     // A simple joint j (1-15): its pivot, its unit axis and its angle now.
     joint(j, px, py, pz, ax, ay, az, angle) {
-      bones[j] = { parent: 0, pivot: [px, py, pz], euler: null, axis: [ax, ay, az], angle };
+      bones[j] = { parent: 0, pivot: [px, py, pz], euler: null, axis: [ax, ay, az], angle, matrix: null };
       posed = true;
     },
     angle(j, angle) {
@@ -506,7 +508,7 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
     // A skeleton: for each bone j (1-15, parents before their children) its parent (0 for none) and its pivot.
     skeleton(list) {
       list.forEach(([j, parent, pivot]) => {
-        bones[j] = { parent, pivot, euler: [0, 0, 0], axis: [0, 1, 0], angle: 0 };
+        bones[j] = { parent, pivot, euler: [0, 0, 0], axis: [0, 1, 0], angle: 0, matrix: null };
       });
       posed = true;
     },
@@ -515,7 +517,25 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
       const e = bones[j].euler;
 
       e[0] = x; e[1] = y; e[2] = z;
+      bones[j].matrix = null;
       posed = true;
+    },
+    // A bone's turn as a rotation matrix (3 x 3, row by row), relative to its parent: what an arm that reaches for
+    // something is given.
+    orient(j, m) {
+      const b = bones[j];
+
+      b.matrix = b.matrix || new Float64Array(9);
+      b.matrix.set(m);
+      posed = true;
+    },
+    // Where bone j is now: its matrix in the figure's space (3 x 4, row by row; read it at once, it is reused).
+    bone(j) {
+      if (posed) {
+        pose();
+      }
+
+      return world.subarray(j * 12, j * 12 + 12);
     },
     material(i, { color, roughness = 0.6, sheen = 0, glow: own = 0, metalness = 0, translucency = 0, detail = null, fur = null }) {
       const o = i * 4;
