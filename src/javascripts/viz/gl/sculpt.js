@@ -53,7 +53,7 @@ function rotation([rx, ry, rz]) {
   ];
 }
 
-// Value noise in three dimensions, from -1 to 1: the raggedness of an edge of fur.
+// Value noise in three dimensions, from -1 to 1: the raggedness of an edge of fur, the mottling of a coat.
 function hash(i, j, k) {
   let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1274126177);
 
@@ -62,7 +62,7 @@ function hash(i, j, k) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-function noise(x, y, z) {
+export function noise(x, y, z) {
   const i = Math.floor(x);
   const j = Math.floor(y);
   const k = Math.floor(z);
@@ -480,9 +480,12 @@ export function sculpt({ shapes, paints = [], step = 0.012, skeleton = null }) {
       const g2 = gx * gx + gy * gy + gz * gz;
 
       if (g2 > 1e-12 && Math.abs(f) < 2 * h) {
-        x -= (f * gx) / g2;
-        y -= (f * gy) / g2;
-        z -= (f * gz) / g2;
+        // (At most a cell: in a cleft, half-way between its walls, the field is flat, and a step would go far astray.)
+        const k = f / Math.max(g2, (Math.abs(f) * Math.sqrt(g2)) / h);
+
+        x -= k * gx;
+        y -= k * gy;
+        z -= k * gz;
       }
     }
 
@@ -722,7 +725,8 @@ export function surface(mesh, [x, y, z], [dx, dy, dz], radius = 0.01) {
   return best;
 }
 
-// Meshes joined into one (each with its own tags, all of the same length).
+// Meshes joined into one (each with its own tags, all of the same length; `skin`, four numbers a vertex, if one of
+// them brings it).
 export function concat(meshes) {
   const vertices = meshes.reduce((sum, m) => sum + m.positions.length / 3, 0);
   const total = meshes.reduce((sum, m) => sum + m.indices.length, 0);
@@ -730,6 +734,7 @@ export function concat(meshes) {
   const positions = new Float32Array(vertices * 3);
   const normals = new Float32Array(vertices * 3);
   const extra = new Float32Array(vertices * width);
+  const skin = meshes.some(m => m.skin) ? new Float32Array(vertices * 4).fill(1) : null;
   const indices = vertices > 65535 ? new Uint32Array(total) : new Uint16Array(total);
   let base = 0;
   let offset = 0;
@@ -741,6 +746,10 @@ export function concat(meshes) {
     normals.set(m.normals, base * 3);
     extra.set(m.extra, base * width);
 
+    if (m.skin) {
+      skin.set(m.skin, base * 4);
+    }
+
     for (let i = 0; i < m.indices.length; i++) {
       indices[offset + i] = m.indices[i] + base;
     }
@@ -749,5 +758,5 @@ export function concat(meshes) {
     offset += m.indices.length;
   });
 
-  return { positions, normals, indices, extra };
+  return { positions, normals, indices, extra, skin };
 }

@@ -121,14 +121,15 @@ ahead once the kart leaves it), the route that the plan will drive as orange bea
 cell; and model collapse (Week 7) as a landscape of ridges, the distribution of each generation behind the next,
 from the original at the back to the newest in front, so that the tails erode generation after generation; the river
 crossing of Week 1 as a stretch of a small river between meadows, with everything to the proportions of the real
-things (modelled in metres: a man of 1.75 m, a grey wolf 0.8 m at the shoulder, a goat, a rowing boat of 3.4 m). The
+things (modelled in metres: a man of 1.75 m, a grey wolf 0.78 m at the shoulder, a goat, a rowing boat of 3.4 m). The
 wolf, the goat and the farmer are sculpted (`sculpt.js`: ellipsoids, rounded boxes and rounded cones melted into one
 smooth body with a smooth minimum, as clay is worked, a bone melting only into the bone it is joined to, carved where
 they need it, and turned into a mesh once, in the worker, by surface nets; their heads, and the farmer's hands, on
 finer grids than their bodies), with skeletons that bend at the knee, the stifle, the hock and the elbow (each
-vertex skinned by two bones), painted with soft, ragged edges and dressed in raised layers: a grey wolf in fur of two
-lengths combed along its body, darker over the back, cream beneath and round the mouth, tawny legs, dark-rimmed amber
-eyes; a brown Toggenburg goat with the breed's white face stripes, muzzle, ears, legs and tail patches, gold eyes with
+vertex skinned by two bones), painted with soft, ragged edges and dressed in raised layers: a grey wolf (`wolf.js`),
+his proportions and the colours of his coat measured in a photograph, in a coat of tens of thousands of wisps of hair
+(`hair.js`: drawn in one instanced call, each lit along its length and taking its tone from the darkest to the lightest
+hair of its place), with wet eyes between black lids, a tongue and teeth; a brown Toggenburg goat with the breed's white face stripes, muzzle, ears, legs and tail patches, gold eyes with
 a bar of a pupil, horns sweeping back, a beard and a collar with a bell; the farmer with a face (lidded eyes, brows, a
 nose, lips, ears, hair and a beard), hands with fingers, a collared checked shirt with rolled sleeves, dungarees with
 a bib, pocket, straps and buttons, work boots and a woven straw hat. They idle while they wait (the wolf pants and
@@ -139,9 +140,11 @@ and sits down facing the bank they leave (the boat has a rowing station at each 
 hands on the grips (two-bone inverse kinematics), leaning into each stroke, the blades dipping on the drive; on the
 other side the animal leaps out first, and he stands, walks to the end of the boat stepping high over the thwarts and
 steps out. With the cabbage he stoops for it, carries it in both hands, sets it down behind his seat, and at the
-other bank in its place. A forbidden move makes the one that would eat lunge at the one that would be eaten, jaws open
-and both flashing red, the goal makes the four jump for joy, and a tap on a character or the boat makes that move
-(while the search plays its path they only hop in, cross and hop out). Its water is drawn as water is seen: the surface is a
+other bank in its place. A move that breaks the rules can be made, and loses the game (`meal.js`): once the boat has left,
+the wolf stalks up to the goat and bites, and the goat falls over on its side, or the goat eats the cabbage; the page
+then says so and offers a new game, and the diagram shows the state as a dead end. The goal makes the four jump for joy,
+and a tap on a character or the boat makes that move (while the search plays its path they only hop in, cross and hop
+out). Its water is drawn as water is seen: the surface is a
 wave equation simulated on the GPU (128 × 384 half floats, two textures in turn), carried downstream and reflected
 at the shores, which the boat, the oars, those who board, a leaping fish and the reader's pointer (moved over the
 water, or a tap) disturb, leaving foam; the scene is reflected in it (drawn again, mirrored in the water's plane, the
