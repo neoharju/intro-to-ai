@@ -1,24 +1,28 @@
 // Articulated figures for the scenes that need characters and machines rather than markers: a mesh whose every
-// vertex carries [bone, material] (merge() of shapes.js tags them), or [bone, material, weight, second bone] (the
-// sculptures of sculpt.js), drawn in one call. Its skeleton has up to fifteen bones, each turning about its pivot and
+// vertex carries [bone, material] (merge() of shapes.js tags them), or the packed tags of the sculptures of
+// sculpt.js ([first bone + 16 x second bone, material + 16 x second material, weight of the second bone, weight of
+// the first material]), drawn in one call. Its skeleton has up to fifteen bones, each turning about its pivot and
 // carrying its children (a thigh carries the shin, an upper arm the forearm): their matrices are made on the CPU each
 // frame and the vertex shader skins each vertex with two of them, so that a knee or an elbow bends without tearing. A
 // bone can also be a simple joint, turning about a pivot and an axis (a wheel, an oar's lock). The whole figure can
-// squash and stretch about its feet (a hop that lands) and tilt, and up to eight materials give its parts their colour
-// and roughness, a soft sheen at grazing angles for fur and felt, a glow, and light through thin leaves. A flash tints
-// the whole figure (a warning).
+// squash and stretch about its feet (a hop that lands) and tilt, and up to sixteen materials give its parts their
+// colour and roughness, a soft sheen at grazing angles for fur and felt, a glow, and light through thin leaves; a
+// vertex can lie between two materials, so that the edge of a marking is soft. A flash tints the whole figure (a
+// warning).
 //
 // The surfaces are not flat colour: each material can have a procedural detail, drawn in the figure's own space so
 // that it stays on its part as the part moves, both as colour and as relief (the height of the pattern bends the
 // normal, bump mapping from screen-space derivatives, Mikkelsen's surface gradient): the planks and grain of wood, a
-// checked shirt, the twill of denim, woven straw, leather, the rings of a horn, speckled stone, skin. And a figure can
-// grow fur: its furry materials are drawn again as shells, layer on layer pushed out along the normal and drooping a
-// little, in which strands (cells of a lattice in the figure's space, round, thinning to their tips) are cut out with
-// alpha to coverage, so that their edges are smoothed by the multisampling.
+// checked shirt, the twill of denim, woven straw, leather, the rings of a horn, speckled stone, skin, hair. And a
+// figure can grow fur: its furry materials are drawn again as shells, layer on layer pushed out along the normal and
+// combed (each bone has the direction its hair lies in: back along the body, down the legs) and drooping a little, in
+// which strands (cells of a lattice in the figure's space, round, thinning to their tips) are cut out with alpha to
+// coverage, so that their edges are smoothed by the multisampling; the strands shine along their length, as hair
+// does (Kajiya and Kay's highlight, about the tangent of the strand).
 import { createMesh, drawMesh } from './gpu';
 
 const BONES = 16;
-const MATERIALS = 8;
+const MATERIALS = 16;
 
 const VERTEX = `
 layout(location = 0) in vec3 aPosition;
@@ -28,74 +32,89 @@ uniform vec4 uPlace;
 uniform vec4 uScale;
 uniform vec2 uTilt;
 uniform vec4 uBones[${BONES * 3}];
+uniform vec3 uComb[${BONES}];
 uniform float uShell;
 uniform vec4 uFur[${MATERIALS}];
 out vec3 vWorld;
 out vec3 vNormal;
+out vec3 vTangent;
 out vec3 vLocal;
 out vec3 vLocalNormal;
+out float vPaint;
+out float vFur;
 flat out int vMaterial;
+flat out int vMaterialB;
 
 // A point (w = 1) or a direction (w = 0) carried by bone b (a 3 x 4 matrix, row by row).
 vec3 bone(int b, vec4 v) {
   return vec3(dot(uBones[b * 3], v), dot(uBones[b * 3 + 1], v), dot(uBones[b * 3 + 2], v));
 }
 
-void main() {
-  int first = int(aTag.x + 0.5);
-  int material = int(aTag.y + 0.5);
-  int second = int(aTag.w + 0.5);
-  float weight = aTag.z;
-  vec3 p = aPosition;
-  vec3 n = aNormal;
-
-  vLocal = aPosition;
-  vLocalNormal = aNormal;
-  vMaterial = material;
-
-  // A shell of fur: pushed out along the normal by its share of the fur's length, drooping as it goes; the parts
-  // without fur are sent outside the view.
-  if (uShell > 0.0) {
-    vec4 fur = uFur[material];
-
-    if (fur.x <= 0.0) {
-      vWorld = vec3(0.0);
-      vNormal = vec3(0.0, 1.0, 0.0);
-      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-      return;
-    }
-
-    p += n * fur.x * uShell;
-    p.y -= fur.z * fur.x * uShell * uShell;
-  }
-
-  // Skinned by its two bones.
-  p = mix(bone(first, vec4(p, 1.0)), bone(second, vec4(p, 1.0)), weight);
-  n = mix(bone(first, vec4(n, 0.0)), bone(second, vec4(n, 0.0)), weight);
-
-  // Squash and stretch about the feet (the figure's origin is on the ground).
-  p *= uScale.xyz;
-  n /= uScale.xyz;
-
-  // A tilt about the origin: a pitch about x (a fish's leap, a rower leaning), then a roll about z.
+// A direction of the figure's space turned as the figure is: its tilt (a pitch about x, then a roll about z), then
+// its heading.
+vec3 orient(vec3 v) {
   if (uTilt.x != 0.0 || uTilt.y != 0.0) {
     float cp = cos(uTilt.x);
     float sp = sin(uTilt.x);
     float cr = cos(uTilt.y);
     float sr = sin(uTilt.y);
 
-    p = vec3(p.x, p.y * cp - p.z * sp, p.y * sp + p.z * cp);
-    n = vec3(n.x, n.y * cp - n.z * sp, n.y * sp + n.z * cp);
-    p = vec3(p.x * cr - p.y * sr, p.x * sr + p.y * cr, p.z);
-    n = vec3(n.x * cr - n.y * sr, n.x * sr + n.y * cr, n.z);
+    v = vec3(v.x, v.y * cp - v.z * sp, v.y * sp + v.z * cp);
+    v = vec3(v.x * cr - v.y * sr, v.x * sr + v.y * cr, v.z);
   }
 
   float c = cos(uPlace.w);
   float s = sin(uPlace.w);
-  vec3 world = uPlace.xyz + vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+
+  return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z);
+}
+
+void main() {
+  int bones = int(aTag.x + 0.5);
+  int materials = int(aTag.y + 0.5);
+  int first = bones & 15;
+  int second = bones >> 4;
+  int material = materials & 15;
+  int materialB = materials >> 4;
+  float weight = aTag.z;
+  float paint = 1.0 - aTag.w;
+  vec3 p = aPosition;
+  vec3 n = aNormal;
+  vec3 t = aNormal;
+
+  vLocal = aPosition;
+  vLocalNormal = aNormal;
+  vMaterial = material;
+  vMaterialB = materialB;
+  vPaint = paint;
+  vFur = 0.0;
+
+  // A shell of fur: pushed out along the normal by its share of the fur's length, combed the way the hair of its
+  // bone lies and drooping as it goes. (A vertex without fur stays on the skin, where its triangle's fur ends.)
+  if (uShell > 0.0) {
+    vec4 fur = mix(uFur[material], uFur[materialB], paint);
+    vec3 comb = mix(uComb[first], uComb[second], weight) - vec3(0.0, fur.z, 0.0);
+
+    vFur = max(fur.x, 0.0);
+    p += (n * uShell + comb * uShell * uShell) * vFur;
+    t = n + 2.0 * uShell * comb;
+  }
+
+  // Skinned by its two bones.
+  p = mix(bone(first, vec4(p, 1.0)), bone(second, vec4(p, 1.0)), weight);
+  n = mix(bone(first, vec4(n, 0.0)), bone(second, vec4(n, 0.0)), weight);
+  t = mix(bone(first, vec4(t, 0.0)), bone(second, vec4(t, 0.0)), weight);
+
+  // Squash and stretch about the feet (the figure's origin is on the ground).
+  p *= uScale.xyz;
+  n /= uScale.xyz;
+  t *= uScale.xyz;
+
+  vec3 world = uPlace.xyz + orient(p);
 
   vWorld = world;
-  vNormal = vec3(c * n.x + s * n.z, n.y, -s * n.x + c * n.z);
+  vNormal = orient(n);
+  vTangent = orient(t);
 #ifdef SHADOW
   gl_Position = uLightViewProj * vec4(world, 1.0);
 #else
@@ -107,9 +126,13 @@ void main() {
 const FRAGMENT = `
 in vec3 vWorld;
 in vec3 vNormal;
+in vec3 vTangent;
 in vec3 vLocal;
 in vec3 vLocalNormal;
+in float vPaint;
+in float vFur;
 flat in int vMaterial;
+flat in int vMaterialB;
 uniform vec4 uColor[${MATERIALS}];
 uniform vec4 uSurface[${MATERIALS}];
 uniform vec4 uDetail[${MATERIALS}];
@@ -138,15 +161,17 @@ float noise3(vec3 p) {
 }
 
 // A material's detail at a point of the figure: the height of its relief (for the bump) and a factor of its
-// colour. kind: 1 fur, 2 wood planks, 3 checked cloth, 4 denim, 5 woven straw, 6 leather, 7 horn, 8 stone, 9 skin.
+// colour. kind: 1 fur (streaks along z, the length of a body), 2 wood planks, 3 checked cloth, 4 denim, 5 woven
+// straw, 6 leather, 7 horn, 8 stone, 9 skin, 10 hair (streaks along y: a beard, a goat's long hair).
 vec2 detail(vec4 d, vec3 q) {
   int kind = int(d.x + 0.5);
   float s = d.y;
 
-  if (kind == 1) {
-    float streak = noise3(q * vec3(s, s * 0.35, s)) * 0.6 + noise3(q * s * 2.7) * 0.4;
+  if (kind == 1 || kind == 10) {
+    vec3 stretch = kind == 1 ? vec3(s, s, s * 0.3) : vec3(s, s * 0.25, s);
+    float streak = noise3(q * stretch) * 0.6 + noise3(q * s * 2.7) * 0.4;
 
-    return vec2(streak, 0.82 + 0.36 * streak);
+    return vec2(streak, 0.88 + 0.24 * streak);
   }
 
   if (kind == 2) {
@@ -175,7 +200,9 @@ vec2 detail(vec4 d, vec3 q) {
   }
 
   if (kind == 5) {
-    float r = length(q.xz);
+    // Plaited straw, wound round the crown and out along the brim: rings along the surface (in its distance from
+    // the axis and its height together), crossed by the plait.
+    float r = length(q.xz) + q.y;
     float a = atan(q.z, q.x);
     float weave = sin(r * s * 6.2831853) * sin(a * 48.0 + sin(r * s * 3.14159) * 1.5);
 
@@ -212,11 +239,24 @@ vec2 detail(vec4 d, vec3 q) {
 void main() {
   vec3 n = normalize(vNormal);
   vec3 v = normalize(uCamera.xyz - vWorld);
-  vec4 colour = uColor[vMaterial];
-  vec4 surface = uSurface[vMaterial];
-  vec4 d = uDetail[vMaterial];
+  // Between two materials (the soft edge of a marking): their colours and surfaces mixed. A strand of fur has the
+  // colour of the material that grows it (at a collar's edge, the coat's).
+  float paint = vPaint;
+
+  if (uShell > 0.0) {
+    float a = uFur[vMaterial].x * (1.0 - paint);
+    float b = uFur[vMaterialB].x * paint;
+
+    paint = b / max(a + b, 1e-6);
+  }
+
+  vec4 colour = mix(uColor[vMaterial], uColor[vMaterialB], paint);
+  vec4 surface = mix(uSurface[vMaterial], uSurface[vMaterialB], paint);
+  vec4 fur = mix(uFur[vMaterial], uFur[vMaterialB], paint);
+  vec4 dA = uDetail[vMaterial];
+  vec4 dB = uDetail[vMaterialB];
   float alpha = 1.0;
-  float tone = 1.0;
+  float tone = fur.x > 0.0 ? 0.88 : 1.0;
 
   // Thin parts (leaves, the brim of a hat) are seen from both sides.
   if (!gl_FrontFacing) {
@@ -226,29 +266,43 @@ void main() {
   // A strand of fur, in a shell: round, thinning towards its tip, so that fewer strands reach the outer shells; each
   // strand placed at random in its cell of the lattice and of its own thickness, so that no grid shows.
   if (uShell > 0.0) {
-    vec4 fur = uFur[vMaterial];
+    // No fur here (the edge of a furry part): nothing in the shell.
+    if (vFur < 0.0005) {
+      discard;
+    }
+
     vec3 q = vLocal * fur.y;
     vec3 cell = floor(q);
     vec3 jitter = vec3(hash13(cell + 3.1), hash13(cell + 5.7), hash13(cell + 9.3)) - 0.5;
     vec3 f = fract(q) - 0.5 - jitter * 0.6;
     vec3 ln = normalize(vLocalNormal);
     float r = length(f - dot(f, ln) * ln);
-    float height = 0.35 + 0.65 * hash13(cell);
-    float thick = (0.32 + 0.3 * hash13(cell + 1.7)) * (1.0 - uShell / height);
+    float height = 0.45 + 0.55 * hash13(cell);
+    float thick = (0.4 + 0.22 * hash13(cell + 1.7)) * (1.0 - uShell / height);
 
-    alpha = 1.0 - smoothstep(thick - 0.14, thick, r);
+    alpha = 1.0 - smoothstep(thick - 0.12, thick, r);
 
     if (uShell > height || alpha < 0.02) {
       discard;
     }
 
-    tone = mix(0.55, 1.12, uShell) * (0.85 + 0.3 * hash13(cell + 7.0));
+    // Darker near the skin, where less light reaches, the tips lighter; each strand a little different.
+    tone = mix(0.8, 1.05, uShell) * (0.93 + 0.14 * hash13(cell + 7.0));
   }
 
   vec2 detailed = vec2(0.0, 1.0);
+  float relief = 0.0;
 
-  if (d.x > 0.5) {
-    detailed = detail(d, vLocal);
+  if (dA.x > 0.5 || dB.x > 0.5) {
+    if (abs(dA.x - dB.x) < 0.5 || paint < 0.002 || paint > 0.998) {
+      vec4 d = paint < 0.002 ? dA : paint > 0.998 ? dB : mix(dA, dB, paint);
+
+      detailed = detail(d, vLocal);
+      relief = d.z;
+    } else {
+      detailed = mix(dA.x > 0.5 ? detail(dA, vLocal) : vec2(0.0, 1.0), dB.x > 0.5 ? detail(dB, vLocal) : vec2(0.0, 1.0), paint);
+      relief = mix(dA.z, dB.z, paint);
+    }
 
     // The relief: the gradient of the pattern's height on the surface bends the normal.
     vec3 dpdx = dFdx(vWorld);
@@ -260,7 +314,7 @@ void main() {
     if (abs(det) > 1e-12) {
       vec3 gradient = (dFdx(detailed.x) * r1 + dFdy(detailed.x) * r2) / det;
 
-      n = normalize(n - d.z * gradient);
+      n = normalize(n - relief * gradient);
     }
   }
 
@@ -275,6 +329,19 @@ void main() {
   float shadow = shadowAt(vWorld, n);
   vec3 color = shade(m, vWorld, n, v, shadow);
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+
+  // Strands of fur shine along their length: a narrow white highlight and a broader one in their own colour, about
+  // the tangent of the strand (Kajiya and Kay, with Marschner's two lobes shifted apart).
+  if (uShell > 0.0) {
+    vec3 strand = normalize(vTangent);
+    vec3 halfway = normalize(uLightDir.xyz + v);
+    float th = dot(strand, halfway);
+    float primary = pow(sqrt(max(0.0, 1.0 - (th + 0.08) * (th + 0.08))), 90.0);
+    float secondary = pow(sqrt(max(0.0, 1.0 - (th - 0.12) * (th - 0.12))), 24.0);
+    float facing = smoothstep(-0.2, 0.4, dot(n, uLightDir.xyz));
+
+    color += uLightColor.rgb * uLightDir.w * shadow * facing * (0.06 * primary + 0.14 * secondary * m.albedo) * uShell;
+  }
 
   // Fur and felt: a soft sheen of light at grazing angles (the retroreflection of fibres), brighter in the light.
   color += m.albedo * surface.x * rim * (0.45 + 0.55 * shadow) * 1.6;
@@ -313,6 +380,8 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
   const bones = Array.from({ length: BONES }, () => ({ parent: 0, pivot: [0, 0, 0], euler: null, axis: [0, 1, 0], angle: 0 }));
   const matrices = new Float32Array(BONES * 12);
   const world = new Float64Array(BONES * 12);
+  // The way the hair of each bone lies, in the figure's space (its length the strength of the combing).
+  const combs = new Float32Array(BONES * 3);
   let posed = true;
   const colors = new Float32Array(MATERIALS * 4);
   const surfaces = new Float32Array(MATERIALS * 4);
@@ -324,6 +393,8 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
   let glow = 0;
   let hidden = false;
   let gpu = null;
+  // The fur that the shells were made for (they draw only the triangles that have fur).
+  let furred = '';
 
   // Each bone's matrix in the figure's space: its parent's, then a turn about its pivot.
   function pose() {
@@ -378,6 +449,36 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
     posed = false;
   }
 
+  // The mesh of the shells: the triangles with fur at one corner at least (a figure's other parts are not drawn
+  // again for each shell). Null if nothing has fur.
+  function furMesh() {
+    const { extra, indices } = geometry;
+    const width = extra.length / (geometry.positions.length / 3);
+    const has = v => {
+      const materials = width > 1 ? Math.round(extra[v * width + 1]) : 0;
+      const paint = width > 3 ? 1 - extra[v * width + 3] : 0;
+
+      return furs[(materials & 15) * 4] * (1 - paint) + furs[(materials >> 4) * 4] * paint > 0;
+    };
+    const kept = [];
+
+    // (No vertex array may be bound while the new buffers are made: an index buffer would be bound into it.)
+    gl.bindVertexArray(null);
+
+    for (let i = 0; i < indices.length; i += 3) {
+      if (has(indices[i]) || has(indices[i + 1]) || has(indices[i + 2])) {
+        kept.push(indices[i], indices[i + 1], indices[i + 2]);
+      }
+    }
+
+    if (gpu.shells) {
+      gpu.shells.buffers.forEach(buffer => gl.deleteBuffer(buffer));
+      gl.deleteVertexArray(gpu.shells.vao);
+    }
+
+    return kept.length ? createMesh(gl, { ...geometry, indices: indices instanceof Uint32Array ? new Uint32Array(kept) : new Uint16Array(kept) }) : null;
+  }
+
   const figure = {
     place(x, y, z, yaw) {
       place[0] = x; place[1] = y; place[2] = z; place[3] = yaw;
@@ -396,6 +497,11 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
     angle(j, angle) {
       bones[j].angle = angle;
       posed = true;
+    },
+    // The way the hair of bone j lies (a direction in the figure's space, at rest; its length how strongly it is
+    // combed that way).
+    comb(j, x, y, z) {
+      combs[j * 3] = x; combs[j * 3 + 1] = y; combs[j * 3 + 2] = z;
     },
     // A skeleton: for each bone j (1-15, parents before their children) its parent (0 for none) and its pivot.
     skeleton(list) {
@@ -448,7 +554,9 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
       gpu = {
         mesh: createMesh(gl, geometry),
         program: sharedProgram(engine),
+        shells: null,
       };
+      furred = '';
     },
     draw(pass) {
       if (!gpu || hidden || (pass === 'reflection' && !reflected) || (mask && pass !== 'color')) {
@@ -474,6 +582,7 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
         gl.uniform4fv(u.uSurface, surfaces);
         gl.uniform4fv(u.uDetail, details);
         gl.uniform4fv(u.uFur, furs);
+        gl.uniform3fv(u.uComb, combs);
         gl.uniform3fv(u.uTint, tint);
         gl.uniform1f(u.uFlash, flash);
         gl.uniform1f(u.uGlow, glow);
@@ -494,16 +603,25 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
         gl.colorMask(true, true, true, true);
       }
 
-      // The fur, in the colour pass only: shell after shell, outwards.
+      // The fur, in the colour pass only: shell after shell, outwards, of the triangles that have fur.
       if (shells > 0 && pass === 'color') {
-        gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        const key = furs.join();
 
-        for (let k = 1; k <= shells; k++) {
-          gl.uniform1f(u.uShell, k / shells);
-          drawMesh(gl, gpu.mesh);
+        if (key !== furred) {
+          furred = key;
+          gpu.shells = furMesh();
         }
 
-        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        if (gpu.shells) {
+          gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+
+          for (let k = 1; k <= shells; k++) {
+            gl.uniform1f(u.uShell, k / shells);
+            drawMesh(gl, gpu.shells);
+          }
+
+          gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        }
       }
 
       if (twoSided) {
