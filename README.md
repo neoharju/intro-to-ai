@@ -47,9 +47,10 @@ Compared with the original material:
   week, from search algorithms and alpha-beta pruning to attention and Q-learning. The figures run the
   algorithms described in the text, in the browser; their code is in `src/javascripts/viz/`. A figure is
   built when it comes near the screen or when the browser is idle (`mountAll` in `viz/lib.js`), so it does
-  not hold up the loading of the page, and its animation runs only while it is on screen. Five of them are
-  real-time 3D scenes drawn in a worker (see "The 3D figures" below): the search of Week 1, the multilayer
-  perceptron of Week 4, Q-learning and the boids of Week 6 and the race of Week 7's specification gaming.
+  not hold up the loading of the page, and its animation runs only while it is on screen. Seven of them are
+  real-time 3D scenes drawn in a worker (see "The 3D figures" below): the search of Week 1, logistic regression
+  (Week 3), the multilayer perceptron (Week 4), Q-learning and the boids (Week 6), and the race of specification
+  gaming and model collapse (Week 7).
 - **Practice quiz:** `quiz/` has 20 multiple-choice questions for each week and 11 from the 2025 sample
   exam, each with an explanation.
 - **Extra sections on cost and performance:** Weeks 4 and 5 end with optional sections on time and memory
@@ -102,10 +103,13 @@ Compared with the original material:
 
 ## The 3D figures
 
-Five figures are drawn in 3D, where their ideas are spatial: Q-learning (Week 6) as a board of columns, one for
-each cell, each as high as the value of its best action, so that the value of the goal spreads back over the board
-like a landscape filling in; the boids (Week 6) as a flock of 3000 birds (1400 on a narrow screen) in a box of space,
-whose shadow moves over the floor below; the multilayer perceptron (Week 4) as the network's output over the
+Seven figures are drawn in 3D, where their ideas are spatial: logistic regression (Week 3) as the model's
+probability over the plane of its two features, a ramp that turns and sharpens as the model trains, cut by a pane of
+glass at the height of the threshold, so that moving the threshold visibly changes nothing of the model, only which
+points (they sit on the surface at their predicted p) lie above the glass; Q-learning (Week 6) as a board of columns,
+one for each cell, each as high as the value of its best action, so that the value of the goal spreads back over the
+board like a landscape filling in; the boids (Week 6) as a flock of 3000 birds (1400 on a narrow screen) in a box of
+space, whose shadow moves over the floor below; the multilayer perceptron (Week 4) as the network's output over the
 input plane, a surface that bends into shape while the network trains, with the decision boundary where it crosses
 one half; the search of Week 1 as a board of tiles that rise as the search takes them from `node_list`, in the order
 of the search and in its colours (bluer = later), with a glow that runs behind the search (a ring that spreads evenly
@@ -114,7 +118,8 @@ yellow, walls standing, mud sunk and hatched, the start and the goal on pedestal
 and Week 7's race as a small track that a kart drives, with the checkered finish under a gantry, the bonus pad that
 glows while it is lit and fills a ring as it recharges, the race that we meant painted as a dashed line (it fades
 ahead once the kart leaves it), the route that the plan will drive as orange beads, and the value of the plan on every
-cell. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
+cell; and model collapse (Week 7) as a landscape of ridges, the distribution of each generation behind the next,
+from the original at the back to the newest in front, so that the tails erode generation after generation. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
 fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
 without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`.
 
@@ -127,18 +132,21 @@ without a library, built into `javascripts/gl/` by its own entry in `scripts/bui
   setting as messages, and passes the scene's read-outs back to the figure.
 - *A module worker* (`javascripts/gl/worker.js`), one for all the 3D figures of a page, gets each figure's canvas
   (`transferControlToOffscreen`) with a WebGL 2 context of its own, and runs everything else: the scene, its
-  simulation (the Q-learning and the training of the network with the same code as their 2D figures,
-  `qlearning-core.js` and `mlp-core.js`; the flock with the rules and constants of its 2D figure in three
-  dimensions, `boids-core.js`; the search and the plan of the race with those of their 2D figures, `search-core.js`
-  and `specgaming-core.js`), the camera and the drawing, so the figures keep moving and answering whatever the
+  simulation (the Q-learning, the training of the network and of the logistic regression and the generations of
+  model collapse with the same code as their 2D figures, `qlearning-core.js`, `mlp-core.js`, `logreg-core.js` and
+  `collapse-core.js`; the flock with the rules and constants of its 2D figure in three dimensions, `boids-core.js`;
+  the search and the plan of the race with those of their 2D figures, `search-core.js` and `specgaming-core.js`),
+  the camera and the drawing, so the figures keep moving and answering whatever the
   page is busy with. Each scene is a module of its
   own (`javascripts/gl/chunks/`), loaded when its figure is built. The worker is terminated when the page view
   ends.
 - *The GPU* draws everything, in a few instanced calls: the board's columns are one mesh drawn once for every
   cell, stretched to its height and with its top coloured from its four Q-values in the fragment shader; the birds
-  are instances of one mesh whose wings flap and roll into the turns in the vertex shader; and the network of Week 4
-  is evaluated from its parameters in the shaders themselves, for the surface's height in the vertex shader and,
-  with its exact gradient, for its normal, colour and lines in every pixel. The 351 tiles of the search are one
+  are instances of one mesh whose wings flap and roll into the turns in the vertex shader; the network of Week 4
+  and the logistic regression of Week 3 are evaluated from their parameters in the shaders themselves, for the
+  surface's height in the vertex shader and, with its exact gradient, for its normal, colour and lines in every
+  pixel; and the ridges of model collapse are one instanced mesh, a fin with rounded top edges whose height over
+  each category the vertex shader reads from a texture of the history (a row per generation, written once). The 351 tiles of the search are one
   instanced call, each tile's state (its order, the frontier, its glow) coloured in the fragment shader; the kart of
   the race is one mesh whose wheels turn in the vertex shader.
 - *The compositor* only shows the canvas, and fades it in when its first frame is ready.
@@ -182,9 +190,13 @@ the pointer or a tap. The search and the race have such grids too: the search's 
 cost, h and, for A\*, their sum; in its grid Enter or Space draws on a cell with the tool and S and G move the start
 and the goal. The search's board is drawn on in 3D as in 2D: a press on a tile paints it, a press on S or G drags it,
 and a press beside the board turns the view (a pinch with two fingers always zooms). The race's card gives a cell's
-value and those of its four moves, the plan's in the accent colour. With reduced motion nothing moves by itself: the
-camera does not sway or glide, the flock does not start on its own, the board's columns and the agent jump instead
-of moving, the search's tiles jump and its path appears whole, and new points show the race's whole episode at once.
+value and those of its four moves, the plan's in the accent colour. In the logistic regression a click or a tap on the surface adds a point of the chosen class
+there (under the pointer a faint copy shows where), as a click on the 2D figure does; in model collapse the ridge
+under the pointer or a tap shows its generation, and the probability it gives the category against the original's,
+in a card. With reduced motion nothing moves by itself: the
+camera does not sway or glide, the flock does not start on its own, the board's columns and the agent, the logistic
+regression's surface and glass and the ridges of model collapse jump instead of moving, the search's tiles jump and
+its path appears whole, and new points show the race's whole episode at once.
 
 **Writing a 3D figure.** On the page, the figure's module builds its controls as for a 2D figure and calls
 `mountScene(stage, options)` from `viz/gl/mount.js`:
@@ -228,8 +240,9 @@ exports `camera`, the options of its orbit camera (`target`, `points` that must 
 shadow })`, which puts the shared GLSL of `shaders.js` in front of the scene's own (the uniforms of the frame, the
 material model `shade()`, the soft shadows `shadowAt()`, and `writeColor()` for the HDR target) and makes the
 variant of the shadow pass, and `text`, batches of labels and numbers. `props.js` draws many copies of a mesh in
-one call (markers, arrows, an agent), `lines.js` lines of a given width in CSS pixels, and `geometry.js` makes
-the meshes.
+one call (markers, arrows, an agent), `lines.js` lines of a given width in CSS pixels, `geometry.js` makes
+the meshes, and `spring.js` moves values on critically damped springs, as `createSpring` of `viz/lib.js` does on
+the page.
 
 **Measuring.** With `introai-gl-debug` set to `1` in `localStorage`, each renderer records the intervals between
 its frames, its CPU and GPU times (timer queries) and its draw calls, and `await window.IntroAI.gl.report()`
