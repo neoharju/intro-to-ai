@@ -593,14 +593,14 @@ The latent space is useful for more than smooth transitions. We can also use it 
 == 4b59d3de
 For example, in a model that generates human faces, one direction can control the <strong>hair colour</strong>, and a different direction can control a <strong>smile</strong>. We talk about this type of control again in the section about GANs.
 
-== fabf2a90
-This exercise uses the full <a href="https://www.tensorflow.org/tutorials/generative/autoencoder" target="_blank" rel="noopener">Intro to Autoencoders</a> tutorial of TensorFlow. Open it in Google Colab with the link <i>Run in Google Colab</i> at the top of the tutorial. You do not have to make a notebook or implement the model from the start.
+== f5cc6ab2
+This exercise uses the full PyTorch script below. Thus, you do not have to implement the model from the start. The script trains an autoencoder on Fashion-MNIST, a set of 28 × 28 grey-scale images of clothes, shoes and bags. After each epoch, it prints the training loss and the validation loss. At the end, it compares ten test images with their reconstructions:
 
-== 1dfebb79
-Do only the section with the title <b>First example: Basic autoencoder</b>. You do not have to do the later examples (denoising and anomaly detection).
+== 38704f90
+Run the script in your course folder, after <code>uv add torch torchvision</code>. Or paste it into a new notebook in <a href="https://colab.research.google.com/" target="_blank" rel="noopener">Google Colab</a>, where PyTorch is already installed. The first run downloads the images (approximately 31 MB) into a folder with the name <code>data</code>. The script also saves the comparison as a picture, <code>reconstructions-64.png</code>. You can also run the script without the four lines that set the starting weights. Then its losses are higher, and the solution explains why.
 
-== 0efd03f8
-Run the basic example with no changes and with <code>latent_dim = 64</code>. Save the last training loss and validation loss, and a screenshot that compares the original Fashion-MNIST images with the reconstructed images.
+== f66f83d5
+Run the script with no changes and with <code>latent_dim = 64</code>. Save the last training loss and validation loss, and a screenshot that compares the original Fashion-MNIST images with the reconstructed images.
 
 == 73443a75
 Find the definitions of the encoder and the decoder. Find these numbers: the number of pixel values in each original image, the size of the latent representation, and the number of pixel values that the decoder reconstructs.
@@ -611,32 +611,29 @@ Change only <code>latent_dim</code> from <code>64</code> to <code>2</code>. Make
 == 747baa60
 Compare the two runs. Explain why we usually lose more information when we compress an image into only two numbers than when we compress it into 64 numbers.
 
-== 78cfd1c8
-Explain why the training call uses the images both as the input and as the target. What does the model learn, when it gets no class labels?
+== 63d11fae
+Explain why the training loop uses the images both as the input and as the target. What does the model learn, when it gets no class labels?
 
 == e63e0b4b
 <b>Results:</b><br> Keep the reconstruction screenshots and the last losses for the two latent dimensions. Include short answers to Tasks 2, 4 and 5 (approximately half a page in total).
 
-== 1bfa8da4
-<b>Troubleshooting.</b> If you run the notebook locally with a very recent Keras (3.15), you can get the error “invalid value for units”. Then put the argument of the <code>Dense</code> layer of the decoder in <code>int(...)</code>, that is <code>layers.Dense(int(tf.math.reduce_prod(shape).numpy()), …)</code>. Colab usually does not show this error.
-
-== 861b61b8
-Sharp. The shapes and most details stay.
-
-== 38b83a9b
-Blurred “average” shapes. You can recognise only the type of clothing. The patterns and logos are lost.
-
 == b4b8783a
 The mean squared error is the average squared difference between a pixel and its reconstruction. Its square root is a typical pixel error. It is about 0.09 (9% of the grey scale) for 64 numbers and about 0.21 (21%) for 2 numbers. The training loss and the validation loss are almost the same. Thus, the autoencoder does not overfit: the narrow bottleneck keeps the model simple.
 
-== 594213be
-<b>Task 2: sizes.</b> The input image has <span class="math">28 \times 28 = 784</span> pixel values. The encoder flattens it (changes it into one long vector). Then it compresses it with <code>Dense(latent_dim)</code> into <b>64</b> numbers (the latent representation). The decoder expands these numbers again with <code>Dense(784)</code>. Then <code>Reshape((28, 28))</code> changes the result into an image with <b>784</b> pixel values. The compression ratio is <span class="math">784 / 64 = 12.25</span> for <code>latent_dim = 64</code> and <span class="math">784 / 2 = 392</span> for <code>latent_dim = 2</code>. With <code>latent_dim = 64</code>, the two Dense layers have <span class="math">784 \times 64 + 64 = 50\,240</span> and <span class="math">64 \times 784 + 784 = 50\,960</span> parameters (weights and biases).
+== 4020b9c8
+How do the reconstructions look? With 64 numbers, they are a little blurred, but each item keeps its shape. You can even see the squares on the shirt faintly. Only the letters on the pullover are lost: they are now a dark area. With 2 numbers, the reconstructions are blurred “average” shapes. You can still recognize the trousers, the shoes and the pullover. But the two shirts, the coat and the sandal are only grey areas with no clear shape, and no pattern stays.
 
-== 438b9056
-<b>Task 4: why 2 numbers lose more than 64.</b> The decoder can use only the information in the latent numbers. It never sees the original image. 64 numbers are sufficient to store the shape and many details. 2 numbers can store approximately “which type of item, and how large”, and almost nothing more. Thus, many different images (with different patterns, logos and textures) have almost the same two numbers. The decoder must give the same output for all of them. The output that makes the squared error smallest is the average of these images. This average is a typical item of that type, but it is blurred. The loss is about five times higher (0.0447 compared with 0.0087).
+== 9f750eb9
+Why does the script set the starting weights itself? By default, the framework of the original exercise starts its layers from the weights of Glorot and from biases of 0. The four lines do the same here. PyTorch itself uses a different start, and <a href="../week4/#initialization">Week 4</a> compares the two. With the start of PyTorch, the model soon loses some of the latent numbers. Usually, this occurs in the first few dozen updates. The unit that calculates such a number is then 0 for every image. Thus, ReLU gives it no gradient, and the unit never becomes active again. With seed 1, 45 of the 64 numbers stay, and the two losses are 0.0106. Of the 2 numbers, only one stays, and the losses are 0.0626 and 0.0622. The seed is not the cause. We tried ten seeds. Each of them lost a minimum of one of the 2 numbers, and five of them lost both. In that case, every image got the same average picture, and the loss was approximately 0.087. There is also a different solution. Keep the start of PyTorch, and replace <code>nn.ReLU()</code> with <code>nn.LeakyReLU()</code>, which lets a small part of a negative sum through. With seed 1, the losses for 2 numbers are then 0.0442 and 0.0440.
 
-== 430f9e93
-<b>Task 5: why the images are the input and the target.</b> The call <code>autoencoder.fit(x_train, x_train, …)</code> tells the model to <b>reconstruct</b> (make again) its own input through the bottleneck. The “correct answer” is already in the data. Thus, the model needs no class labels. The name of this is self-supervised (or unsupervised) learning. The model must reconstruct images well from very few numbers. For this, it must find a compact (short) description of the data. This description gives the main ways in which Fashion-MNIST items are different, for example type, size and shape. The bottleneck is necessary. If the latent layer is as large as the input, the model can simply copy the input, and it learns nothing useful. You can then use the learned compact representation for compression, for denoising or to find unusual images. (A large reconstruction error means that the image is not similar to the training data.)
+== 5ce4affa
+<b>Task 2: sizes.</b> The input image has <span class="math">28 \times 28 = 784</span> pixel values. The encoder flattens it (changes it into one long vector). Then it compresses it with <code>nn.Linear(784, latent_dim)</code> into <b>64</b> numbers (the latent representation). The decoder expands these numbers again with <code>nn.Linear(latent_dim, 784)</code>. Then <code>nn.Unflatten(1, (28, 28))</code> changes the result into an image with <b>784</b> pixel values. The compression ratio is <span class="math">784 / 64 = 12.25</span> for <code>latent_dim = 64</code> and <span class="math">784 / 2 = 392</span> for <code>latent_dim = 2</code>. With <code>latent_dim = 64</code>, the two linear layers have <span class="math">784 \times 64 + 64 = 50\,240</span> and <span class="math">64 \times 784 + 784 = 50\,960</span> parameters (weights and biases).
+
+== 963769b3
+<b>Task 4: why 2 numbers lose more than 64.</b> The decoder can use only the information in the latent numbers. It never sees the original image. 64 numbers are sufficient to store the shape and the coarse pattern. 2 numbers can store approximately the main shape of an item and its brightness, and almost nothing more. Thus, many different images have almost the same two numbers. Their patterns, logos and textures are different. Even their types can be different, for example coats and pullovers. The decoder must give the same output for all of them. The output that makes the squared error smallest is the average of these images. This average can be a typical pair of trousers, but it is blurred. When the images are less similar, the average is only a grey area with no clear shape. The loss is about five times higher (0.0449 compared with 0.0087).
+
+== 7a1feb85
+<b>Task 5: why the images are the input and the target.</b> The line <code>loss = loss_fn(autoencoder(images), images)</code> tells the model to <b>reconstruct</b> (make again) its own input through the bottleneck. The “correct answer” is already in the data. Thus, the model needs no class labels. The name of this is self-supervised (or unsupervised) learning. The model must reconstruct images well from very few numbers. For this, it must find a compact (short) description of the data. This description gives the main ways in which Fashion-MNIST items are different, for example type, size and shape. The bottleneck is necessary. If the latent layer is as large as the input, the model can simply copy the input, and it learns nothing useful. You can then use the learned compact representation for compression, for denoising or to find unusual images. (A large reconstruction error means that the image is not similar to the training data.)
 
 == d82c1f82
 Why do people want to generate new data, or estimate its density? The simplest answer is <strong>data augmentation</strong>. It helps to prevent overfitting, and it improves how well a model generalizes.

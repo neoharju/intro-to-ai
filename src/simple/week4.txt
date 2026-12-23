@@ -653,13 +653,25 @@ negative, and ReLU gives 0 for them. This halves <span class="math">\mathbb{E}[h
 corrects this. For the first layer of the digit network, with 784 inputs and 40 units, the two methods give a
 standard deviation of approximately 0.05.
 
-== bdae516a
-Usually, you do not set these scales by hand, because the libraries apply them automatically. The dense layers of
-Keras and the <code>MLPClassifier</code> of scikit-learn start from weights at the scale of Glorot. You use these two
-libraries in the exercises of this week. Deep modern architectures have two more protections: normalization layers
-and residual connections. They help to keep the signals and the gradients at a usable scale during all of the
-training. Also, a fixed random seed lets you get the same run again. But some hardware and software operations can
-still give small differences.
+== 0460fe94
+Do you have to set these scales by hand? Usually not, because each library has a default start. But the default can be
+different from the scale that we calculated above. Thus, it is good to examine it. The exercises of this week use two
+libraries. The <code>MLPClassifier</code> of scikit-learn starts at the scale of Glorot. In PyTorch,
+<code>nn.Linear</code> selects its weights, and also its biases, uniformly between <span
+class="math">-1/\sqrt{n_{\text{in}}}</span> and <span class="math">1/\sqrt{n_{\text{in}}}</span>. This is a standard
+deviation of <span class="math">1/\sqrt{3\, n_{\text{in}}}</span>. For our 784 inputs, it is approximately 0.021,
+which is less than half of 0.05. The formula above shows the effect. Each layer with this start decreases the variance
+of the signal to approximately one third, or to one sixth with ReLU. The network of the activation exercise has only
+one hidden layer, and it trains well with this start. But almost no signal would come through a stack of twenty
+layers. Thus, in a deep ReLU network, you set the He initialization yourself, with
+<code>nn.init.kaiming_normal_(layer.weight, nonlinearity="relu")</code>. Kaiming is the first name of He, and Xavier
+is the first name of Glorot. Thus, <code>nn.init.xavier_uniform_(layer.weight)</code> gives the scale of Glorot. The
+autoencoder in the <a href="../week5/#exercises">exercises of Week 5</a> will need it.
+
+== 3c69a4d0
+Deep modern architectures have two more protections: normalization layers and residual connections. They help to keep
+the signals and the gradients at a usable scale during all of the training. Also, a fixed random seed lets you get the
+same run again. But some hardware and software operations can still give small differences.
 
 == 5e16e15a
 This is the network of the numerical backward pass, but with three hidden units:
@@ -1072,11 +1084,11 @@ For the mathematics, see Goodfellow, Bengio and Courville (2016), <a href="https
 Chapters 6 (feedforward networks), 7 (regularization), 8 (optimization), 9 (CNNs), 10 (sequences) and 14
 (autoencoders). These chapters are optional references. You do not have to read all of them.
 
-== 3a940954
-When you write code, the <a href="https://scikit-learn.org/stable/modules/neural_networks_supervised.html" target="_blank" rel="noopener">supervised neural-network guide of scikit-learn</a>
-explains scaling, solvers and what an iteration is. The
-<a href="https://www.tensorflow.org/tutorials/quickstart/beginner" target="_blank" rel="noopener">beginner quickstart of TensorFlow</a>
-helps with the activation exercise below.
+== b13b8512
+When you write code, the <a href="https://scikit-learn.org/stable/modules/neural_networks_supervised.html"
+target="_blank" rel="noopener">supervised neural-network guide of scikit-learn</a> explains scaling, solvers and what
+an iteration is. The <a href="https://docs.pytorch.org/tutorials/beginner/basics/quickstart_tutorial.html"
+target="_blank" rel="noopener">quickstart of PyTorch</a> helps with the activation exercise below.
 
 == b57c3b37
 For word vectors, read Pennington, Socher and Manning (2014), <a href="https://aclanthology.org/D14-1162/" target="_blank" rel="noopener">GloVe: Global Vectors for Word Representation</a>.
@@ -1319,23 +1331,38 @@ reason is that the selection itself already used the test data.
 stopped the training before the loss stopped improving, as the hint above says. With <code>max_iter=50</code>, there
 is no warning, because the training stopped automatically after 47 epochs.
 
-== 80cc5f01
-Start from the Keras MNIST script in the <a href="https://www.tensorflow.org/tutorials/quickstart/beginner" target="_blank" rel="noopener">beginner quickstart</a> of TensorFlow. It uses the model below. Do not change the model architecture, the training loop or the dataset. You change only one word:
+== b2feb7a9
+Start from the PyTorch script below. It trains a small network on MNIST with the loop of <a
+href="#training-loop">Putting the training loop together</a>. Do not change the model architecture, the training loop
+or the dataset. You change only one word:
 
-== 624070b6
-Train the model three times: with <code>activation='relu'</code> (as in the quickstart), with <code>'tanh'</code> and with <code>'sigmoid'</code>. Keep all other settings the same. Give <code>validation_split=0.1</code> to <code>model.fit</code>. Then Keras keeps the last 10% of the training images for validation.
+== e66b9b94
+Add PyTorch to your course folder with <code>uv add torch torchvision</code>. Save the script there, for example as
+<code>activations.py</code>, and run it with <code>uv run python activations.py</code>. You can also paste it into a
+notebook in <a href="https://colab.research.google.com/" target="_blank" rel="noopener">Google Colab</a>, where
+PyTorch is already installed. The first run downloads MNIST (approximately 12 MB) into a folder with the name
+<code>data</code>.
 
-== ac1a0578
-For each run, write down the final validation accuracy (<code>val_accuracy</code>). Also write down after how many epochs the accuracy becomes stable (it does not increase much from one epoch to the next). Use the test set only for the activation that you select, and only one time. The section <a href="#generalization">Learning the training set is not the same as learning the task</a> explains why.
+== f5b7d4e7
+Train the model three times: with <code>nn.ReLU()</code> (as in the script), with <code>nn.Tanh()</code> and with
+<code>nn.Sigmoid()</code>. Keep all other settings the same. The script keeps the last 10% of the training images for
+validation.
+
+== 49ebe5f3
+For each run, write down the final validation accuracy. Also write down after how many epochs the accuracy becomes
+stable (it does not increase much from one epoch to the next). Use the test set only for the activation that you
+select, and only one time. The lines for this are at the end of the script, as comments. The section <a
+href="#generalization">Learning the training set is not the same as learning the task</a> explains why.
 
 == 62c315d8
 Write 4–5 sentences. In your runs, which activation trained fastest, and which gave the best accuracy? The lecture explained that sigmoid can have <i>vanishing gradients</i> in deeper networks (the gradients become very small). Does your result with 1 hidden layer agree with this? Or is the network too small to show the effect?
 
-== 373bd390
-<b>What the activation does.</b> Without a non-linear activation function, a stack of <code>Dense</code> layers
+== 022d43e8
+<b>What the activation does.</b> Without a non-linear activation function, a stack of <code>nn.Linear</code> layers
 becomes one linear map. Then the network can draw only straight boundaries. The hidden activation gives the network
-its expressive power (the range of functions that it can show). Here, only the activation of the hidden layer
-changes. The output layer continues to give raw scores. The three functions have different shapes. Most importantly, they have different slopes (derivatives). Backpropagation multiplies these slopes together:
+its expressive power (the range of functions that it can show). Here, only the activation of the hidden layer changes.
+The output layer continues to give raw scores. The three functions have different shapes. Most importantly, they have
+different slopes (derivatives). Backpropagation multiplies these slopes together:
 
 == 74c35e7a
 Cheap to calculate. It does not become flat for positive inputs.
@@ -1346,17 +1373,22 @@ Becomes flat (saturates) for large <span class="math">|z|</span>
 == 933e8219
 It saturates (becomes flat), and its slope is never above 0.25
 
-== e066e0da
+== 80e3c415
 We read “Settles” from the table. It is approximately the epoch after which the validation accuracy improves by less
-than approximately half a percentage point in each epoch. Keras also prints <code>accuracy</code>, the training
-accuracy. It is lower than <code>val_accuracy</code>, mostly in the first epoch (0.908 for ReLU). There are two
-reasons. Keras calculates the average over the epoch, while the weights still change. And it measures this accuracy
-while dropout is on. The selected activation, ReLU, then got 0.975 on the test set.
+than approximately half a percentage point in each epoch. The script measures the validation accuracy with dropout
+off: <code>accuracy</code> calls <code>model.eval()</code>. Then <code>model.train()</code> switches dropout on again
+for the next epoch. You can also calculate a training accuracy, as an average over the batches of an epoch. It is
+lower than the validation accuracy, mostly in the first epoch. There are two reasons: the weights still change, and
+dropout is on. The selected activation, ReLU, then got 0.977 on the test set.
 
-== 7b15412f
-<b>ReLU was the fastest and the most accurate;</b> sigmoid was the slowest at the start. At the end, the differences
-are small: less than one point of validation accuracy between the best and the worst. Also, tanh and sigmoid ended with almost the same result. The numbers change a little from run to run (because of the random initial weights and
-dropout). Thus, the order is more important than the exact digits.
+== 6319648e
+<b>ReLU was the fastest and the most accurate;</b> sigmoid was the slowest at the start. The accuracy was 0.972 or
+more after two epochs for ReLU, after three for tanh, and after five for sigmoid. At the end, the differences are
+small: less than one point of validation accuracy between the best and the worst. Also, tanh and sigmoid ended with
+almost the same result. The script uses a fixed seed. Thus, a second run on the same computer gives the same numbers.
+With a different seed (different initial weights, batches and dropout) or a different computer, they change a little.
+We tried five seeds. ReLU was always the best, but tanh and sigmoid changed places one time. Thus, the third decimal
+is not important.
 
 == abee1891
 <b>Why sigmoid can have vanishing gradients.</b> Backpropagation multiplies one slope factor for each layer. The slope
@@ -1370,11 +1402,11 @@ ten layers make the gradient at the first layer smaller by a factor of approxima
 the effect cannot become severe. We only see that sigmoid learns more slowly. The network is too small to show the
 full vanishing-gradient problem.
 
-== 2afe6690
-<b>Example answer (4–5 sentences).</b> In our runs, ReLU trained fastest and got the best validation accuracy (98.1%
-after five epochs). tanh (97.2%) and sigmoid (97.3%) had almost the same result at the end. We selected ReLU with the
-validation accuracy, and it got 97.5% on the test set. Sigmoid was slowest at the start: after the first epoch, its
-validation accuracy was 94.0%, and the accuracy of ReLU was 96.4%. This agrees with the lecture. The slope of the
+== 3ab23fd2
+<b>Example answer (4–5 sentences).</b> In our runs, ReLU trained fastest and got the best validation accuracy (97.9%
+after five epochs). tanh (97.4%) and sigmoid (97.3%) had almost the same result at the end. We selected ReLU with the
+validation accuracy, and it got 97.7% on the test set. Sigmoid was slowest at the start: after the first epoch, its
+validation accuracy was 94.1%, and the accuracy of ReLU was 96.0%. This agrees with the lecture. The slope of the
 sigmoid is at most 0.25, and it becomes almost zero when the sigmoid saturates. Thus, in deep networks, the gradients
 at the early layers become very small. With only one hidden layer, this cannot become a serious problem. Thus, the
 three activations end within approximately one percentage point of each other. The network is too small to show the
@@ -1432,24 +1464,26 @@ Bonus · not part of the course
 This section is for readers who want to know more. It is not part of the course requirements. You do not need it for
 the exercises or the exam.
 
-== 0546326a
-<code>MLPClassifier</code> and Keras do the training loop for you, so you do not see it. Here, we open it. The
-<a href="#backprop-example">numerical backward pass</a> above applied the chain rule by hand to one hidden unit. Here
-is the same calculation in matrix form, for the <a href="#xor">XOR problem</a>, which a single perceptron cannot
-solve. The network has two inputs, a hidden layer with four <span class="math">\tanh</span> units, a sigmoid output
-and the cross-entropy loss. The notation is the same as in the core material. Each row of <code>X</code> is one
-example, and a weight matrix has one row for each unit of its layer. Thus, <code>W1</code> has the shape 4 × 2, as
-the 40 × 784 matrix of the digit network. A layer calculates <span class="math">Z = X W^\top + b</span>.
+== a0c6d2cd
+<code>MLPClassifier</code> does the training loop for you, so you do not see it. The PyTorch script of the activation
+exercise shows you the loop. But one line in it still does its work where you cannot see it:
+<code>loss.backward()</code>, which calculates all the gradients. How does it do that? Here, we open it. The <a
+href="#backprop-example">numerical backward pass</a> above applied the chain rule by hand to one hidden unit. Here is
+the same calculation in matrix form, for the <a href="#xor">XOR problem</a>, which a single perceptron cannot solve.
+The network has two inputs, a hidden layer with four <span class="math">\tanh</span> units, a sigmoid output and the
+cross-entropy loss. The notation is the same as in the core material. Each row of <code>X</code> is one example, and a
+weight matrix has one row for each unit of its layer. Thus, <code>W1</code> has the shape 4 × 2, as the 40 × 784
+matrix of the digit network. A layer calculates <span class="math">Z = X W^\top + b</span>.
 
-== 15088b0b
+== 076c85d2
 Look carefully at the line <code>G2 = (P - Y) / len(X)</code>. For a sigmoid output with the cross-entropy loss, the
-derivative of the loss with respect to the logit of the output is only <span class="math">p - y</span>: the
-prediction minus the target. The reason is that the derivative of the sigmoid cancels the derivative of the
-logarithm. This is the error-times-input form that we mentioned together with the
-<a href="#perceptron-update">perceptron rule</a>. After that, each layer needs only the two products that the
-<a href="#cost-dense">extra section below</a> counts. <code>G2 @ W2</code> sends the error back to the hidden layer,
-and <code>G1.T @ X</code> gives the weight gradient. A framework such as PyTorch calculates the same products for you
-with automatic differentiation.
+derivative of the loss with respect to the logit of the output is only <span class="math">p - y</span>: the prediction
+minus the target. The reason is that the derivative of the sigmoid cancels the derivative of the logarithm. This is
+the error-times-input form that we mentioned together with the <a href="#perceptron-update">perceptron rule</a>. After
+that, each layer needs only the two products that the <a href="#cost-dense">extra section below</a> counts. <code>G2 @
+W2</code> sends the error back to the hidden layer, and <code>G1.T @ X</code> gives the weight gradient. The line
+<code>loss.backward()</code> calculates the same products. PyTorch finds them for you, with automatic differentiation,
+from the forward pass that you wrote.
 
 == 168d3800
 In the <a href="#xor-hidden-layer">XOR section</a>, we set two hidden units by hand. They find "at least one input is
