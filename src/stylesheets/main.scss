@@ -40,6 +40,7 @@ $theme-colors: $all-theme-colors;
 @import "mooc-icon";
 @import "theme";
 @import "hero";
+@import "course-map";
 
 @import "footer";
 @import "exercise";
@@ -53,6 +54,8 @@ $theme-colors: $all-theme-colors;
 @import "concepts";
 @import "ui";
 @import "viz";
+@import "viz-overlay";
+@import "viz3d";
 @import "quiz";
 @import "zen";
 @import "search";

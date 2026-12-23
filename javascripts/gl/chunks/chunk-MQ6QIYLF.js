@@ -1,0 +1,1 @@
+function e(o=1){let n=o>>>0,a=()=>{n=n+1831565813>>>0;let t=n;return t=Math.imul(t^t>>>15,t|1),t^=t+Math.imul(t^t>>>7,t|61),((t^t>>>14)>>>0)/4294967296};return a.normal=()=>{let t=1-a(),r=a();return Math.sqrt(-2*Math.log(t))*Math.cos(2*Math.PI*r)},a.int=t=>Math.floor(a()*t),a}export{e as a};

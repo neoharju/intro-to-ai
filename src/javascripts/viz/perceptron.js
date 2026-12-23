@@ -1,16 +1,21 @@
 import {
-  CLASS_COLORS, COLORS, button, createCanvas, createLoop, createRandom, el, fmt, frame, legend, marker,
-  segmented, stat, withAlpha,
+  CLASS_COLORS, COLORS, button, createAnimator, createCanvas, createLoop, createRandom, el, fmt, frame, isDark, legend,
+  marker, segmented, stat,
 } from './lib';
 
 const RANGE = 1.2;
 const MAX_EPOCHS = 30;
+// The largest data set has 36 points; one spring for the ring of each.
+const MAX_POINTS = 40;
 
 // The longest texts the panel can show (every number at its widest), which reserve its height.
 const LONGEST_UPDATE = 'x = (−0.00, −0.00), y = −1: w·x + b = −00.00, predicted +1. Mistake, so w ← w + y·x = '
   + '(−00.00, −00.00) − (−0.00, −0.00) = (−00.00, −00.00) and b ← b + y = −00.';
 const LONGEST_RESULT = `Stopped after ${MAX_EPOCHS} epochs with 00 mistakes in the last one. No straight line separates `
   + 'these classes, so the rule never settles. Play again starts over from w = (0, 0).';
+
+// The decision line is drawn three times, wide and faint to narrow and solid: [line width, opacity].
+const GLOW = { light: [16, 0.035, 7, 0.07, 2, 1], dark: [14, 0.05, 6, 0.1, 2, 1] };
 
 // Points closer than this would draw on top of each other (a marker is about 0.08 wide in these units).
 const MIN_GAP = 0.1;
@@ -81,11 +86,32 @@ export default function mountPerceptron(figure) {
     minHeight: 200,
     maxHeight: 420,
     label: 'Training points of two classes, the current decision line of the perceptron and the example being processed.',
-    onResize: () => draw(),
+    onResize: () => render(),
   });
 
   const barStage = el('div', { class: 'vz-stage', style: 'margin-top:.75rem;padding:.25rem .4rem' });
-  const bars = createCanvas(barStage, { aspect: 0.25, minHeight: 110, maxHeight: 140, label: 'Column chart of the number of mistakes in each epoch.', onResize: () => drawBars() });
+  const bars = createCanvas(barStage, { aspect: 0.25, minHeight: 110, maxHeight: 140, label: 'Column chart of the number of mistakes in each epoch.', onResize: () => render() });
+
+  // The drawing follows the state on springs: the decision line turns and slides to its new place (its
+  // angle and its distance from the origin), the ring of the processed example glides to the next one,
+  // the rings of misclassified points fade in and out, and the columns grow.
+  const animator = createAnimator(figure, render);
+  const line = {
+    angle: animator.spring(0, { rate: 15, precision: 1e-4 }),
+    offset: animator.spring(0, { rate: 15, precision: 1e-4 }),
+    alpha: animator.spring(0, { rate: 16 }),
+  };
+  const focus = {
+    x: animator.spring(0, { rate: 24, precision: 1e-4 }),
+    y: animator.spring(0, { rate: 24, precision: 1e-4 }),
+    alpha: animator.spring(0, { rate: 18 }),
+  };
+  // A mistake made by Step sends a wave out of its example (0 to 1).
+  const wave = { progress: animator.spring(1, { rate: 5 }), x: 0, y: 0 };
+  const rings = Array.from({ length: MAX_POINTS }, () => animator.spring(0, { rate: 14 }));
+  const columns = Array.from({ length: MAX_EPOCHS }, () => animator.spring(0, { rate: 14, precision: 1e-2 }));
+  const scale = animator.spring(4, { rate: 12, precision: 1e-2 });
+
   // The panel shows the last update while a run goes on and the result when it has ended, in a box that
   // always has the height of the longest message: invisible copies of the longest texts reserve it.
   // Otherwise the panel would grow and shrink with every step during Play, and the figure and the page
@@ -109,13 +135,13 @@ export default function mountPerceptron(figure) {
       step();
     }
 
-    draw();
+    update();
     return !done;
   });
 
   // When a run has ended (converged, or MAX_EPOCHS on XOR), Step and Epoch have nothing left to do and
   // are disabled, and Play becomes "Play again", which starts over from w = 0.
-  const stepButton = button('Step', () => { loop.stop(); step(); draw(); }, { ariaLabel: 'Process the next example' });
+  const stepButton = button('Step', () => { loop.stop(); step(true); update(); }, { ariaLabel: 'Process the next example' });
   const epochButton = button('Epoch', () => {
     loop.stop();
     const target = epoch + 1;
@@ -124,7 +150,7 @@ export default function mountPerceptron(figure) {
       step();
     }
 
-    draw();
+    update();
   }, { ariaLabel: 'Process a whole pass over the examples' });
   const playNode = button('Play', () => {
     if (loop.isRunning()) {
@@ -139,6 +165,7 @@ export default function mountPerceptron(figure) {
     loop.start();
   }, { primary: true });
 
+  playNode.classList.add('vz-btn--play');
   loop.onChange(() => updateControls());
 
   body.append(
@@ -146,12 +173,12 @@ export default function mountPerceptron(figure) {
       segmented([
         { value: 'separable', label: 'Linearly separable' },
         { value: 'xor', label: 'XOR' },
-      ], kind, value => { kind = value; points = makeData(kind); reset(); }, 'Data set').node),
+      ], kind, value => { kind = value; points = makeData(kind); reset(true); }, 'Data set').node),
     el('div', { class: 'vz-split' },
       el('div', {}, stage,
         legend([
-          { color: CLASS_COLORS[0], label: 'y = −1 (circles)' },
-          { color: CLASS_COLORS[1], label: 'y = +1 (squares)' },
+          { color: CLASS_COLORS[0], label: 'y = −1 (circles)', shape: 'circle' },
+          { color: CLASS_COLORS[1], label: 'y = +1 (squares)', shape: 'square' },
           { color: COLORS.ink, label: 'Decision line w·x + b = 0, arrow = w' },
         ])),
       el('div', {},
@@ -166,7 +193,8 @@ export default function mountPerceptron(figure) {
         button('Reset', () => { loop.stop(); reset(); })))
   );
 
-  function step() {
+  // One example; `single` (a press of Step) lets a mistake send out its wave.
+  function step(single = false) {
     if (done) {
       return;
     }
@@ -180,6 +208,12 @@ export default function mountPerceptron(figure) {
       w = [w[0] + point.label * point.x, w[1] + point.label * point.y];
       b += point.label;
       mistakesThisEpoch += 1;
+
+      if (single) {
+        wave.x = point.x;
+        wave.y = point.y;
+        wave.progress.jump(0).set(1);
+      }
     }
 
     last = { point, z, predicted, before, after: { w: w.slice(), b } };
@@ -198,7 +232,8 @@ export default function mountPerceptron(figure) {
     }
   }
 
-  function reset() {
+  // `fresh`: a new data set, whose rings have nothing to fade from.
+  function reset(fresh = false) {
     w = [0, 0];
     b = 0;
     index = 0;
@@ -207,62 +242,203 @@ export default function mountPerceptron(figure) {
     mistakes = [];
     last = null;
     done = false;
-    draw();
+    update(fresh);
+  }
+
+  // The springs' targets from the state, then the read-outs, then the drawing (in the next frame).
+  function update(fresh = false) {
+    const norm = Math.hypot(w[0], w[1]);
+
+    if (norm > 1e-12) {
+      let angle = Math.atan2(w[1], w[0]);
+      // The signed distance of the line from the origin, kept near the plot (beyond it nothing shows).
+      const offset = Math.max(-4, Math.min(4, -b / norm));
+
+      // The short way round, from where the line is heading now.
+      while (angle - line.angle.target > Math.PI) {
+        angle -= 2 * Math.PI;
+      }
+
+      while (angle - line.angle.target < -Math.PI) {
+        angle += 2 * Math.PI;
+      }
+
+      // A line that appears starts where it is, instead of sweeping in from where the last one faded out.
+      if (line.alpha.value < 0.05) {
+        line.angle.jump(angle);
+        line.offset.jump(offset);
+      } else {
+        line.angle.set(angle);
+        line.offset.set(offset);
+      }
+
+      line.alpha.set(1);
+    } else {
+      line.alpha.set(0);
+    }
+
+    if (last) {
+      if (focus.alpha.value < 0.05) {
+        focus.x.jump(last.point.x);
+        focus.y.jump(last.point.y);
+      } else {
+        focus.x.set(last.point.x);
+        focus.y.set(last.point.y);
+      }
+
+      focus.alpha.set(1);
+    } else {
+      focus.alpha.set(0);
+    }
+
+    for (let i = 0; i < MAX_POINTS; i++) {
+      const wrong = i < points.length && predict(w, b, points[i]) !== points[i].label ? 1 : 0;
+
+      if (fresh || i >= points.length) {
+        rings[i].jump(wrong);
+      } else {
+        rings[i].set(wrong);
+      }
+    }
+
+    let most = 4;
+
+    for (let i = 0; i < MAX_EPOCHS; i++) {
+      columns[i].set(i < mistakes.length ? mistakes[i] : 0);
+      most = Math.max(most, i < mistakes.length ? mistakes[i] : 0);
+    }
+
+    scale.set(most);
+
+    describe();
+    animator.run();
   }
 
   const sx = x => view.width / 2 + (x / RANGE) * (view.height / 2);
   const sy = y => view.height / 2 - (y / RANGE) * (view.height / 2);
 
-  function draw() {
+  function render() {
     const { ctx, width, height } = view;
 
     if (!width) {
       return;
     }
 
+    const deep = isDark();
+
     ctx.clearRect(0, 0, width, height);
 
-    const norm = Math.hypot(w[0], w[1]);
+    const alpha = line.alpha.value;
 
-    if (norm > 1e-12) {
-      // Shade the side predicted +1, then draw the line w·x + b = 0 and the weight vector.
-      const unit = [w[0] / norm, w[1] / norm];
-      const foot = [-b * unit[0] / norm, -b * unit[1] / norm];
+    if (alpha > 0.002) {
+      // Shade the side predicted +1 and the side predicted −1, then the line w·x + b = 0 with a soft glow,
+      // and the weight vector from the foot of the perpendicular.
+      const ux = Math.cos(line.angle.value);
+      const uy = Math.sin(line.angle.value);
+      const fx = line.offset.value * ux;
+      const fy = line.offset.value * uy;
       const far = 10;
-      const along = [-unit[1], unit[0]];
-      const p1 = [foot[0] + along[0] * far, foot[1] + along[1] * far];
-      const p2 = [foot[0] - along[0] * far, foot[1] - along[1] * far];
+      const x1 = sx(fx - uy * far);
+      const y1 = sy(fy + ux * far);
+      const x2 = sx(fx + uy * far);
+      const y2 = sy(fy - ux * far);
+      const px = sx(fx + ux * far) - sx(fx);
+      const py = sy(fy + uy * far) - sy(fy);
 
-      ctx.fillStyle = withAlpha(CLASS_COLORS[1], 0.09);
-      ctx.beginPath();
-      ctx.moveTo(sx(p1[0]), sy(p1[1]));
-      ctx.lineTo(sx(p2[0]), sy(p2[1]));
-      ctx.lineTo(sx(p2[0] + unit[0] * far), sy(p2[1] + unit[1] * far));
-      ctx.lineTo(sx(p1[0] + unit[0] * far), sy(p1[1] + unit[1] * far));
-      ctx.closePath();
-      ctx.fill();
+      ctx.fillStyle = CLASS_COLORS[1];
+      ctx.globalAlpha = alpha * (deep ? 0.13 : 0.09);
+      halfPlane(ctx, x1, y1, x2, y2, px, py);
+      ctx.fillStyle = CLASS_COLORS[0];
+      ctx.globalAlpha = alpha * (deep ? 0.12 : 0.08);
+      halfPlane(ctx, x1, y1, x2, y2, -px, -py);
 
-      ctx.fillStyle = withAlpha(CLASS_COLORS[0], 0.08);
-      ctx.beginPath();
-      ctx.moveTo(sx(p1[0]), sy(p1[1]));
-      ctx.lineTo(sx(p2[0]), sy(p2[1]));
-      ctx.lineTo(sx(p2[0] - unit[0] * far), sy(p2[1] - unit[1] * far));
-      ctx.lineTo(sx(p1[0] - unit[0] * far), sy(p1[1] - unit[1] * far));
-      ctx.closePath();
-      ctx.fill();
+      axes(ctx, width, height);
+
+      const glow = deep ? GLOW.dark : GLOW.light;
 
       ctx.strokeStyle = COLORS.ink;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(sx(p1[0]), sy(p1[1]));
-      ctx.lineTo(sx(p2[0]), sy(p2[1]));
-      ctx.stroke();
+      ctx.lineCap = 'round';
 
-      arrow(ctx, sx(foot[0]), sy(foot[1]), sx(foot[0] + unit[0] * 0.3), sy(foot[1] + unit[1] * 0.3));
+      for (let i = 0; i < glow.length; i += 2) {
+        ctx.globalAlpha = alpha * glow[i + 1];
+        ctx.lineWidth = glow[i];
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+
+      ctx.globalAlpha = alpha;
+      arrow(ctx, sx(fx), sy(fy), sx(fx + ux * 0.3), sy(fy + uy * 0.3));
+      ctx.globalAlpha = 1;
+    } else {
+      axes(ctx, width, height);
     }
 
-    // Axes through the origin.
+    for (let i = 0; i < points.length; i++) {
+      const point = points[i];
+      const ring = rings[i].value;
+      const px = sx(point.x);
+      const py = sy(point.y);
+
+      if (ring > 0.01) {
+        ctx.strokeStyle = COLORS.ink;
+        ctx.globalAlpha = ring * 0.55;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(px, py, 6 + 2.5 * ring, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      marker(ctx, point.label > 0 ? 1 : 0, px, py, 4.5, CLASS_COLORS[point.label > 0 ? 1 : 0]);
+    }
+
+    if (focus.alpha.value > 0.01) {
+      const fx = sx(focus.x.value);
+      const fy = sy(focus.y.value);
+
+      ctx.strokeStyle = COLORS.amber;
+      ctx.globalAlpha = focus.alpha.value * (deep ? 0.3 : 0.18);
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = focus.alpha.value;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    if (wave.progress.value < 0.995) {
+      const p = wave.progress.value;
+
+      ctx.strokeStyle = COLORS.amber;
+      ctx.globalAlpha = 0.7 * (1 - p);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx(wave.x), sy(wave.y), 12 + 26 * p, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    renderBars();
+  }
+
+  function halfPlane(ctx, x1, y1, x2, y2, dx, dy) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(x2 + dx, y2 + dy);
+    ctx.lineTo(x1 + dx, y1 + dy);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Axes through the origin.
+  function axes(ctx, width, height) {
     ctx.strokeStyle = COLORS.grid;
+    ctx.globalAlpha = 1;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, Math.round(sy(0)) + 0.5);
@@ -270,33 +446,6 @@ export default function mountPerceptron(figure) {
     ctx.moveTo(Math.round(sx(0)) + 0.5, 0);
     ctx.lineTo(Math.round(sx(0)) + 0.5, height);
     ctx.stroke();
-
-    points.forEach(point => {
-      const wrong = predict(w, b, point) !== point.label;
-      const px = sx(point.x);
-      const py = sy(point.y);
-
-      if (wrong) {
-        ctx.strokeStyle = withAlpha(COLORS.ink, 0.55);
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(px, py, 8.5, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      marker(ctx, point.label > 0 ? 1 : 0, px, py, 4.5, CLASS_COLORS[point.label > 0 ? 1 : 0]);
-    });
-
-    if (last) {
-      ctx.strokeStyle = COLORS.amber;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(sx(last.point.x), sy(last.point.y), 12, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    describe();
-    drawBars();
   }
 
   function arrow(ctx, x1, y1, x2, y2) {
@@ -306,13 +455,17 @@ export default function mountPerceptron(figure) {
     ctx.fillStyle = COLORS.ink;
     ctx.lineWidth = 2;
     ctx.beginPath();
+    ctx.arc(x1, y1, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
     ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
+    ctx.lineTo(x2 - 5 * Math.cos(angle), y2 - 5 * Math.sin(angle));
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(x2, y2);
-    ctx.lineTo(x2 - 9 * Math.cos(angle - 0.4), y2 - 9 * Math.sin(angle - 0.4));
-    ctx.lineTo(x2 - 9 * Math.cos(angle + 0.4), y2 - 9 * Math.sin(angle + 0.4));
+    ctx.lineTo(x2 - 10 * Math.cos(angle - 0.42), y2 - 10 * Math.sin(angle - 0.42));
+    ctx.lineTo(x2 - 7 * Math.cos(angle), y2 - 7 * Math.sin(angle));
+    ctx.lineTo(x2 - 10 * Math.cos(angle + 0.42), y2 - 10 * Math.sin(angle + 0.42));
     ctx.closePath();
     ctx.fill();
   }
@@ -368,7 +521,7 @@ export default function mountPerceptron(figure) {
     }
   }
 
-  function drawBars() {
+  function renderBars() {
     const { ctx, width, height } = bars;
 
     if (!width) {
@@ -379,7 +532,6 @@ export default function mountPerceptron(figure) {
 
     const top = 16;
     const bottom = height - 18;
-    const max = Math.max(4, ...mistakes);
     const slot = (width - 8) / MAX_EPOCHS;
     const barWidth = Math.min(14, slot - 2);
 
@@ -388,33 +540,34 @@ export default function mountPerceptron(figure) {
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     ctx.fillText('Mistakes per epoch', 4, 0);
-    ctx.textBaseline = 'top';
     ctx.fillText('1', 4 + slot / 2 - 3, bottom + 4);
     ctx.textAlign = 'right';
     ctx.fillText(String(MAX_EPOCHS), width - 4, bottom + 4);
 
     ctx.strokeStyle = COLORS.axis;
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(4, bottom + 0.5);
     ctx.lineTo(width - 4, bottom + 0.5);
     ctx.stroke();
 
-    mistakes.forEach((m, i) => {
-      const h = (m / max) * (bottom - top);
+    for (let i = 0; i < MAX_EPOCHS; i++) {
+      const m = columns[i].value;
       const x = 4 + i * slot + (slot - barWidth) / 2;
 
-      if (m === 0) {
+      if (i < mistakes.length && mistakes[i] === 0) {
         ctx.fillStyle = COLORS.ink;
         ctx.fillRect(x, bottom - 2, barWidth, 2);
-        return;
-      }
+      } else if (m > 0.01) {
+        const h = (m / scale.value) * (bottom - top);
 
-      ctx.fillStyle = COLORS.blue;
-      roundTop(ctx, x, bottom - h, barWidth, h, Math.min(4, barWidth / 2));
-    });
+        ctx.fillStyle = COLORS.blue;
+        roundTop(ctx, x, bottom - h, barWidth, h, Math.min(4, barWidth / 2));
+      }
+    }
   }
 
-  draw();
+  update(true);
 }
 
 function roundTop(ctx, x, y, w, h, r) {

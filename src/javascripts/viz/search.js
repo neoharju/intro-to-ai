@@ -1,13 +1,16 @@
-import { createSearch, FREE, WALL, MUD } from './search-core';
+// The search figure of Week 1: breadth-first, depth-first, Dijkstra, greedy best-first and A* search on a grid with
+// walls and mud. In 3D (viz/gl/scenes/search.js) the grid is a board whose tiles rise as the search visits them,
+// searched, drawn on and drawn in the worker of the 3D figures; this module keeps the controls, the read-outs, the
+// comparison and a grid of the cells for the keyboard and screen readers. Where WebGL 2 is missing, the same figure is
+// drawn in 2D on the page (flat() below), with the same controls.
 import {
-  COLORS, button, createCanvas, createLoop, el, fmt, frame, legend, playButton, pointerPosition,
+  COLS, FREE, GOAL, MUD, MUD_COST, ROWS, START, STEPS_PER_SECOND, WALL, createSearch, defaultCells, ordinalSuffix,
+} from './search-core';
+import {
+  COLORS, button, createCanvas, createLoop, el, fmt, frame, legend, onThemeChange, playButton, pointerPosition,
   prefersReducedMotion, segmented, sequential, slider, stat, textOn,
 } from './lib';
-
-const COLS = 27;
-const ROWS = 13;
-const START = 6 * COLS + 3;
-const GOAL = 6 * COLS + 23;
+import { mountScene, proxyLoop, remoteLoop } from './gl/mount';
 
 const ALGORITHMS = [
   { value: 'bfs', label: 'BFS' },
@@ -25,7 +28,7 @@ const NAMES = {
   astar: 'A*',
 };
 
-const STEPS_PER_SECOND = [4, 8, 16, 32, 64, 128, 256, 512];
+const MOVES = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 
 // Getters, so that the colours follow the theme (lib.js updates COLORS when it changes).
 const COLOR = {
@@ -40,28 +43,14 @@ const COLOR = {
   get goal() { return COLORS.violet; },
 };
 
-// A U-shaped wall that opens towards the start (greedy best-first walks into it) and mud over the
-// upper detour (breadth-first search ignores its cost).
-function defaultCells() {
-  const cells = new Uint8Array(COLS * ROWS);
-  const set = (x, y, value) => { cells[y * COLS + x] = value; };
+const LABEL = `A grid of ${COLS} by ${ROWS} cells in 3D, as a board of tiles: the start S and the goal G are pedestals, walls `
+  + 'stand up and mud is sunk and hatched. A tile rises as the search visits it, bluer the later, the tiles in node_list are '
+  + 'edged in yellow, and the path found is an orange tube. Press a tile to draw on it with the tool, drag S or G to move '
+  + 'them, and drag beside the board, or use the arrow keys, to turn the view; + and − zoom, 0 resets.';
 
-  for (let y = 2; y <= 10; y++) {
-    set(16, y, WALL);
-  }
-
-  for (let x = 11; x <= 16; x++) {
-    set(x, 2, WALL);
-    set(x, 10, WALL);
-  }
-
-  for (let x = 12; x <= 20; x++) {
-    set(x, 0, MUD);
-    set(x, 1, MUD);
-  }
-
-  return cells;
-}
+// The ramp of the visited cells (sequential() from 0.1 to 0.52, as the 2D drawing uses it) in 16 steps, as sRGB from
+// 0 to 1, for the 3D board's shader.
+const ramp = () => Array.from({ length: 16 }, (_, i) => sequential(0.1 + (0.42 * i) / 15).match(/\d+/g).slice(0, 3).map(v => Number(v) / 255)).flat();
 
 export default function mountSearch(figure) {
   const { body } = frame(figure, 'Search on a grid: BFS, DFS, Dijkstra, greedy best-first and A*');
@@ -69,14 +58,29 @@ export default function mountSearch(figure) {
   let start = START;
   let goal = GOAL;
   let algorithm = 'astar';
+  let tool = WALL;
+  let speed = 4;
+  let compareVisible = false;
+  let scene = null;
+  // In 3D: the read-outs of the scene's search; the number of restarts that the page asked for (the scene sends it
+  // back, so that a read-out sent before the latest one is ignored); whether the end of the search has been
+  // announced; and a copy of the search made from the read-outs for the labels of the cells (a search is
+  // deterministic: the same grid and the same number of visits give the same state).
+  let shown = { expanded: 0, list: 1, ended: false, found: false, moves: 0, cost: 0 };
+  let epoch = 0;
+  let announced = false;
+  let copy = null;
+  let focusedCell = -1;
+  // In 2D: the drawing, its search and the path's growth.
+  let view = null;
   let search = null;
   let current = -1;
   let pathProgress = 0;
-  let tool = WALL;
-  let speed = 4;
   let budget = 0;
-  let compareVisible = false;
   let layout = { cell: 20, ox: 0, oy: 0 };
+
+  const stage = el('div', { class: 'vz-stage vz-stage--draw' });
+  const loop = proxyLoop();
 
   // --- controls ---
   // A new algorithm starts from an empty grid: it only runs when asked to (Run, Step or Compare all).
@@ -86,54 +90,15 @@ export default function mountSearch(figure) {
     status.textContent = `${NAMES[algorithm]}: press Run or Step to start the search.`;
   }, 'Search algorithm');
 
-  const stage = el('div', { class: 'vz-stage vz-stage--draw' });
-  const view = createCanvas(stage, {
-    aspect: ROWS / COLS,
-    minHeight: 150,
-    maxHeight: 460,
-    label: 'Grid with a start cell S, a goal cell G, walls and mud; visited cells are shaded in the order the search expanded them.',
-    onResize: () => draw(),
-  });
-
-  const loop = createLoop(figure, dt => {
-    if (!search) {
-      search = createSearch(grid, start, goal, algorithm);
-    }
-
-    if (!search.result) {
-      budget += (dt / 1000) * STEPS_PER_SECOND[speed - 1];
-
-      while (budget >= 1 && !search.result) {
-        budget -= 1;
-        current = search.advance();
-      }
-
-      if (search.result) {
-        pathProgress = prefersReducedMotion() ? 1 : 0;
-        announce();
-      }
-    } else if (pathProgress < 1) {
-      pathProgress = Math.min(1, pathProgress + dt / 700);
-    }
-
-    draw();
-
-    return !(search.result && pathProgress >= 1);
-  });
-
   const play = playButton(loop, { play: 'Run', pause: 'Pause' });
 
-  // Running again after a finished search starts a new one.
-  loop.onChange(running => {
-    if (running && search && search.result) {
-      search = null;
-      current = -1;
-      pathProgress = 0;
-      status.textContent = '';
-    }
-  });
   const stepButton = button('Step', () => {
     loop.stop();
+
+    if (scene) {
+      scene.send({ type: 'step' });
+      return;
+    }
 
     if (!search) {
       search = createSearch(grid, start, goal, algorithm);
@@ -143,7 +108,7 @@ export default function mountSearch(figure) {
 
     if (search.result) {
       pathProgress = 1;
-      announce();
+      announce(search.expanded, summary(search.result));
     }
 
     draw();
@@ -157,7 +122,13 @@ export default function mountSearch(figure) {
     max: STEPS_PER_SECOND.length,
     value: speed,
     format: v => `${STEPS_PER_SECOND[v - 1]}/s`,
-    onInput: v => { speed = v; },
+    onInput: v => {
+      speed = v;
+
+      if (scene) {
+        scene.send({ type: 'speed', value: v });
+      }
+    },
     width: '6rem',
   });
 
@@ -165,7 +136,13 @@ export default function mountSearch(figure) {
     { value: WALL, label: 'Wall' },
     { value: MUD, label: 'Mud' },
     { value: FREE, label: 'Erase' },
-  ], tool, value => { tool = value; }, 'Drawing tool');
+  ], tool, value => {
+    tool = value;
+
+    if (scene) {
+      scene.send({ type: 'tool', value });
+    }
+  }, 'Drawing tool');
 
   const clearButton = button('Clear map', () => {
     grid.cells.fill(FREE);
@@ -193,6 +170,19 @@ export default function mountSearch(figure) {
 
   const status = el('p', { class: 'vz-note', 'aria-live': 'polite' });
   const comparison = el('div');
+  const cells = cellGrid();
+  const hint = el('p', { class: 'vz-note' }, 'Press a tile to draw on it with the tool, drag S or G to move them, and drag '
+    + 'beside the board to turn it (Ctrl + scroll or a pinch zooms). Point at a cell for its numbers, or move to the cells '
+    + 'with Tab: Enter draws there, S and G move the start and the goal.');
+  const key = legend([
+    { color: COLOR.start, label: 'Start' },
+    { color: COLOR.goal, label: 'Goal' },
+    { color: COLOR.wall, label: 'Wall' },
+    { color: COLOR.mud, label: `Mud (a move into it costs ${MUD_COST})` },
+    { style: () => `background:linear-gradient(90deg, ${sequential(0.1)}, ${sequential(0.5)})`, label: 'Visited (bluer = later)' },
+    { style: () => `background:var(--surface);box-shadow:inset 0 0 0 2px ${COLOR.frontier}`, label: 'In node_list' },
+    { color: COLOR.path, label: 'Path found' },
+  ]);
 
   body.append(
     el('div', { class: 'vz-controls' }, algorithmControl.node),
@@ -204,15 +194,7 @@ export default function mountSearch(figure) {
       el('span', { class: 'vz-label' }, 'Draw'),
       toolControl.node,
       el('div', { class: 'vz-group' }, clearButton, defaultButton, compareButton)),
-    legend([
-      { color: COLOR.start, label: 'Start' },
-      { color: COLOR.goal, label: 'Goal' },
-      { color: COLOR.wall, label: 'Wall' },
-      { color: COLOR.mud, label: 'Mud (a move into it costs 5)' },
-      { style: () => `background:linear-gradient(90deg, ${sequential(0.1)}, ${sequential(0.5)})`, label: 'Visited (bluer = later)' },
-      { style: `background:var(--surface);box-shadow:inset 0 0 0 2px ${COLOR.frontier}`, label: 'In node_list' },
-      { color: COLOR.path, label: 'Path found' },
-    ]),
+    key,
     el('div', { class: 'vz-stats' }, Object.values(stats).map(s => s.node)),
     status,
     comparison
@@ -220,36 +202,50 @@ export default function mountSearch(figure) {
 
   // --- state changes ---
 
-  // Starts over. Drawing on the map after a finished run passes instant = true: the same algorithm is
-  // run again at once, so that the effect of the edit shows immediately. Everything else starts blank.
+  // Starts over. Drawing on the map after a finished run passes instant = true: the same algorithm is run again at
+  // once, so that the effect of the edit shows immediately. Everything else starts blank. In 3D the scene starts
+  // over, with the page's grid (and decides itself whether its search had finished).
   function restart(instant) {
     loop.stop();
-    budget = 0;
-    current = -1;
-    pathProgress = 0;
-    search = null;
     status.textContent = '';
 
-    if (instant) {
-      search = createSearch(grid, start, goal, algorithm);
-      search.run();
-      pathProgress = 1;
-      announce();
+    if (scene) {
+      epoch += 1;
+      announced = false;
+      copy = null;
+      scene.send({ type: 'restart', cells: grid.cells, start, goal, algorithm, edit: instant, epoch });
+    } else {
+      budget = 0;
+      current = -1;
+      pathProgress = 0;
+      search = null;
+
+      if (instant) {
+        search = createSearch(grid, start, goal, algorithm);
+        search.run();
+        pathProgress = 1;
+        announce(search.expanded, summary(search.result));
+      }
+
+      draw();
     }
 
     if (compareVisible) {
       renderComparison();
     }
-
-    draw();
   }
 
-  function announce() {
-    const r = search.result;
+  function announce(expanded, result) {
+    status.textContent = result.found
+      ? `${NAMES[algorithm]}: the goal was taken from node_list after visiting ${expanded} nodes. Path: ${result.moves} moves, cost ${result.cost}.`
+      : `${NAMES[algorithm]}: node_list became empty after visiting ${expanded} nodes; the goal cannot be reached.`;
+  }
 
-    status.textContent = r.found
-      ? `${NAMES[algorithm]}: the goal was taken from node_list after visiting ${search.expanded} nodes. Path: ${r.path.length - 1} moves, cost ${r.cost}.`
-      : `${NAMES[algorithm]}: node_list became empty after visiting ${search.expanded} nodes; the goal cannot be reached.`;
+  function setStats(expanded, list, result) {
+    stats.expanded.set(String(expanded));
+    stats.list.set(String(list));
+    stats.steps.set(result && result.found ? String(result.moves) : '–');
+    stats.cost.set(result && result.found ? fmt(result.cost, 0) : '–');
   }
 
   function renderComparison() {
@@ -270,7 +266,248 @@ export default function mountSearch(figure) {
       el('tbody', {}, rows)));
   }
 
-  // --- drawing ---
+  // --- 3D ------------------------------------------------------------------------------------------------------------
+
+  // The cells for the keyboard and screen readers (visually hidden): moving through them with the arrow keys shows
+  // each cell in the 3D view and reads out its numbers; Enter or Space draws on the cell with the tool, S and G move
+  // the start and the goal there.
+  function cellGrid() {
+    const node = el('div', { class: 'vz-gl__cells', role: 'grid', 'aria-label': 'The cells of the grid and their numbers' });
+    const nodes = [];
+
+    for (let r = 0; r < ROWS; r++) {
+      const row = el('div', { role: 'row' });
+
+      for (let c = 0; c < COLS; c++) {
+        const s = r * COLS + c;
+        const cell = el('div', { role: 'gridcell', tabindex: s === START ? '0' : '-1' });
+
+        cell.addEventListener('focus', () => {
+          focusedCell = s;
+          cell.setAttribute('aria-label', cellLabel(s));
+
+          if (scene) {
+            scene.send({ type: 'focus', cell: s });
+          }
+        });
+        cell.addEventListener('blur', () => {
+          if (focusedCell === s && scene) {
+            focusedCell = -1;
+            scene.send({ type: 'focus', cell: -1 });
+          }
+        });
+        cell.addEventListener('keydown', event => {
+          const move = MOVES[event.key];
+
+          if (move) {
+            event.preventDefault();
+
+            const next = nodes[Math.min(ROWS - 1, Math.max(0, r + move[1])) * COLS + Math.min(COLS - 1, Math.max(0, c + move[0]))];
+
+            cell.tabIndex = -1;
+            next.tabIndex = 0;
+            next.focus();
+          } else if (!event.altKey && !event.ctrlKey && !event.metaKey && edit(s, event.key)) {
+            event.preventDefault();
+            cell.setAttribute('aria-label', cellLabel(s));
+          }
+        });
+        nodes.push(cell);
+        row.append(cell);
+      }
+
+      node.append(row);
+    }
+
+    return node;
+  }
+
+  // An edit with the keyboard, as a press on the board: the tool on the cell, or the start or the goal moved there.
+  function edit(s, pressed) {
+    const name = pressed.toLowerCase();
+
+    if (pressed === 'Enter' || pressed === ' ') {
+      if (s === start || s === goal || grid.cells[s] === tool) {
+        return pressed === ' ';
+      }
+
+      grid.cells[s] = tool;
+    } else if (name === 's' || name === 'g') {
+      if (grid.cells[s] === WALL || s === start || s === goal) {
+        return true;
+      }
+
+      if (name === 's') {
+        start = s;
+      } else {
+        goal = s;
+      }
+    } else {
+      return false;
+    }
+
+    restart(true);
+    return true;
+  }
+
+  // A copy of the scene's search at its read-outs, for the labels of the cells.
+  function copyOfSearch() {
+    if (!copy && (shown.expanded > 0 || shown.ended)) {
+      copy = createSearch(grid, start, goal, algorithm);
+
+      if (shown.ended) {
+        copy.run();
+      } else {
+        while (copy.expanded < shown.expanded && !copy.result) {
+          copy.advance();
+        }
+      }
+    }
+
+    return copy;
+  }
+
+  function cellLabel(s) {
+    const place = `Row ${Math.floor(s / COLS) + 1}, column ${(s % COLS) + 1}`;
+
+    if (grid.cells[s] === WALL) {
+      return `${place}: wall`;
+    }
+
+    const copied = copyOfSearch();
+    const h = Math.abs((s % COLS) - (goal % COLS)) + Math.abs(Math.floor(s / COLS) - Math.floor(goal / COLS));
+    const role = s === start ? ', start' : s === goal ? ', goal' : '';
+    const terrain = grid.cells[s] === MUD ? `, mud (a move into it costs ${MUD_COST})` : '';
+    let cost = Infinity;
+    let state = 'not visited';
+
+    if (copied && copied.order[s] >= 0) {
+      const n = copied.order[s] + 1;
+
+      cost = copied.cost[s];
+      state = `visited ${n}${ordinalSuffix(n)}, path cost ${cost}`;
+    } else if (copied && copied.inList[s] > 0) {
+      cost = copied.seen[s];
+      state = `in node_list, path cost ${cost}`;
+    }
+
+    const sum = algorithm === 'astar' && Number.isFinite(cost) ? `, cost + h ${cost + h}` : '';
+    const onPath = copied && copied.result && copied.result.found && copied.result.path.includes(s) ? '; on the path found' : '';
+
+    return `${place}${role}${terrain}: ${state}; h ${h}${sum}${onPath}`;
+  }
+
+  function receive(message) {
+    if (message.type === 'running') {
+      remote.sync(message.running);
+      return;
+    }
+
+    // What a press would do where the pointer is: the cursor says it (_viz3d.scss).
+    if (message.type === 'over') {
+      stage.classList.toggle('is-over-cell', message.what === 'cell');
+      stage.classList.toggle('is-over-marker', message.what === 'marker');
+      return;
+    }
+
+    // Sent before the page's latest restart, which replaced it.
+    if (message.epoch !== epoch) {
+      return;
+    }
+
+    if (message.type === 'grid') {
+      grid.cells = message.cells;
+      start = message.start;
+      goal = message.goal;
+      copy = null;
+
+      if (compareVisible) {
+        renderComparison();
+      }
+
+      return;
+    }
+
+    if (message.type !== 'state') {
+      return;
+    }
+
+    // The scene started over by itself: an edit on the board, or Run after a finished search.
+    if (message.cleared) {
+      status.textContent = '';
+      announced = false;
+    }
+
+    shown = message;
+    copy = null;
+    setStats(message.expanded, message.list, message.ended ? message : null);
+
+    if (message.ended && !announced) {
+      announced = true;
+      announce(message.expanded, message);
+    }
+
+    // The focused cell's numbers, read out again after a step the reader asked for.
+    if (focusedCell >= 0 && !loop.isRunning()) {
+      cells.querySelectorAll('[role="gridcell"]')[focusedCell].setAttribute('aria-label', cellLabel(focusedCell));
+    }
+  }
+
+  // --- 2D (no WebGL 2) -----------------------------------------------------------------------------------------------
+
+  function flat() {
+    scene = null;
+    stage.replaceChildren();
+    stage.classList.remove('is-over-cell', 'is-over-marker');
+    cells.remove();
+    hint.remove();
+    view = createCanvas(stage, {
+      aspect: ROWS / COLS,
+      minHeight: 150,
+      maxHeight: 460,
+      label: 'Grid with a start cell S, a goal cell G, walls and mud; visited cells are shaded in the order the search expanded them.',
+      onResize: () => draw(),
+    });
+
+    const local = createLoop(figure, dt => {
+      if (!search) {
+        search = createSearch(grid, start, goal, algorithm);
+      }
+
+      if (!search.result) {
+        budget += (dt / 1000) * STEPS_PER_SECOND[speed - 1];
+
+        while (budget >= 1 && !search.result) {
+          budget -= 1;
+          current = search.advance();
+        }
+
+        if (search.result) {
+          pathProgress = prefersReducedMotion() ? 1 : 0;
+          announce(search.expanded, summary(search.result));
+        }
+      } else if (pathProgress < 1) {
+        pathProgress = Math.min(1, pathProgress + dt / 700);
+      }
+
+      draw();
+
+      return !(search.result && pathProgress >= 1);
+    });
+
+    // Running again after a finished search starts a new one.
+    local.onChange(running => {
+      if (running && search && search.result) {
+        search = null;
+        current = -1;
+        pathProgress = 0;
+        status.textContent = '';
+      }
+    });
+    loop.use(local);
+    bindDrawing();
+    draw();
+  }
 
   function computeLayout() {
     const cell = Math.max(6, Math.floor(Math.min(view.width / COLS, view.height / ROWS)));
@@ -369,13 +606,7 @@ export default function mountSearch(figure) {
     endpoint(start, COLOR.start, 'S');
     endpoint(goal, COLOR.goal, 'G');
 
-    stats.expanded.set(search ? String(search.expanded) : '0');
-    stats.list.set(search ? String(search.listSize) : '1');
-
-    const r = search && search.result;
-
-    stats.steps.set(r && r.found ? String(r.path.length - 1) : '–');
-    stats.cost.set(r && r.found ? fmt(r.cost, 0) : '–');
+    setStats(expanded, search ? search.listSize : 1, search && search.result ? summary(search.result) : null);
   }
 
   function hatch(ctx, x, y, size) {
@@ -445,76 +676,111 @@ export default function mountSearch(figure) {
     ctx.fillText(letter, x + size / 2, y + size / 2 + 0.5);
   }
 
-  // --- editing ---
+  // --- editing (2D) ---
 
-  let drag = null;
+  function bindDrawing() {
+    let drag = null;
 
-  function cellAt(event) {
-    const { x, y } = pointerPosition(view.canvas, event);
-    const { cell, ox, oy } = layout;
-    const cx = Math.floor((x - ox) / cell);
-    const cy = Math.floor((y - oy) / cell);
+    const cellAt = event => {
+      const { x, y } = pointerPosition(view.canvas, event);
+      const { cell, ox, oy } = layout;
+      const cx = Math.floor((x - ox) / cell);
+      const cy = Math.floor((y - oy) / cell);
 
-    return cx >= 0 && cy >= 0 && cx < COLS && cy < ROWS ? cy * COLS + cx : -1;
-  }
+      return cx >= 0 && cy >= 0 && cx < COLS && cy < ROWS ? cy * COLS + cx : -1;
+    };
 
-  function paint(index) {
-    if (index < 0 || index === start || index === goal || grid.cells[index] === tool) {
-      return false;
-    }
+    const paint = index => {
+      if (index < 0 || index === start || index === goal || grid.cells[index] === tool) {
+        return false;
+      }
 
-    grid.cells[index] = tool;
-    return true;
-  }
+      grid.cells[index] = tool;
+      return true;
+    };
 
-  view.canvas.addEventListener('pointerdown', event => {
-    const index = cellAt(event);
+    view.canvas.addEventListener('pointerdown', event => {
+      const index = cellAt(event);
 
-    if (index < 0) {
-      return;
-    }
+      if (index < 0) {
+        return;
+      }
 
-    event.preventDefault();
-    view.canvas.setPointerCapture(event.pointerId);
-    drag = index === start ? 'start' : index === goal ? 'goal' : 'paint';
+      event.preventDefault();
+      view.canvas.setPointerCapture(event.pointerId);
+      drag = index === start ? 'start' : index === goal ? 'goal' : 'paint';
 
-    if (drag === 'paint' && paint(index)) {
-      restart(search && search.result);
-    }
-  });
-
-  view.canvas.addEventListener('pointermove', event => {
-    if (!drag) {
-      return;
-    }
-
-    const index = cellAt(event);
-
-    if (index < 0) {
-      return;
-    }
-
-    if (drag === 'paint') {
-      if (paint(index)) {
+      if (drag === 'paint' && paint(index)) {
         restart(search && search.result);
       }
-    } else if (grid.cells[index] !== WALL && index !== start && index !== goal) {
-      if (drag === 'start') {
-        start = index;
-      } else {
-        goal = index;
+    });
+
+    view.canvas.addEventListener('pointermove', event => {
+      if (!drag) {
+        return;
       }
 
-      restart(search && search.result);
-    }
+      const index = cellAt(event);
+
+      if (index < 0) {
+        return;
+      }
+
+      if (drag === 'paint') {
+        if (paint(index)) {
+          restart(search && search.result);
+        }
+      } else if (grid.cells[index] !== WALL && index !== start && index !== goal) {
+        if (drag === 'start') {
+          start = index;
+        } else {
+          goal = index;
+        }
+
+        restart(search && search.result);
+      }
+    });
+
+    const endDrag = () => { drag = null; };
+
+    view.canvas.addEventListener('pointerup', endDrag);
+    view.canvas.addEventListener('pointercancel', endDrag);
+  }
+
+  // --- Start ---------------------------------------------------------------------------------------------------------
+
+  scene = mountScene(stage, {
+    scene: 'search',
+    label: LABEL,
+    aspect: 0.46,
+    minHeight: 200,
+    maxHeight: 520,
+    init: { cells: grid.cells, start, goal, algorithm, speed, tool, ramp: ramp() },
+    onMessage: receive,
+    onFallback: flat,
   });
 
-  const endDrag = () => { drag = null; };
+  const remote = scene ? remoteLoop(scene.send) : null;
 
-  view.canvas.addEventListener('pointerup', endDrag);
-  view.canvas.addEventListener('pointercancel', endDrag);
+  if (scene) {
+    stage.after(cells);
+    key.after(hint);
+    loop.use(remote);
+    setStats(0, 1, null);
+    // The ramp follows the theme (the palette itself goes to the scene with the theme, from mount.js).
+    onThemeChange(() => {
+      if (scene) {
+        scene.send({ type: 'ramp', colors: ramp() });
+      }
+    });
+  } else {
+    flat();
+  }
+}
 
-  draw();
+// The end of a search as the read-outs give it: whether it found the goal, the moves of its path and their cost.
+function summary(result) {
+  return result.found ? { found: true, moves: result.path.length - 1, cost: result.cost } : { found: false, moves: 0, cost: 0 };
 }
 
 function roundRect(ctx, x, y, w, h, r) {

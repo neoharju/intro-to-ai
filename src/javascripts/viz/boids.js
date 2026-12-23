@@ -2,6 +2,7 @@ import {
   COLORS, button, createCanvas, createLoop, createRandom, el, fmt, frame, playButton,
   prefersReducedMotion, slider, stat,
 } from './lib';
+import { mountScene, proxyLoop, remoteLoop } from './gl/mount';
 
 const MAX_SPEED = 2.2;
 const MIN_SPEED = 0.9;
@@ -89,21 +90,21 @@ export default function mountBoids(figure) {
   const weights = { separation: 1, alignment: 1, cohesion: 1 };
   let radius = 50;
   let boids = [];
+  let scene = null;
+  let view = null;
 
   const stage = el('div', { class: 'vz-stage' });
-  const view = createCanvas(stage, {
-    aspect: 0.5,
-    minHeight: 220,
-    maxHeight: 380,
-    label: 'Animated flock of boids; each moves according to separation, alignment and cohesion with its neighbours.',
-    onResize: () => draw(),
-  });
-
   const order = stat('Polarization');
-  const loop = createLoop(figure, () => {
-    step();
-    draw();
-  });
+  const loop = proxyLoop();
+  const note = el('p', { class: 'vz-note' }, 'Drag to turn the view (Ctrl + scroll or a pinch zooms). In 3D the boids turn back near the '
+    + 'walls of their box instead of wrapping round to the other side.');
+
+  // The parameters of the 3D flock, after any change of a slider.
+  const send = () => {
+    if (scene) {
+      scene.send({ type: 'params', weights: { ...weights }, radius });
+    }
+  };
 
   const control = (key, label) => slider({
     label,
@@ -112,21 +113,49 @@ export default function mountBoids(figure) {
     step: 0.1,
     value: weights[key],
     format: v => fmt(v, 1),
-    onInput: v => { weights[key] = v; },
+    onInput: v => { weights[key] = v; send(); },
     width: '7rem',
   });
 
   body.append(
     stage,
+    note,
     el('div', { class: 'vz-controls' },
       control('separation', 'Separation').node,
       control('alignment', 'Alignment').node,
       control('cohesion', 'Cohesion').node,
-      slider({ label: 'View radius', min: 15, max: 120, step: 5, value: radius, onInput: v => { radius = v; }, width: '7rem' }).node),
+      slider({ label: 'View radius', min: 15, max: 120, step: 5, value: radius, onInput: v => { radius = v; send(); }, width: '7rem' }).node),
     el('div', { class: 'vz-controls' },
-      el('div', { class: 'vz-group' }, playButton(loop), button('Scatter', () => { scatter(); draw(); })),
+      el('div', { class: 'vz-group' }, playButton(loop), button('Scatter', () => {
+        if (scene) {
+          scene.send({ type: 'scatter' });
+        } else {
+          scatter();
+          draw();
+        }
+      })),
       el('div', { style: 'min-width:9rem' }, order.node))
   );
+
+  // --- 2D (no WebGL 2) -----------------------------------------------------------------------------------------------
+
+  function flat() {
+    scene = null;
+    stage.replaceChildren();
+    note.remove();
+    view = createCanvas(stage, {
+      aspect: 0.5,
+      minHeight: 220,
+      maxHeight: 380,
+      label: 'Animated flock of boids; each moves according to separation, alignment and cohesion with its neighbours.',
+      onResize: () => draw(),
+    });
+    loop.use(createLoop(figure, () => {
+      step();
+      draw();
+    }));
+    draw();
+  }
 
   function scatter() {
     const count = view.width < 500 ? 70 : 130;
@@ -190,8 +219,38 @@ export default function mountBoids(figure) {
     order.set(fmt(polarization(boids), 2));
   }
 
-  // Starts on its own unless the reader prefers reduced motion.
-  if (!prefersReducedMotion()) {
-    loop.start();
+  // --- Start ---------------------------------------------------------------------------------------------------------
+
+  // The flock flies on its own unless the reader prefers reduced motion.
+  const flying = !prefersReducedMotion();
+
+  scene = mountScene(stage, {
+    scene: 'boids',
+    label: 'A flock of thousands of boids flying in a box of space, seen in 3D; each steers by separation, alignment and cohesion '
+      + 'with the neighbours within its view radius, and its shadow falls on the floor below. Drag, or use the arrow keys, to '
+      + 'turn the view; + and − zoom, 0 resets.',
+    aspect: 0.56,
+    minHeight: 260,
+    maxHeight: 470,
+    init: { weights: { ...weights }, radius, running: flying },
+    onMessage: message => {
+      if (message.type === 'order') {
+        order.set(fmt(message.value, 2));
+      }
+    },
+    onFallback: flat,
+  });
+
+  if (scene) {
+    const remote = remoteLoop(scene.send);
+
+    remote.sync(flying);
+    loop.use(remote);
+  } else {
+    flat();
+
+    if (flying) {
+      loop.start();
+    }
   }
 }

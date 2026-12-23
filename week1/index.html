@@ -94,7 +94,7 @@
           <p class="page-hero__eyebrow"><b>Week 1</b><span>of 7</span></p>
           <h1 class="page-hero__title">Philosophy, problem solving as search, games</h1>
           <ul class="page-hero__meta" aria-label="About this page">
-            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 3 min read</li>
+            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 5 min read</li>
             <li><i class="fa fa-pencil" aria-hidden="true"></i>7 exercises</li>
             <li class="page-hero__progress"><i class="fa fa-check" aria-hidden="true"></i>0 of 7 done</li>
           </ul>
@@ -206,16 +206,18 @@
         </h1>
 
         <p>
-          Artificial intelligence is not defined by one universally accepted sentence. It is a field of research and
-          engineering whose boundaries move as technologies become familiar. Search, optical character recognition and
-          speech recognition were once emblematic AI problems; when they became reliable, they increasingly came to be
-          treated as ordinary computing infrastructure. This is sometimes called the <b>AI effect</b>.
+          What is artificial intelligence? You might hope for a crisp, one-sentence answer. Sadly, there isn't one that
+          everybody accepts, partly because AI is a field of research and engineering whose boundaries move as its
+          technologies become familiar. Search, optical character recognition and speech recognition were once
+          emblematic AI problems. Then they began to work reliably, and they increasingly came to be treated as ordinary
+          computing infrastructure. This is sometimes called the <b>AI effect</b>.
         </p>
 
         <p>
-          It is therefore useful to distinguish an <b>operational definition</b>, which tells us what systems fall within
-          a technical or regulatory scope, from a <b>philosophical definition</b>, which asks what intelligence,
-          understanding or mind actually are. The first can guide engineering and governance without settling the second.
+          So it helps to distinguish an <b>operational definition</b>, which tells us which systems fall within some
+          technical or regulatory scope, from a <b>philosophical definition</b>, which asks what intelligence,
+          understanding or a mind actually are. Happily, the first can guide engineering and governance without settling
+          the second, which is still being argued over.
         </p>
 
         <div class="hint">
@@ -231,9 +233,9 @@
               content, recommendations or decisions that can influence physical or virtual environments.
             </p>
             <p>
-              The important words are <b>machine-based</b>, <b>objectives</b>, <b>inference</b>, <b>outputs</b> and
-              <b>influence</b>. The definition does not require the system to resemble a human, be conscious, or use one
-              particular technique such as machine learning.
+              The words to look for are <b>machine-based</b>, <b>objectives</b>, <b>inference</b>, <b>outputs</b> and
+              <b>influence</b>. Notice what is missing: nothing requires the system to resemble a human, to be conscious,
+              or to use any particular technique, such as machine learning.
             </p>
           </div>
         </div>
@@ -241,132 +243,131 @@
         <h2 class="material-heading">Model, system and application</h2>
 
         <p>
-          An AI <b>model</b> is a learned or programmed mathematical structure that transforms inputs into outputs. An AI
-          <b>system</b> includes the model together with interfaces, data flows, tools, rules, monitoring, people and a
-          context of use. For example, a language model is not by itself a clinical triage system. The latter also includes
-          the user interface, patient data, prompts, retrieval tools, escalation procedures and human responsibility.
-          This distinction matters because capabilities belong partly to models, while consequences and accountability
-          arise from systems in use.
+          An AI <b>model</b> is a mathematical structure, learned or programmed, that turns inputs into outputs. An AI
+          <b>system</b> is the model plus everything around it: interfaces, data flows, tools, rules, monitoring, people
+          and a context of use. A language model, for example, is not by itself a clinical triage system. To become one,
+          it also needs a user interface, patient data, prompts, retrieval tools, procedures for escalating difficult
+          cases, and people who take responsibility. Why fuss over the distinction? Because capabilities belong partly
+          to models, while consequences and accountability arise from systems in use.
         </p>
 
         <h2 class="material-heading">Four ways of asking whether a system is intelligent</h2>
 
         <p>
-          What should an AI system do to count as intelligent? Should it <b>think like a person</b>, or is it enough
-          for it to <b>behave successfully</b>? Should we compare it with humans, who sometimes make mistakes,
-          or with a standard of rationality?
+          What would a system have to do before we called it intelligent? Must it think like a person, or is it enough
+          that it behaves successfully? And should we compare it with humans, who sometimes make mistakes, or with a
+          standard of rationality?
         </p>
-        <p>Russell and Norvig organize approaches to AI around two distinctions:</p>
-        <ul>
-          <li><b>Thinking versus acting:</b> thinking concerns the processes inside the system and how it arrives at
-            a conclusion; acting concerns its observable behaviour and what it achieves.</li>
-          <li><b>Human versus rational standards:</b> a human standard compares the system with how people actually
-            think or behave; a rational standard asks whether its reasoning is correct or its actions are expected
-            to achieve its objectives.</li>
-        </ul>
         <p>
-          Combining these distinctions gives four perspectives. These are <b>not four types of AI system</b>.
-          They are four ways of defining the goal of AI research and deciding what evidence would count as success.
+          Russell and Norvig organize the answers around two distinctions. The first is between <b>thinking</b>, the
+          processes inside the system by which it arrives at a conclusion, and <b>acting</b>, its observable behaviour
+          and what it achieves. The second is between a <b>human</b> standard, which compares the system with how people
+          actually think or behave, and a <b>rational</b> standard, which asks whether its reasoning is correct or its
+          actions can be expected to achieve its objectives.
+        </p>
+        <p>
+          Together they give four perspectives. I should stress that these are not four types of AI system. They are
+          four ways of defining the goal of AI research, and so of deciding what evidence would count as success.
         </p>
 
         <div class="concept-matrix" aria-label="Four approaches to defining artificial intelligence">
           <section class="concept-card">
             <div class="concept-card__label">Human standard · Thinking</div>
             <h3>Thinking humanly</h3>
-            <p><b>Question:</b> Does the system solve problems in a way that resembles human thinking?</p>
+            <p>Does the system solve problems in a way that resembles human thinking?</p>
             <p>
-              This approach studies the process, not just the answer. A person and a computer might solve the same
-              puzzle correctly but use very different steps. A cognitive model aims to reproduce aspects of how
-              people actually think, including their response times and characteristic mistakes.
+              Here we care about the route to the answer as well as the answer itself. A person and a computer might
+              both solve a puzzle correctly by quite different steps. A cognitive model tries to reproduce aspects of how
+              people actually think, down to their response times and their characteristic mistakes.
             </p>
             <p>
-              <b>Example:</b> a model of human memory predicts that people recall frequently used words more easily
-              than rarely used words. Researchers compare its predictions with experiments involving people.
+              For example, a model of human memory predicts that people recall frequently used words more easily than
+              rare ones, and researchers compare its predictions with experiments on real people.
             </p>
-            <p><b>Typical evidence:</b> psychological experiments, observations of human problem-solving and cognitive models.</p>
+            <p>Typical evidence comes from psychological experiments, observations of human problem-solving and cognitive models.</p>
           </section>
           <section class="concept-card">
             <div class="concept-card__label">Rational standard · Thinking</div>
             <h3>Thinking rationally</h3>
-            <p><b>Question:</b> Does the system reason correctly from the information it has?</p>
+            <p>Does the system reason correctly from the information it has?</p>
             <p>
-              Formal logic provides rules for checking whether conclusions follow from premises. In deductive
-              reasoning, if the premises are true and the reasoning is valid, the conclusion must also be true.
+              Formal logic gives us rules for checking whether a conclusion follows from its premises. In deductive
+              reasoning, if the premises are true and the reasoning is valid, the conclusion must be true as well.
             </p>
             <p>
-              <b>Example:</b> all mammals are warm-blooded; a whale is a mammal; therefore, a whale is warm-blooded.
-              The conclusion follows from the two premises.
+              For example: all mammals are warm-blooded; a whale is a mammal; therefore a whale is warm-blooded. The
+              conclusion follows from the two premises.
             </p>
             <p>
-              Correct reasoning alone is not enough: a premise may be wrong, relevant facts may be missing,
-              or the system may lack time to work through all possibilities.
+              But correct reasoning isn't enough on its own. A premise may be wrong, relevant facts may be missing, or
+              there may simply not be time to work through all the possibilities.
             </p>
-            <p><b>Typical evidence:</b> formal logic and proofs that conclusions follow from stated premises.</p>
+            <p>Typical evidence is formal logic: proofs that conclusions follow from the stated premises.</p>
           </section>
           <section class="concept-card">
             <div class="concept-card__label">Human standard · Acting</div>
             <h3>Acting humanly</h3>
-            <p><b>Question:</b> Does the system behave in a way that resembles human behaviour?</p>
+            <p>Does the system behave in a way that resembles human behaviour?</p>
             <p>
-              Here the focus is observable behaviour. The system does not necessarily need to use the same internal
-              processes as a person; it needs to produce sufficiently human-like behaviour.
+              Now only the observable behaviour counts. The system needn't use the same internal processes as a
+              person, as long as its behaviour is human-like enough.
             </p>
             <p>
-              <b>Example:</b> in the Turing test, a human interrogator exchanges written messages with an unseen
-              human and an unseen machine and tries to distinguish them from their answers.
+              The classic example is the Turing test, in which a human interrogator exchanges written messages with an
+              unseen human and an unseen machine, and tries to tell from their answers which is which.
             </p>
             <p>
-              Human-like behaviour is not necessarily optimal. People make errors, take shortcuts and sometimes
-              act inconsistently. Resembling a human and performing a task well are different goals.
+              Of course, human-like behaviour isn't necessarily optimal. People make errors, take shortcuts and
+              sometimes act inconsistently. Resembling a human and doing a task well are different goals.
             </p>
-            <p><b>Typical evidence:</b> the Turing test and studies comparing human and machine behaviour.</p>
+            <p>Typical evidence comes from the Turing test and from studies comparing human and machine behaviour.</p>
           </section>
           <section class="concept-card">
             <div class="concept-card__label">Rational standard · Acting</div>
             <h3>Acting rationally</h3>
-            <p><b>Question:</b> Does the system choose actions expected to achieve its objective, given what it knows
-              and the resources available?</p>
+            <p>Does the system choose actions expected to achieve its objective, given what it knows and the resources
+              available?</p>
             <p>
-              An <b>agent</b> receives information from an environment and acts in that environment. A
-              <b>performance measure</b> specifies what counts as doing well.
+              Two terms help here. An <b>agent</b> receives information from an environment and acts in that
+              environment. A <b>performance measure</b> says what counts as doing well.
             </p>
             <p>
-              <b>Example:</b> a robot vacuum uses its sensors to decide where to move. Its performance measure
-              might reward cleaning the floor while considering time, energy use and avoiding collisions.
-              It does not need to clean the way a human would.
+              Think of a robot vacuum cleaner, which uses its sensors to decide where to move. Its performance measure
+              might reward a clean floor while taking time, energy use and collisions into account. It needn't clean
+              the way a person would.
             </p>
             <p>
-              Rationality does not mean always succeeding or having perfect information. A sensible action can
-              have a poor outcome because of an unexpected event. The question is whether the choice was
-              reasonable given the information and resources available at the time.
+              Rationality doesn't mean always succeeding, or having perfect information. A sensible action can still
+              turn out badly because of an unexpected event. What matters is whether the choice was reasonable, given
+              the information and resources available at the time.
             </p>
-            <p><b>Typical evidence:</b> task performance relative to a stated objective under specified conditions.</p>
+            <p>Typical evidence is task performance, measured against a stated objective under specified conditions.</p>
           </section>
         </div>
 
         <h3>One example seen from four perspectives</h3>
-        <p>Consider a navigation app finding a route through a city:</p>
-        <ul>
-          <li><b>Thinking humanly:</b> does it plan the route using processes that resemble human planning?</li>
-          <li><b>Thinking rationally:</b> do its conclusions follow correctly from the information and rules it uses?</li>
-          <li><b>Acting humanly:</b> do its route choices resemble those a person would make?</li>
-          <li><b>Acting rationally:</b> is its chosen route expected to achieve the stated objective, such as arriving
-            quickly while avoiding tolls?</li>
-        </ul>
         <p>
-          The app may find an excellent route without planning like a person. Equally, it may reason correctly
-          from its map but suggest a poor route because the map is outdated. <b>Human similarity, correct reasoning
-          and successful action are different things.</b>
+          To see that these really are different questions, let's put all four to a navigation app finding a route
+          through a city. Does it plan the route by processes that resemble human planning? (That's thinking humanly.)
+          Do its conclusions follow correctly from its information and rules? (Thinking rationally.) Would a person
+          choose the same routes? (Acting humanly.) And is the route it picks expected to achieve the stated objective,
+          such as arriving quickly while avoiding tolls? (Acting rationally.)
         </p>
         <p>
-          Russell and Norvig use the <b>rational-agent perspective</b> as an organizing framework for much of AI:
-          an agent receives information from an environment and selects actions according to a performance measure,
-          given limited information, computation and time. This is useful for designing and evaluating systems,
-          but it is <b>not a complete theory of human intelligence</b>. What counts as a good action also depends
-          on how we define the objective and what the performance measure includes.
+          The answers can come apart. The app may find an excellent route without planning anything like a person. Or
+          it may reason impeccably from its map and still suggest a poor route, because the map is out of date.
+          Resembling a human, reasoning correctly and acting successfully are different things.
         </p>
-        <p><b>Reference:</b> Stuart Russell and Peter Norvig, <i>Artificial Intelligence: A Modern Approach</i>,
-          4th edition, Section 1.1.</p>
+        <p>
+          Russell and Norvig adopt the <b>rational-agent perspective</b> as an organizing framework for much of AI: an
+          agent receives information from an environment and chooses actions according to a performance measure, with
+          limited information, computation and time. This is a useful way to design and evaluate systems, though not a
+          complete theory of human intelligence. And what counts as a good action depends on how we define the
+          objective and what the performance measure includes, a point we'll return to when we meet Stuart Russell
+          again near the end of the philosophy part.
+        </p>
+        <p>The four perspectives come from Section 1.1 of Stuart Russell and Peter Norvig's <i>Artificial Intelligence:
+          A Modern Approach</i> (4th edition).</p>
 
         <div class="hint">
           <div class="hint__header">
@@ -374,19 +375,19 @@
           </div>
           <div class="hint__body">
             <div class="question-sequence">
-              <div><b>What counts as an AI system?</b><br>An operational or legal scope question. The OECD definition and EU AI Act answer this without defining a mind or measuring intelligence.</div>
-              <div><b>What do we mean by intelligence?</b><br>A conceptual and measurement question. Different theories emphasize goal achievement, reasoning, learning efficiency or adaptation.</div>
-              <div><b>What evidence would justify calling a system AGI?</b><br>A threshold and classification question. There is no agreed test, so proposed frameworks operationalize different aspects.</div>
+              <div><b>What counts as an AI system?</b><br>This is a question of operational or legal scope. The OECD definition and the EU AI Act answer it without defining a mind or measuring intelligence.</div>
+              <div><b>What do we mean by intelligence?</b><br>Now we are asking about concepts and how to measure them. Different theories put the weight on achieving goals, on reasoning, on learning efficiently or on adapting.</div>
+              <div><b>What evidence would justify calling a system AGI?</b><br>Here the question is one of thresholds and classification. There is no agreed test, so each proposed framework turns a different aspect of intelligence into something we can measure.</div>
             </div>
             <p>
-              These answers are complementary rather than competing definitions. A system may fall within a legal
-              definition of AI without being highly intelligent, and a general-purpose model is not automatically AGI.
+              The three answers complement one another; they aren't competing definitions. A system can fall within a
+              legal definition of AI without being highly intelligent, and a general-purpose model is not automatically AGI.
             </p>
           </div>
         </div>
 
                 <h2 class="material-heading">Narrow AI, general-purpose models and AGI</h2>
-        <p>Earlier we asked what we mean when we call a system intelligent. Here the question is narrower: how widely can the same system apply its abilities? A chess engine can play at a very high level. That tells us how well it plays chess; it tells us little about how it would handle an unfamiliar task.</p>
+        <p>So far we've asked what we mean when we call a system intelligent. Now for a narrower question: how widely can one system apply its abilities? A chess engine can play at a very high level. That tells us how well it plays chess, and little about how it would cope with an unfamiliar task.</p>
 
         <div class="term-list" aria-label="Narrow AI, general-purpose models and AGI">
           <div class="term-row">
@@ -412,9 +413,10 @@
         </div>
 
         <p>
-          AGI is not one additional legal category. It is a contested claim about the breadth and level of a system's
-          intelligence. Different frameworks operationalize that claim differently. The aspects below should therefore
-          be read as a comparison of proposals, not as an agreed checklist that a system either passes or fails.
+          AGI, then, is not just one more legal category. To call a system AGI is to make a contested claim about the
+          breadth and level of its intelligence. Different frameworks <b>operationalize</b> that claim, that is, turn it
+          into something that can be measured, and each does so differently. So read the aspects below as a comparison
+          of proposals, and not as an agreed checklist that a system either passes or fails.
         </p>
 
         <h2 class="material-heading">Aspects used to operationalize general intelligence</h2>
@@ -462,67 +464,70 @@
             <i class="fa fa-info-circle hint__icon"></i>AGI is not a synonym for everything dramatic
           </div>
           <div class="hint__body">
-            <ul>
-              <li><b>AGI is not the same as consciousness:</b> broad task performance does not establish subjective experience.</li>
-              <li><b>AGI is not the same as autonomy:</b> a capable model may have little independent control, while a simple system may operate autonomously.</li>
-              <li><b>AGI is not the same as superintelligence:</b> generality concerns breadth; superintelligence concerns performance far beyond humans.</li>
-              <li><b>AGI need not reproduce human cognition:</b> similar performance can arise from different mechanisms.</li>
-            </ul>
+            <p>
+              Broad task performance does not establish subjective experience, so AGI is not the same as consciousness.
+              Nor is it the same as autonomy: a capable model may have little independent control, while a simple system
+              may operate autonomously. Superintelligence is something else again, meaning performance far
+              beyond that of humans, whereas generality is about breadth. And an AGI need not reproduce human cognition
+              at all, since similar performance can arise from quite different mechanisms.
+            </p>
           </div>
         </div>
 
         <h2 class="material-heading">What would count as convincing evidence?</h2>
 
         <p>
-          No framework above supplies a complete test. A benchmark samples behaviour under specified conditions; it does
-          not measure an entire mind. Strong scores can reflect training-data contamination, prompt design, tool access or
-          extensive scaffolding. When evaluating an AGI claim, ask:
+          Suppose someone announces that their system is AGI. What should convince you? No framework above supplies a
+          complete test: a benchmark samples behaviour under particular conditions, and doesn't measure a whole mind. A
+          strong score may also reflect training data that already contained the test problems, prompt design, tool
+          access or extensive scaffolding. So ask:
         </p>
 
         <ul>
-          <li><b>Breadth:</b> are the tasks genuinely diverse rather than minor variations of one task family?</li>
+          <li><b>Breadth:</b> are the tasks genuinely diverse, or minor variations on one task family?</li>
           <li><b>Novelty:</b> were the test problems unavailable during training, and do they require new abstractions?</li>
-          <li><b>Efficiency:</b> how much data, computation, prior knowledge and human guidance were required?</li>
-          <li><b>Transfer:</b> does competence survive changes in representation, domain or objective?</li>
+          <li><b>Efficiency:</b> how much data, computation, prior knowledge and human guidance did it need?</li>
+          <li><b>Transfer:</b> does competence survive changes of representation, domain or objective?</li>
           <li><b>Reliability:</b> is performance consistent, or based on occasional successful demonstrations?</li>
-          <li><b>Scaffolding:</b> what comes from the model, and what comes from prompts, retrieval, tools or human operators?</li>
-          <li><b>Autonomy:</b> is independent action being reported separately from capability?</li>
+          <li><b>Scaffolding:</b> what comes from the model, and what from prompts, retrieval, tools or human operators?</li>
+          <li><b>Autonomy:</b> is independent action reported separately from capability?</li>
         </ul>
 
         <h2 class="material-heading" id="history-of-ai">A brief history of AI: origins, optimism and setbacks</h2>
 
         <p>
-          AI developed alongside computer science. Alan Turing's work connected the idea of mechanical computation
-          with questions about intelligent behaviour. John McCarthy, Marvin Minsky, Nathaniel Rochester and Claude
-          Shannon used the term <b>artificial intelligence</b> in their 1955 proposal for the Dartmouth summer research
-          project, held in <b>1956</b>. Its ambition was that aspects of learning and intelligence could be described
-          precisely enough for a machine to simulate them.
+          AI grew up alongside computer science. Alan Turing's work connected the idea of mechanical computation with
+          questions about intelligent behaviour. The name came later: John McCarthy, Marvin Minsky, Nathaniel Rochester
+          and Claude Shannon used the term <b>artificial intelligence</b> in their 1955 proposal for a summer research
+          project at Dartmouth, held in <b>1956</b>. The ambition was to describe aspects of learning and intelligence
+          so precisely that a machine could simulate them.
         </p>
 
         <p>
-          Games, theorem proving and puzzles provided early testbeds: their states, legal moves and goals could be
-          specified explicitly. Search and planning produced important advances, including methods related to the
-          A* search and alpha-beta pruning studied in this course. Success in these restricted settings encouraged
-          optimism about much broader machine intelligence, but moving from a well-defined problem to an open,
-          changing world proved much harder.
+          The early testbeds were games, theorem proving and puzzles, for good reason: their states, legal moves and
+          goals can be written down exactly. Search and planning made important advances here, including methods
+          related to the A* search and alpha-beta pruning that we'll study later this week. These successes in
+          restricted settings encouraged optimism about much broader machine intelligence. But the step from a
+          well-defined problem to an open, changing world turned out to be much harder.
         </p>
 
         <h2 class="material-heading" id="gofai-modern-ai">Good Old-Fashioned AI (GOFAI) versus modern AI</h2>
 
         <p>
-          <b>GOFAI</b> refers to the classical symbolic approach: represent knowledge as explicit symbols, facts and
-          rules, then manipulate those representations through logical inference, search or planning. For example,
-          an expert system might combine rules elicited from specialists to derive a recommendation. The difficulty
-          is not only executing the rules: someone must identify relevant knowledge, encode it and keep it up to date.
+          <b>GOFAI</b>, Good Old-Fashioned AI, is the classical symbolic approach. You represent knowledge as explicit
+          symbols, facts and rules, and then manipulate those representations by logical inference, search or planning.
+          An expert system, for example, might combine rules gathered from human specialists to arrive at a
+          recommendation. Executing the rules is only part of the difficulty. Someone has to identify the relevant
+          knowledge, encode it and keep it up to date.
         </p>
 
         <p>
-          The earlier course material used <b>modern AI</b> to emphasize methods that cope with uncertain, incomplete
-          and noisy information. Probabilistic models represent degrees of uncertainty and update beliefs as evidence
-          arrives. Machine learning estimates patterns or model parameters from data; deep learning also learns
-          useful internal representations. These are related developments, but <b>reasoning under uncertainty and
-          learning from data are different capabilities</b>: a probabilistic model can be specified by an expert,
-          and a learned model need not explicitly represent uncertainty.
+          Earlier versions of this course used the term <b>modern AI</b> for methods that cope with uncertain,
+          incomplete and noisy information. Probabilistic models represent degrees of uncertainty and update their
+          beliefs as evidence arrives. Machine learning estimates patterns, or the parameters of a model, from data;
+          deep learning also learns useful internal representations. These developments are related, but reasoning
+          under uncertainty and learning from data are different capabilities. A probabilistic model can be specified
+          by an expert, and a learned model need not represent uncertainty explicitly.
         </p>
 
         <table class="table table-striped">
@@ -548,26 +553,27 @@
         </div>
 
         <p>
-          A learned classifier approaches the same task differently: it estimates patterns from labelled messages,
-          while a probabilistic classifier can estimate the probability of spam given the observed words. The symbolic
-          approach depends on the coverage of its rules; the learned approach depends on the quality of its data and
-          whether the learned patterns transfer to new messages.
+          A learned classifier tackles the same email quite differently. It estimates patterns from messages that have
+          already been labelled, and a probabilistic classifier can estimate the probability of spam given the words in
+          the message. The symbolic approach stands or falls with the coverage of its rules. The learned approach stands
+          or falls with the quality of its data, and with whether the patterns it has learned carry over to new messages.
         </p>
 
         <p>
-          This contrast describes broad emphases, rather than two mutually exclusive eras. Neural learning already
-          existed in the early decades of AI, symbolic methods remain useful today, and systems can combine learned
-          perception with explicit rules, search or planning. “Modern” does not mean that a system understands the
-          world or will necessarily generalize reliably.
+          Don't read this contrast as a story of two eras, one neatly replacing the other. It describes broad emphases.
+          Neural learning already existed in the early decades of AI, symbolic methods are still useful today, and
+          systems can combine learned perception with explicit rules, search or planning. Nor does “modern” mean that a
+          system understands the world, or that it will necessarily generalize reliably.
         </p>
 
 
         <h3>Concrete GOFAI systems: successes and limits</h3>
 
         <p>
-          GOFAI was not one algorithm, and it was not simply a collection of failures. It produced striking
-          demonstrations and useful deployed systems. Its characteristic difficulty was that knowledge valid in a
-          carefully delimited domain could become brittle when the domain, vocabulary or context changed.
+          It's tempting to remember GOFAI as a string of failures. That would be unfair. GOFAI was never one algorithm,
+          and it produced striking demonstrations and useful deployed systems. Its characteristic weakness was that it
+          could be <b>brittle</b>: knowledge that was valid in a carefully delimited domain could break down when the
+          domain, the vocabulary or the context changed.
         </p>
 
         <table class="table table-striped">
@@ -604,9 +610,9 @@
         </table>
 
         <p>
-          Many contemporary systems combine approaches: learned perception or language models supply judgments,
-          while search, programs, tools, rules or constraints organize multi-step behaviour. This family is often
-          called <b>neuro-symbolic AI</b>, although the term covers several different architectures.
+          Many systems today combine the two approaches. Learned perception or a language model supplies the judgements,
+          while search, programs, tools, rules or constraints organize behaviour over many steps. This family often goes
+          by the name <b>neuro-symbolic AI</b>, although the term covers several quite different architectures.
         </p>
 
         <div class="hint">
@@ -614,11 +620,11 @@
           <div class="hint__body">
             <ul>
               <li><a href="https://youtu.be/7bsEN8mwUB8" target="_blank" rel="noopener"><b>Shakey the Robot: the first AI-based mobile robot</b></a>
-                (SRI, about 6 minutes). Watch how sensing, a world model and planning are connected.</li>
+                (SRI, about 6 minutes). Watch how sensing, a world model and planning fit together.</li>
               <li><a href="https://youtu.be/_S3m0V_ZF_Q" target="_blank" rel="noopener"><b>The Computer Chronicles: Artificial Intelligence</b></a>
-                (1984). Particularly useful excerpts are Nils Nilsson at about 6:30 and 21:10 and Tom Kehler at
-                about 16:40. Listen for the confidence in knowledge engineering and Nilsson's warning about
-                brittleness, context and common sense.</li>
+                (1984). Particularly useful moments are Nils Nilsson at about 6:30 and 21:10, and Tom Kehler at about
+                16:40. Listen for the confidence in knowledge engineering, and for Nilsson's warning about brittleness,
+                context and common sense.</li>
             </ul>
           </div>
         </div>
@@ -638,127 +644,134 @@
         <h2 class="material-heading" id="ai-winters">AI winters: when expectations exceeded results</h2>
 
         <p>
-          An <b>AI winter</b> is a period of reduced funding, commercial investment and confidence in AI after
-          expectations are disappointed. It does not mean that research stopped. Dates vary across accounts and
-          countries, but two broad periods are commonly distinguished.
+          Expectations of AI have sometimes run far ahead of results, and the field has paid the price. An
+          <b>AI winter</b> is a period of reduced funding, commercial investment and confidence in AI after expectations
+          are disappointed.
+          Research didn't stop. Dates vary between accounts and countries, but two broad periods are commonly
+          distinguished.
         </p>
 
         <h3>The first AI winter: roughly the mid-1970s to the early 1980s</h3>
         <p>
-          Early demonstrations had encouraged claims that general machine intelligence was close. In practice,
-          programs struggled with real-world language, perception and the rapid growth of search spaces. Computing
-          resources and available data were limited. Criticism of simple perceptrons also weakened confidence in
-          neural-network research, although the limitations of those models were not a proof that all neural
-          networks were incapable. The <b>1973 Lighthill Report</b> criticized progress in the UK, and changes in
-          funding priorities in the UK and US contributed to a broader loss of support.
+          The early demonstrations had encouraged claims that general machine intelligence was close. In practice,
+          programs struggled with real-world language and perception, and with the rapid growth of search spaces.
+          Computing resources were limited, and so was the available data. Criticism of simple perceptrons also
+          weakened confidence in neural-network research, although the limitations of those simple models proved
+          nothing about neural networks in general. The <b>1973 Lighthill Report</b> criticized progress in the UK, and
+          changes in funding priorities in the UK and the US added up to a broader loss of support.
         </p>
 
         <h3>The second AI winter: roughly the late 1980s to the mid-1990s</h3>
         <p>
-          The commercial expansion of <b>expert systems</b> brought renewed optimism. Some systems were useful in
-          bounded domains, but acquiring and maintaining their knowledge was expensive, and they often struggled
-          with unfamiliar situations. Disappointing returns, together with the collapse of the specialized
-          <b>Lisp-machine</b> market as general-purpose computers became competitive, undermined investment.
-          These problems concern the limits of particular technologies and business expectations; they do not
-          imply that every expert system failed or that symbolic reasoning became useless.
+          The commercial expansion of <b>expert systems</b> brought optimism back. Some were genuinely useful in
+          bounded domains, but acquiring and maintaining their knowledge was expensive, and they often struggled with
+          unfamiliar situations. Returns disappointed, and at the same time the market for
+          specialized <b>Lisp machines</b>, computers built to run the programming language Lisp, collapsed as
+          general-purpose computers became competitive. Together, these undermined investment. What failed, then, were
+          particular technologies and the business expectations built on them. Not every expert system failed, and
+          symbolic reasoning didn't become useless.
         </p>
 
         <h3>Renewed growth: probability, data and learned representations</h3>
         <p>
           From the late 1980s and through the 1990s, probabilistic reasoning and statistical machine learning gained
-          influence. Larger datasets, improved algorithms and increased computing power later supported the resurgence
-          of neural networks as <b>deep learning</b>. Large pretrained models subsequently enabled reuse across many
-          tasks and modalities. These developments overlap: they are not a single invention that suddenly ended a winter.
+          influence. Later, larger datasets, better algorithms and more computing power brought neural networks back,
+          now as <b>deep learning</b>. Then came large pretrained models, which can be reused across many tasks and
+          modalities (text, images, sound and so on). These developments overlap. No single invention suddenly ended a
+          winter.
         </p>
 
         <div class="hint">
           <div class="hint__header"><i class="fa fa-info-circle hint__icon"></i>What should we learn from AI winters?</div>
           <div class="hint__body">
             <p>
-              Success on a restricted task does not establish general intelligence. Ask what a system demonstrates,
-              under which conditions it works, what resources it needs and whether claims go beyond the evidence.
-              The history of AI connects directly to our philosophical questions: successful behaviour alone does
-              not settle understanding, consciousness or the nature of human skill.
+              The main lesson is that success on a restricted task does not establish general intelligence. So ask
+              what a system demonstrates, under which conditions it works, what resources it needs, and whether the
+              claims made for it go beyond the evidence. Here the history of AI runs straight
+              into our philosophical questions, because successful behaviour alone does not settle understanding,
+              consciousness or the nature of human skill.
             </p>
           </div>
         </div>
 
         <p>
-          <b>Connection to the course:</b> Week 1 introduces search and games; Week 2 develops reasoning under
-          uncertainty with probability and Bayesian methods. Later weeks explore learning and neural networks.
-          The aim is to understand what each approach contributes and how they can be combined.
-          For further historical context, see Russell and Norvig,
+          This course follows roughly the same arc. This week we meet search and games; in Week 2 we turn to reasoning
+          under uncertainty, with probability and Bayesian methods; and later weeks take up learning and neural
+          networks. The aim is to understand what each approach contributes, and how they can be combined. For more of
+          the history, see Russell and Norvig,
           <a href="https://aima.cs.berkeley.edu/4th-ed/pdfs/newchap01.pdf">the introduction to <i>Artificial Intelligence: A Modern Approach</i></a>.
         </p>
 
         <h1 class="material-heading">On the philosophy of AI</h1>
 
         <p>
-          Philosophy helps separate questions that are easily conflated. <b>Behaviour</b> asks what a system can do.
-          <b>Mechanism</b> asks how it produces that behaviour. <b>Understanding</b> asks whether its symbols or outputs
-          have meaning for the system. <b>Phenomenology</b> asks whether the system has subjective experience. Evidence
-          bearing on one question does not automatically settle the others.
+          Philosophy is good at pulling apart questions that are easily run together. Questions of <b>behaviour</b> ask
+          what a system can do; questions of <b>mechanism</b>, how it does it. Questions of <b>understanding</b> ask
+          whether its symbols or outputs mean anything to the system, and questions of <b>phenomenology</b> whether it
+          has subjective experience. Evidence on one question doesn't automatically settle the others.
         </p>
 
         <h2 class="material-heading">Turing: operationalizing intelligent behaviour</h2>
 
         <p>
-          In <i>Computing Machinery and Intelligence</i> (1950), Alan Turing proposed an <b>imitation game</b>. A human
-          interrogator exchanges written messages with hidden participants and attempts to determine which is human and
-          which is a machine. Turing's move was methodological: rather than first defining an invisible inner property
-          called thinking, examine observable linguistic performance. Passing such a test would be significant evidence
-          of conversational competence, but it would not by itself explain the mechanism, establish consciousness or
-          prove that the machine thinks in the way humans do.
+          Can machines think? In <i>Computing Machinery and Intelligence</i> (1950), Alan Turing replaced that question
+          with an <b>imitation game</b>. A human interrogator exchanges written messages with hidden participants and
+          tries to work out which is human and which is a machine. The move was methodological. Instead of first
+          defining an invisible inner property called thinking, Turing proposed that we examine something observable:
+          performance in conversation. Passing such a test would be significant evidence of conversational competence. It would not,
+          by itself, explain the mechanism, establish consciousness, or prove that the machine thinks the way humans do.
         </p>
 
         <h2 class="material-heading">Searle: syntax is not automatically semantics</h2>
 
         <p>
           John Searle's <a href="https://iep.utm.edu/chinese-room-argument/">Chinese Room</a> thought experiment asks us
-          to imagine a person who does not understand Chinese but follows a rulebook for transforming Chinese symbols.
-          To people outside the room, the answers may appear fluent and appropriate. Searle argues that formal symbol
-          manipulation&mdash;<b>syntax</b>&mdash;is not by itself sufficient for meaning or <b>semantics</b>. The argument
-          targets the claim that running the right program is sufficient for understanding; it does not show that AI
-          systems cannot be useful or behave intelligently. Replies include the systems reply (the whole system of
-          person, rulebook and room understands, even if the person does not), the robot reply (the symbols get their
-          meaning once the program is connected to the world through sensors and motors) and the brain-simulator reply
-          (a program that simulates the neuron firings of a native Chinese speaker would understand).
+          to imagine a person in a room who understands no Chinese, but follows a rulebook for transforming Chinese
+          symbols. To the people outside, the answers may look fluent and appropriate, yet the person understands none
+          of them. Searle argues that formal symbol manipulation, or <b>syntax</b>, is not by itself enough for meaning,
+          or <b>semantics</b>. Be clear about its target: the claim that running the right program is sufficient for
+          understanding. The argument does not show that AI systems cannot be useful or behave intelligently. Among the
+          replies, the <i>systems reply</i> says that the whole system of person, rulebook and room understands, even
+          if the person does not; the <i>robot reply</i>, that the symbols get their meaning once the program is
+          connected to the world through sensors and motors; and the <i>brain-simulator reply</i>, that a program
+          simulating the neuron firings of a native Chinese speaker would understand.
         </p>
 
         <h2 class="material-heading">Dreyfus: intelligence is more than rule-following</h2>
 
         <p>
-          Hubert Dreyfus criticized a picture of intelligence that dominated much early symbolic AI: the world is first
-          represented as explicit facts, cognition applies formal rules to those facts, and action follows from the
-          resulting representation. His challenge was not simply that computers were too slow. It was that everyday
-          intelligent activity depends on a background of embodied skills, habits, social practices and sensitivity to
-          context that is not normally represented as an exhaustive list of facts and rules.
+          Much of early symbolic AI was dominated by a particular picture of intelligence. First the world is
+          represented as explicit facts; then cognition applies formal rules to those facts; and action follows from the
+          resulting representation. Hubert Dreyfus criticized this picture. His complaint was not simply that computers
+          were too slow. It was that everyday intelligent activity depends on a background of embodied skills, habits,
+          social practices and sensitivity to context, and that this background is not normally represented as an
+          exhaustive list of facts and rules.
         </p>
 
         <p>
-          This argument draws on phenomenology, especially Heidegger and Merleau-Ponty. We are usually not detached
-          spectators constructing a complete internal description of the world. We are already involved in meaningful
-          situations: a door is encountered as something to open, a sentence as inviting a reply, and a changing traffic
-          scene as calling for slowing down. Dreyfus called this practical, action-oriented engagement
+          The argument draws on phenomenology, especially on Heidegger and Merleau-Ponty. Most of the time we are not
+          detached spectators, building a complete internal description of the world. We are already caught up in
+          meaningful situations. A door shows up as something to open, a sentence as inviting a reply, a changing
+          traffic scene as calling for us to slow down. Dreyfus called this practical, action-oriented engagement
           <b>absorbed or embodied coping</b>.
         </p>
 
         <h2 class="material-heading">Knowing-that and knowing-how</h2>
 
         <p>
-          <b>Knowing-that</b> is propositional knowledge that can often be stated explicitly: knowing that braking distance
-          increases on an icy road. <b>Knowing-how</b> is skilled performance: feeling a loss of traction and adjusting
-          appropriately before completing a conscious calculation. The distinction is not between reason and emotion,
-          nor does it imply that experts never reflect. It means that competent performance is not exhausted by following
-          explicit instructions.
+          You know that braking distance increases on an icy road. That is <b>knowing-that</b>: propositional knowledge
+          that can often be stated explicitly. An experienced driver also feels the tyres lose traction and adjusts
+          before any conscious calculation is complete. That is <b>knowing-how</b>, or skilled performance. The
+          distinction is not between reason and emotion, nor does it imply that experts never reflect. It means that
+          competent performance is more than following explicit instructions.
         </p>
 
         <h2 class="material-heading">The Dreyfus model of skill acquisition</h2>
 
         <p>
-          Stuart and Hubert Dreyfus proposed that learners commonly move from reliance on context-free rules toward
-          increasingly situated perception and action. The model is a philosophical and educational account, not a law
-          that every learner follows identically.
+          How does a novice become an expert? Stuart and Hubert Dreyfus proposed that learners commonly move from
+          relying on context-free rules towards increasingly situated perception and action. Their model is a
+          philosophical and educational account, not a law that every learner follows in the same way.
         </p>
 
         <table>
@@ -775,70 +788,85 @@
         </table>
 
         <p>
-          Consider learning to drive. A novice may apply separate rules about speed, mirrors and distance. An experienced
-          driver sees a wet road, a pedestrian's posture, a hidden junction and the rhythm of traffic as one meaningful
-          situation. The relevant response is not produced by consciously enumerating every fact. Experience has changed
-          what the driver notices and how the situation solicits action.
+          Think of someone learning to drive. The novice applies separate rules about speed, mirrors and distance. The experienced driver sees the wet road, the pedestrian's posture, the hidden
+          junction and the rhythm of the traffic as one meaningful situation. The right response doesn't come from
+          consciously listing every fact. Experience has changed what the driver notices, and how the situation calls
+          for action.
         </p>
 
         <div class="hint">
           <div class="hint__header">
-            <i class="fa fa-info-circle hint__icon"></i>What modern machine learning changes&mdash;and what it does not
+            <i class="fa fa-info-circle hint__icon"></i>What modern machine learning changes, and what it does not
           </div>
           <div class="hint__body">
             <p>
-              Dreyfus was right that brittle, hand-written rule systems do not scale gracefully to open environments and
-              that relevance is difficult to specify in advance. However, his strongest predictions about what machines
-              could never do were weakened by systems that learn patterns and representations from data. Chess, vision,
-              speech and language systems achieved levels of performance that earlier symbolic programs did not.
+              Dreyfus was right that brittle, hand-written rule systems don't scale gracefully to open environments,
+              and that it is hard to say in advance what will be relevant. But his strongest predictions about what
+              machines could never do have not fared well against systems that learn patterns and representations from
+              data. Systems for chess, vision, speech and language reached levels of performance that earlier symbolic
+              programs did not.
             </p>
             <p>
-              Yet success without hand-written rules does not dissolve the philosophical problem. A learned model can be
-              highly capable while questions remain about grounding, embodied experience, social practices, robust
-              transfer and whether machine competence is the same kind of skill as human expertise. Neural learning
-              changes the engineering premise; it does not automatically establish understanding or lived involvement in
-              a meaningful world.
+              Yet success without hand-written rules doesn't make the philosophical problem go away. A learned model can
+              be highly capable while questions remain open. Are its representations grounded in the world? Does it have
+              anything like embodied experience, or a part in social practices? Will its competence transfer reliably?
+              And is machine competence the same kind of skill as human expertise at all? Neural learning changes the
+              engineering premise. It doesn't automatically establish understanding, or a lived involvement in a
+              meaningful world.
             </p>
           </div>
         </div>
 
 
         <h2 class="material-heading">Simon and Suchman: do plans determine action?</h2>
-        <p>You planned to change trains at Tampere, but the connecting train has been cancelled. What explains what you do next: the plan you brought with you, or what you notice and find out at the station? This is the question behind the debate on <b>situated action</b>.</p>
-
         <p>
-          Herbert Simon starts from a practical constraint: nobody has unlimited time or information. A traveller might take the first train that gets them there in time rather than checking every possible route. Simon calls this <b>satisficing</b>: finding an option that meets the need. A plan can guide that search. This is an example of <b>bounded rationality</b>, or making decisions with limited resources.
+          You planned to change trains at Tampere, but the connecting train has been cancelled. What explains what you
+          do next? Is it the plan you brought with you, or what you notice and find out at the station? That is the
+          question behind the debate on <b>situated action</b>.
         </p>
 
         <p>
-          Lucy Suchman’s <i>Plans and Situated Actions</i> (1987) asks how much a plan tells us about what someone actually does. She studied people using a photocopier with a help system. The same instruction could make sense at one moment and be confusing at the next, depending on what the person had already tried and what the copier did in response.
+          Herbert Simon starts from a practical constraint: nobody has unlimited time or information. So a traveller
+          might take the first train that gets them there in time, without checking every possible route. Simon calls
+          this <b>satisficing</b>: finding an option that is good enough to meet the need. A plan can guide that search.
+          Satisficing is an example of <b>bounded rationality</b>, which means making decisions with limited
+          resources.
+        </p>
+
+        <p>
+          Lucy Suchman’s <i>Plans and Situated Actions</i> (1987) asks how much a plan tells us about what someone
+          actually does. She studied people using a photocopier with a help system. The same instruction could make
+          perfect sense at one moment and be baffling the next, depending on what the person had already tried and
+          what the copier had done in response.
         </p>
 
         <div class="hint">
           <div class="hint__header"><i class="fa fa-exchange hint__icon"></i>The disagreement in one example</div>
           <div class="hint__body">
             <p>
-              A traveller may plan: "take the 8:10 train, change at Tampere, arrive at 10:02." The plan represents a
-              desired course and supports coordination. But a cancelled train, an unclear announcement, another
-              traveller's advice and the layout of the station determine what happens next. For Suchman, the plan is a
-              <b>resource for situated action</b>, not the cause or exhaustive description of each step.
+              Our traveller's plan reads: “take the 8:10 train, change at Tampere, arrive at 10:02.” It describes the
+              course they want to follow, and it helps with coordination. But a cancelled train, an unclear
+              announcement, another traveller's advice and the layout of the station decide what happens next. For
+              Suchman, the plan is a <b>resource for situated action</b>. It is neither the cause of each step nor a
+              complete description of it.
             </p>
             <p>
-              Vera and Simon (1993) replied that symbolic architectures can perceive environmental cues, revise plans
-              and generate action reactively; situatedness does not logically require abandoning representations.
-              Suchman's deeper point remains that formal models can miss how actions acquire meaning through concrete
-              interaction. The disagreement is about how much a plan can explain once we see what happens in the actual situation.
+              Vera and Simon (1993) replied that symbolic architectures can perceive cues in the environment, revise
+              plans and act reactively, so being situated doesn't logically require giving up representations. Still,
+              Suchman's deeper point remains: formal models can miss how actions acquire meaning through concrete
+              interaction. The disagreement is really about how much a plan can explain, once we see what happens in the
+              actual situation.
             </p>
           </div>
         </div>
 
         <p>
-          The debate anticipates current questions about AI agents. A language-model agent may construct a plan, call
-          tools and re-plan after feedback. This can be effective without proving that its representations carry the
-          practical and social understanding through which a human recognizes what matters. Conversely, saying that
-          action is situated does not explain how an artificial system should remember goals, anticipate consequences
-          or coordinate long sequences of action. Robust intelligence may require both representations and continual
-          coupling to the environment.
+          This old debate turns out to be surprisingly modern, as we'll see when we meet AI agents in Week 6. A
+          language-model agent may draw up a plan, call tools and re-plan after feedback. That can work well without
+          proving that its representations carry the practical and social understanding by which a person recognizes
+          what matters. Conversely, saying that action is situated doesn't explain how an artificial system should
+          remember goals, anticipate consequences or coordinate long sequences of action. Intelligence that holds up in
+          the real world may need both: representations, and a continual coupling to the environment.
         </p>
 
         <div class="hint">
@@ -857,29 +885,30 @@
         <h2 class="material-heading">Russell: from rational agents to provably beneficial AI</h2>
 
         <p>
-          The standard rational-agent model assumes that the objective is given: choose actions expected to maximize a
-          specified performance measure. Stuart Russell argues that this assumption becomes dangerous as systems become
-          more capable. A designer can specify a proxy rather than what people actually value. A sufficiently capable
-          system may then achieve the stated objective in an unintended way&mdash;the alignment problem is not that the
-          machine disobeys, but that it optimizes the wrong formulation too successfully.
+          The rational agent we met at the start of this week takes its objective as given: it chooses the actions
+          expected to maximize a specified performance measure. Stuart Russell argues that this assumption becomes
+          dangerous as systems become more capable. A designer may specify a proxy, a measurable stand-in, instead of
+          what people actually value, and a sufficiently capable system may then achieve the stated objective in a way
+          nobody intended. The <b>alignment problem</b> is not that the machine disobeys, but that it optimizes the
+          wrong formulation too successfully. We'll return to it in Week 7.
         </p>
 
         <p>
           Russell's programme of <b>provably beneficial AI</b> changes the formal relationship between humans and
-          machines. The machine should not treat its objective as perfectly known. Instead, it should maintain
-          uncertainty about human preferences and treat human behaviour as evidence about them. In simplified formal
-          models, this can create incentives to ask questions, observe, defer, accept correction and permit itself to
-          be switched off because human intervention may reveal that its current model of the objective is wrong.
-          <b>Cooperative inverse reinforcement learning</b> models the human and machine as participants in a
-          cooperative game whose reward is known imperfectly by the machine.
+          machines. The machine should not treat its objective as perfectly known. It should instead remain uncertain
+          about human preferences, and treat human behaviour as evidence about them. In simplified formal models, this
+          uncertainty can give the machine reasons to ask questions, observe, defer, accept correction, and even let
+          itself be switched off, because a human stepping in may reveal that its current model of the objective is
+          wrong. <b>Cooperative inverse reinforcement learning</b> models the human and the machine as players in a
+          cooperative game whose reward the machine knows only imperfectly, and must infer from what the human does.
         </p>
 
         <p>
-          "Provably" does not mean that present AI systems are guaranteed to benefit humanity. Guarantees hold only
-          relative to a formal model and its assumptions. Human behaviour is inconsistent; preferences change and can
-          be manipulated; people disagree; observed choices can reflect coercion or limited opportunity; and what
-          people prefer is not automatically what is morally right. These difficulties connect technical alignment to
-          philosophy, social choice, politics and the design of institutions.
+          “Provably” does not mean that present AI systems are guaranteed to benefit humanity. A guarantee holds only
+          relative to a formal model and its assumptions. Human behaviour is
+          inconsistent. Preferences change, and can be manipulated. People disagree. Observed choices can reflect
+          coercion or limited opportunity. And what people prefer is not automatically what is morally right. These
+          difficulties tie technical alignment to philosophy, social choice, politics and the design of institutions.
         </p>
 
         <div class="hint">
@@ -897,26 +926,27 @@
         <h2 class="material-heading">A working definition for this course</h2>
 
         <p>
-          In this course, we use <b>AI</b> to refer to the study and construction of machine-based systems that perceive or
-          receive information, infer or learn, and act or generate outputs in pursuit of objectives. This definition is
-          broad enough to include search, probabilistic reasoning, machine learning, neural networks, language models,
-          agents and robotics. It remains deliberately neutral about whether such systems possess consciousness or human-
-          like understanding.
+          After all that, we still owe you a definition. In this course, <b>AI</b> means the study and construction of
+          machine-based systems that perceive or receive information, infer or learn, and act or generate outputs in
+          pursuit of objectives. That is broad enough to take in search, probabilistic reasoning, machine learning,
+          neural networks, language models, agents and robotics. And it stays deliberately neutral on whether such
+          systems possess consciousness or human-like understanding.
         </p>
 
-        <p>Keep the following distinctions in view throughout the course:</p>
+        <p>Carry these five distinctions with you through the rest of the course:</p>
         <ul>
           <li>an <b>AI model</b> is not the same thing as an <b>AI system in use</b>;</li>
           <li><b>general-purpose</b> does not automatically mean <b>general intelligence</b>;</li>
           <li>successful <b>performance</b> does not by itself settle <b>understanding</b>;</li>
           <li><b>autonomy</b> is not the same thing as <b>consciousness</b>;</li>
-          <li>explicit <b>rules</b> are useful, but they may not exhaust human <b>skill</b>.</li>
+          <li>explicit <b>rules</b> are useful, but they may not capture all of human <b>skill</b>.</li>
         </ul>
 
         <h2 class="material-heading">Selected sources and further reading</h2>
         <p>
-          The references below are linked at the point where their ideas are introduced. The short notes indicate
-          what each source contributes and help distinguish primary texts from later frameworks or regulation.
+          Here are the main sources for this part of the week; many are also linked where their ideas first appear. The
+          short notes say what each one contributes, so that you can tell the primary texts from later frameworks and
+          regulation.
         </p>
         <ul>
           <li>OECD (2024), <a href="https://www.oecd.org/en/publications/explanatory-memorandum-on-the-updated-oecd-definition-of-an-ai-system_623da898-en.html">Explanatory memorandum on the updated definition of an AI system</a> — the operational definition used in this section.</li>
@@ -1074,23 +1104,19 @@
           <div class="hint__body">
 
             <p>
-              Solving the above exercise gives you one point (1p). Some exercises
-              require a bit more effort, and they may give you
-              two points (2p). This is indicated in the exercise heading as above.
+              Solving the exercise above earns you one point (1p). Some exercises take a bit more effort, and they may
+              give you two points (2p). The heading of each exercise says how many points it is worth, as above.
             </p>
 
             <p>
-              Solutions to ''pencil-and-paper'' exercises such as this one
-              are returned at the exercise sessions where you should make sure
-              to mark completed exercises on the sheet that is circulated in
-              the beginning.
+              You return your solutions to pencil-and-paper exercises like this one at the exercise sessions. Make sure
+              you mark the exercises you have completed on the sheet that goes round at the beginning of the session.
             </p>
 
             <p>
-              Programming exercises come with a downloadable package that includes
-              starter code and local tests. Download the package, implement your
-              solution, and run the tests on your computer.
-              Programming exercises are also marked at the exercise session.
+              Programming exercises come with a downloadable package of starter code and local tests. Download the
+              package, implement your solution, and run the tests on your own computer. Programming exercises, too, are
+              marked at the exercise session.
             </p>
 
 
@@ -1100,10 +1126,8 @@
 
 
         <p>
-          We will now put our wine glasses aside, roll our sleeves, and turn
-          our minds toward more practical considerations.
-          Let's jump to our first technical topic:
-          search and problem-solving.
+          That's enough philosophy for now. Time to roll up our sleeves and turn to something more practical: our first
+          technical topic, search and problem solving.
         </p>
 
         <h1 class="material-heading">
@@ -1112,19 +1136,15 @@
         </h1>
 
         <p>
-          Many problems can be phrased as search problems. Formulating the
-          search space and choosing an appropriate search algorithm often
-          requires careful thinking and is an important skill for an AI
-          developer.
+          Many problems can be phrased as search problems, from finding a route across town to finding a winning move
+          in a game. Formulating the search space and choosing a suitable search algorithm often takes careful
+          thought, and it's an important skill for an AI developer.
         </p>
 
         <p>
-          Basic tree and network traversal algorithms belong to the
-          course prerequisites, and you should already be familiar with
-          breadth-first, depth-first, and best-first search (including its
-          special case, the A* algorithm). If you forgot the details right
-          after taking the exam, no need to worry: we will revisit them
-          below.
+          The basic algorithms for traversing trees and networks are among the course prerequisites, so breadth-first,
+          depth-first and best-first search (including its special case, the A* algorithm) should already be familiar.
+          If the details evaporated right after the exam, don't worry: we'll go through them again below.
         </p>
 
         <h2 class="material-heading">
@@ -1133,30 +1153,27 @@
         </h2>
 
         <p>
-          Being able to solve AI problems by search requires that we first
-          formulate the problem in a certain way.
+          Before we can solve a problem by search, we have to describe it in the right way.
         </p>
 
         <div class="hint">
           <div class="hint__header">
-            <i class="fa fa-info-circle hint__icon"></i>Search Space, Transitions, Costs
+            <i class="fa fa-info-circle hint__icon"></i>Search space, transitions and costs
           </div>
 
           <div class="hint__body">
 
             <p>
-              The key concepts are the set of allowed <b>states</b>, called the <b>search space</b>,
-              and <b>transitions</b> between them. Sometimes different transitions have
-              different <b>costs</b> associated with them: think, for example, a tram
-              or air travel network where the distances between two stops or
-              airports are different. The cost can be sometimes measured in kilometers,
-              sometimes in hours and minutes, and sometimes in some other resources.
+              The basic ingredients are the set of allowed <b>states</b>, called the <b>search space</b>, and the
+              <b>transitions</b> between them. Sometimes different transitions come with different <b>costs</b>. Think
+              of a tram network, or a network of flights, in which some stops or airports are further apart than
+              others. The cost might be measured in kilometres, in hours and minutes, or in some other resource
+              altogether.
             </p>
 
             <p>
-              The <b>state transition diagram</b> is a diagram where each allowed
-              state is a node and the allowed transitions between them are shown
-              as edges connecting the nodes.
+              A <b>state transition diagram</b> draws each allowed state as a node, and each allowed transition as an
+              edge joining two nodes.
             </p>
 
 
@@ -1164,25 +1181,20 @@
         </div>
 
         <p>
-          The state transition diagram idea can be illustrated by the classic
-          Wolf, Goat, and Cabbage puzzle. The puzzle involves a farmer who has
-          (for some strange reason) a wolf, a goat, and cabbage. The farmer is
-          transporting them across a river in a small boat that can only carry
-          one piece of cargo at a time. However, the farmer can't leave the
-          wolf alone with the goat, because when unattended, the wolf eats the
-          goat. Likewise, the goat can't be left alone with the cabbage for the
-          same reason.
+          The classic Wolf, Goat, and Cabbage puzzle shows how this works. A farmer has, for reasons best known to
+          themselves, a wolf, a goat and a cabbage, and must take them across a river. The boat is small: apart from
+          the farmer, it can carry only one of them at a time. The trouble is that the wolf, left alone with the goat,
+          will eat it. And the goat, left alone with the cabbage, will eat that.
         </p>
 
         <p>
-          Feel free to first try to solve the puzzle using just your wit. You may have to think for a while before you
-          figure it out!
+          Before reading on, try to solve the puzzle using nothing but your wits. It may take a while.
         </p>
 
         <p>
-          We can represent each state by indicating on which bank of the river the farmer (f), the wolf (w),
-          the goat (g) and the cabbage (c) are. The vertical bar stands for the river: the letters to its left
-          are on the left bank and the letters to its right are on the right bank. For example, the state
+          To describe a state, we say which bank of the river each of the farmer (f), the wolf (w), the goat (g) and the
+          cabbage (c) is on. A vertical bar stands for the river: the letters to its left are on the left bank, and the
+          letters to its right are on the right bank. For example, the state
         </p>
 
         <figure class="diagram diagram--narrow">
@@ -1197,10 +1209,9 @@
         </figure>
 
         <p>
-          means that the farmer is on the right bank of the river with the wolf and the goat, whereas the
-          cabbage is on the left bank. (The boat is always on the farmer's side, so the notation does not need
-          to mention it.) Let's say that in the beginning the farmer is on the left bank with all the items that
-          they are about to transport, and that the goal is to get everyone on the right bank:
+          means that the farmer is on the right bank with the wolf and the goat, while the cabbage sits alone on the
+          left bank. (We needn't say where the boat is: it's always on the farmer's side.) At the start, the farmer is
+          on the left bank with everything that has to cross, and the goal is to get everyone to the right bank:
         </p>
 
         <figure class="diagram">
@@ -1215,7 +1226,7 @@
         </figure>
 
         <p>
-          The state transition diagram would then contain, for example, the following states and edges:
+          Here, for example, is part of the state transition diagram:
         </p>
 
         <figure class="diagram diagram--wide">
@@ -1239,40 +1250,34 @@
         </figure>
 
         <p>
-          The first move from the initial state on the left must be to transport the goat to the right bank: any
-          other move leaves the wolf alone with the goat, or the goat alone with the cabbage. From the state
-          wc|fg, where the farmer is with the goat on the right bank, we can either return back to the initial
-          state (each of the transitions is two-way), or leave the goat on the right bank and have the farmer go
-          to the left bank with an empty boat.
+          The first move is forced. From the initial state on the left, the farmer must take the goat across, because
+          any other move leaves the wolf alone with the goat, or the goat alone with the cabbage. From the state wc|fg,
+          with the farmer and the goat on the right bank, we can either go back to the initial state (every transition
+          works both ways), or leave the goat on the right bank and have the farmer return to the left bank with an
+          empty boat.
         </p>
 
         <p>
-          You can now complete the state transition diagram on your own: it only contains 10 states &ndash; make sure to
-          only draw each distinct state once. After drawing the diagram, you should have no trouble whatsoever to solve
-          the puzzle.
+          Now try completing the diagram yourself. It has only 10 states, so make sure you draw each distinct state just
+          once. With the diagram drawn, solving the puzzle is no trouble at all.
         </p>
 
         <p>
-          The point in all this is that while possibly rather dull and tedious,
-          constructing the state transition diagram is a routine operation.
-          Since the search procedure is also fully
-          automatic, we can solve the problem without having to use our own
-          wits. Still, this technique can be used to solve puzzles and problems
-          that most of us would think of requiring ''intelligence''.
-          Small puzzle tasks like the Wolf, Goat, and Cabbage
-          puzzle are probably easier to solve manually than by writing a
-          computer program to solve them. However, the real power of the AI approach
-          becomes clear in large-scale problems where our human intelligence
-          can't handle all the possible options.
+          What's the point of all this? Constructing the state transition diagram may be rather dull and tedious, but
+          it's a routine operation, and the search procedure is fully automatic too. This means we can solve the problem
+          without using our own wits at all. And yet the same technique solves puzzles and problems that most of us
+          would say require “intelligence”. Admittedly, a puzzle as small as the Wolf, Goat, and Cabbage puzzle is
+          probably easier to solve by hand than by writing a program. The real power of the approach shows in large
+          problems, with far more options than human intelligence can handle.
         </p>
 
         <figure class="viz" data-viz="river">
           <figcaption class="viz__caption">
-            Try the puzzle yourself first: choose who rides with the farmer, and every new state you reach is
-            added to the diagram below the river. A move that would leave the wolf with the goat, or the goat
-            with the cabbage, is refused, because such a state is not part of the search space. Then press
-            <b>Solve with BFS</b> to watch the breadth-first search of the next section visit the states in order
-            (the numbers) with its queue, <code>node_list</code>, and follow the path it finds.
+            Try the puzzle yourself first. Choose who rides with the farmer, and every new state you reach is added
+            to the diagram below the river. A move that would leave the wolf with the goat, or the goat with the
+            cabbage, is refused, because such a state isn't part of the search space. Then press
+            <b>Solve with BFS</b> and watch breadth-first search, which we meet in the next section, visit the states
+            in order (the numbers) with its queue, <code>node_list</code>, and follow the path it finds.
           </figcaption>
         </figure>
 
@@ -1282,8 +1287,7 @@
         </h2>
 
         <p>
-          To set the scene for discussing more advanced search algorithms,
-          such as A*, we begin by defining a generic template for search
+          We'll work up to cleverer algorithms such as A*, but let's begin with a generic template for search
           algorithms.
         </p>
 
@@ -1305,79 +1309,64 @@
 </code></pre>
 
         <p>
-          In the above pseudo-code, <code>node_list</code> holds the nodes to
-          be visited. The order in which nodes are taken from the list
-          by <code>node_list.first()</code> determines the behavior of the
-          search: a queue (first-in, first-out) results in <b>breadth-first
-            search (BFS)</b> and a stack (last-in, first-out) results
-          in <b>depth-first search (DFS)</b>.
+          Here <code>node_list</code> holds the nodes still waiting to be visited. Everything hinges on the order in
+          which <code>node_list.first()</code> takes them out. If the list is a queue (first in, first out), we get
+          <b>breadth-first search (BFS)</b>. If it is a stack (last in, first out), we get <b>depth-first search
+          (DFS)</b>. Same template, very different behaviour.
         </p>
 
         <p>
-          In case of BFS, the operation of adding a node to the list (queue)
-          is <i>enqueue</i> and the operation of removing the node that was
-          added first is <i>dequeue</i>.
+          For a queue, adding a node is called <i>enqueue</i>, and removing the node that was added first is called
+          <i>dequeue</i>. For a stack, adding a node is called <i>push</i>, and removing the node that was added last is
+          called <i>pop</i>.
         </p>
 
         <p>
-          In the case of DFS, the operation of adding a node to the list (stack)
-          is <i>push</i>, and the operation of removing the node that was
-          added last is <i>pop</i>.
-        </p>
-
-        <p>
-          The test <code>goal_node</code> tests whether the goal or target node
-          of the search is found. Sometimes the problem is simply to traverse the
-          network (or tree) completely in a particular order, and there is no
-          goal node. In that case, <code>goal_node</code> simply always returns
-          <code>False</code>.
+          The test <code>goal_node</code> checks whether we have found the goal, or target, of the search. Sometimes
+          there is no goal: the task is simply to traverse the whole network (or tree) in a particular order. Then
+          <code>goal_node</code> always returns <code>False</code>.
         </p>
 
         <div class="hint">
           <div class="hint__header">
-            <i class="fa fa-info-circle hint__icon"></i>But this isn&rsquo;t how Granma taught it to me!
+            <i class="fa fa-info-circle hint__icon"></i>Isn&rsquo;t DFS usually written recursively?
           </div>
 
           <div class="hint__body">
             <p>
-              You may have seen different versions of search algorithms and wonder why
-              this isn't exactly like them. In particular, many students have been
-              taught the recursive version of DFS, which indeed is very simple
-              and elegant.
+              You may have seen other versions of these algorithms, and wonder why ours look different. In particular,
+              many students learn DFS as a recursive function, which is indeed very simple and elegant.
             </p>
 
             <p>
-              You need not worry about the difference too much. Here we simply wanted
-              to use the same template for all search methods. Both versions are
-              depth-first: the recursive version of DFS also uses a stack (the call
-              stack) to store the state of the search. The order in which the nodes
-              are visited can differ, though: our version pushes all the neighbors
-              of a node at once and then pops the one that was pushed last, while
-              the recursive version visits the neighbors in the order in which they
-              are listed. In the exercises, follow the template above.
+              Don't worry too much about the difference. We simply wanted one template for all our search methods. Both
+              versions are depth-first, and the recursive one also stores the state of the search in a stack: the call
+              stack. The order in which the nodes are visited can differ, though. Our version pushes all the neighbours
+              of a node at once and then pops the one that was pushed last, while the recursive version visits the
+              neighbours in the order in which they are listed. In the exercises, follow the template above.
             </p>
 
           </div>
         </div>
 
         <p>
-          It is quite straightforward to see that BFS will always return the
-          path with the fewest transitions to a goal node: if node A is nearer
-          to the starting node than node B, the search is expanded to node A
-          earlier than to B. You can think of the BFS search as
-          a <i>frontier</i> of nodes that gradually progresses outwards from
-          the starting node, so that all nodes at a certain number of
-          steps away are expanded before moving one step ahead.
+          It's easy to see that BFS always returns a path with the fewest possible transitions to a goal node: if node
+          A is nearer the start than node B, the search expands A before B. Picture BFS as a <i>frontier</i> of nodes
+          spreading outwards from the start like a ripple on a pond. Every node a given number of steps away is
+          expanded before the frontier moves one step further.
         </p>
 
         <p>
-          DFS doesn't guarantee that the shortest path be found, but in some
-          cases it doesn't matter. Can you think of a reason why
-          DFS would be a better choice than BFS in such a case?
+          DFS makes no such promise: the first path it finds may be far from the shortest. In some cases that doesn't
+          matter. Here's a question to test yourself: if any path will do, why might DFS be the better choice? One
+          reason is the size of the node list. BFS must hold its whole frontier there, and the frontier can grow
+          enormously as the search spreads, while the stack of DFS holds only the untried neighbours of the nodes on
+          its current path. Another is that if there are many goals deep in the tree, DFS may stumble on one long
+          before BFS has finished with the shallow levels.
         </p>
 
         <p>
-          Here's a simple exercise to make sure BFS and DFS are clear enough.
+          Here's a simple exercise to make sure BFS and DFS are clear.
         </p>
 
         <div class="exercise">
@@ -1475,10 +1464,9 @@
         </div>
 
         <p>
-          As we discussed above while drinking red wine, search algorithms don't
-          necessarily feel like being very cool AI methods. However, as the
-          next two exercises demonstrate, they can actually be used to solve
-          tasks that -- most of us would admit -- require intelligence.
+          As we saw above, search algorithms don't feel much like artificial intelligence; there is something rather
+          mechanical about them. Yet, as the next exercise shows, they can solve tasks that most of us would admit
+          require intelligence.
         </p>
 
         <div class="exercise">
@@ -1714,11 +1702,9 @@
 
 
         <p>
-          Alright. So far, we've refreshed BFS and DFS in our memory and
-          applied them to solve some pretty cool applications. To go to the
-          next level, we'll bring out the big guns, and talk about best-first
-          search (which is <b>not</b> abbreviated in order to avoid confusing
-          it with breadth-first search) and the A* algorithm.
+          So far we've refreshed our memory of BFS and DFS, and used them on a couple of nice puzzles. Now it's
+          time to bring out the big guns: best-first search (which we won't abbreviate, to avoid confusing it with
+          breadth-first search) and the A* algorithm.
         </p>
 
         <p>
@@ -1731,71 +1717,51 @@
         </h2>
 
         <p>
-          Often, different transitions in the state space are associated with
-          different costs. For example, doing a task could take
-          any time between a few seconds and several hours. Or the distance
-          between any two tram stops could be between a hundred meters and half
-          a kilometer. Thus, just counting the <i>number</i> of transitions
-          is not enough.
+          Until now, every transition has counted the same. Often, though, different transitions in the state space have
+          different costs. One task might take a few seconds and another several hours; two tram stops might be a
+          hundred metres apart, or half a kilometre. Then just counting the <i>number</i> of transitions is not enough.
         </p>
 
         <p>
-          To be able to take into account different costs, we can apply
-          <b>best-first search</b>, where the node list is ordered by a given
-          criterion. For instance, we can choose to always prefer to expand a
-          path with the minimal incurred total cost counting from the starting
-          node. This is known as <b>Dijkstra's algorithm</b>. In the special
-          case where the cost of all transitions is constant, Dijkstra's
-          algorithm is equivalent to BFS.
+          To take the costs into account, we can use <b>best-first search</b>, in which the node list is kept ordered by
+          some criterion. For instance, we might always expand the path with the smallest total cost so far, counted
+          from the start. This is <b>Dijkstra's algorithm</b>. In the special case where every transition has the same
+          cost, Dijkstra's algorithm is equivalent to BFS.
         </p>
 
         <p>
-          The generic search algorithm template above still applies. Note that
-          the same node can now be added to the node list several times, once
-          for each path that reaches it, each time with the cost of that path.
-          When the list is ordered by the cost of the path and no transition has
-          a negative cost, the first time a node is taken from the list (line 6),
-          it has been reached by a cheapest path. The visited check on lines 8
-          and 9 therefore safely skips the later, more expensive copies of the
-          node. Don't drop the check: without it, the same nodes can be expanded
-          again and again, and if the network has cycles and the goal cannot be
-          reached, the search never terminates.</p>
+          Our generic template still applies, with one thing to notice. The same node can now be added to the node list
+          several times, once for each path that reaches it, each time with the cost of that path. If the list is
+          ordered by path cost and no transition has a negative cost, then the first time a node is taken from the list
+          (line 6), it has been reached by a cheapest path. So the visited check on lines 8 and 9 can safely skip the
+          later, more expensive copies. Don't be tempted to drop the check. Without it, the same nodes can be expanded
+          again and again, and if the network has cycles and the goal can't be reached, the search never terminates.</p>
 
-        <p>So except for the above modification, we'll be still using the same
-          search algorithm template. Recall that BFS and DFS were obtained
-          using a queue and a stack as the data structure where the nodes are
-          stored, respectively. In best-first
-          search, the data structure that holds the nodes is
-          a <b>priority queue</b>. When adding nodes to the priority queue on
-          line 12, they are given a cost or a value that is then used to order
-          the nodes in the queue. (Depending on the application and whether
-          the aim is to minimize or maximize the value, the queue can be a
-          min-priority queue or a max-priority queue.)
+        <p>
+          Apart from that, the template is unchanged. Recall that BFS keeps its nodes in a queue, and DFS in a stack.
+          Best-first search keeps them in a <b>priority queue</b>. When nodes are added to it on line 12, each is given a
+          cost or a value, and the queue keeps the nodes in order of that value. (Depending on the application, and on
+          whether we want to minimize or maximize the value, it can be a min-priority queue or a max-priority queue.)
         </p>
 
         <div class="hint">
           <div class="hint__header">
-            <i class="fa fa-info-circle hint__icon"></i>Alice, Where Art Thou Going?
+            <i class="fa fa-info-circle hint__icon"></i>A search with no sense of direction
           </div>
 
           <div class="hint__body">
 
             <p>
-              If you play around with
-              the <a href="https://qiao.github.io/PathFinding.js/visual/">PathFinding
-                applet</a> for a while, using BFS or Dijkstra's algorithm, you
-              will quickly notice a problem. The search spreads out to all
-              directions symmetrically without any preference towards the
-              goal.
+              Play with the <a href="https://qiao.github.io/PathFinding.js/visual/">PathFinding applet</a> for a while,
+              using BFS or Dijkstra's algorithm, and you'll soon notice a problem. The search spreads out symmetrically
+              in all directions, with no preference at all for the direction of the goal.
             </p>
 
             <p>
-              This is understandable since the choice of the next node to expand
-              has nothing to do with the goal. However, if we have some
-              way of measuring, even approximately, which nodes are nearer
-              to the goal, we can use it to guide the search and
-              save a lot of effort by never having to explore unpromising
-              paths. This is the idea behind <b>informed search</b>.
+              That's hardly surprising, since the choice of the next node to expand has nothing to do with the goal. But
+              suppose we had some way of measuring, even roughly, which nodes are nearer the goal. Then we could use it
+              to guide the search, and save a lot of effort by staying away from unpromising paths. This is the idea
+              behind <b>informed search</b>.
             </p>
 
 
@@ -1803,22 +1769,16 @@
         </div>
 
         <p>
-          Informed search relies on having access to a
-          <b>heuristic</b> that associates with each node an estimate of the
-          remaining cost from the node to the goal. This can be, for example,
-          the distance between the node and the goal measured as the crow
-          flies (i.e., Euclidean or geodesic distance -- or in plain words, a
-          straight-line distance).
+          Informed search needs a <b>heuristic</b>: a function that gives each node an estimate of the remaining cost
+          from that node to the goal. On a map, for example, we could use the distance to the goal as the crow flies,
+          that is, the straight-line distance (Euclidean or geodesic distance).
         </p>
 
         <p>
-          Using the heuristic as the criterion for ordering the nodes in
-          the (min-)priority queue will always expand nodes that appear to
-          be nearer to the goal according to the heuristic. However, this
-          may lead the search astray because the incurred cost of the path
-          is not taken into account. A balanced search that takes both the
-          incurred cost as well as the estimated remaining cost into account
-          is obtained by ordering the (min-)priority queue by
+          If we order the (min-)priority queue by the heuristic alone, the search always expands whichever node looks
+          nearest to the goal. This is <b>greedy best-first search</b>, and it may be led astray, because it ignores the
+          cost of the path so far. A more balanced search takes both into account, the cost incurred so far and the
+          estimated cost still to come, by ordering the (min-)priority queue by
         </p>
 
         <div class="math math--key">
@@ -1826,42 +1786,40 @@
         </div>
 
         <p>
-          where <code>cost</code> is the value associated with the node when
-          it is added to the priority queue, and <code>h(node)</code> is the
-          heuristic value, i.e., an estimate of the remaining cost
-          from <code>node</code> to the goal. This is the <b>A* search</b>.
-          If you try it on
-          the <a href="https://qiao.github.io/PathFinding.js/visual/">PathFinding
-            applet</a>, you will immediately see that it wipes the floor with
-          other, uninformed search methods.
+          where <code>cost</code> is the value attached to the node when it is added to the priority queue, and
+          <code>h(node)</code> is the heuristic value, an estimate of the remaining cost from <code>node</code> to the
+          goal. This is <b>A* search</b>. Try it in the
+          <a href="https://qiao.github.io/PathFinding.js/visual/">PathFinding applet</a>, and you'll see at once that
+          it does far less work than the uninformed search methods.
         </p>
 
         <p>
-          A* is guaranteed to find a cheapest path only if the heuristic
-          is <b>admissible</b>, which means that it never overestimates the
-          remaining cost to the goal. If it overestimates, A* can return a path
-          that is not the cheapest. Since our template skips nodes that have
-          already been visited, the heuristic should also
-          be <b>consistent</b>: for every node <span class="math">n</span> and each of its
-          neighbors <span class="math">m</span>, <span class="math">h(n) \le c(n, m) + h(m)</span>,
-          where <span class="math">c(n, m)</span> is the cost of the transition
-          from <span class="math">n</span> to <span class="math">m</span>. Then the first time a node is
-          taken from the priority queue, it has been reached by a cheapest path,
-          just like in Dijkstra's algorithm. (A consistent heuristic whose value
-          at the goal is 0 is always admissible.) The straight-line distance
-          satisfies both conditions, because no route can be shorter than the
-          straight line between its end points. With <span class="math">h(\text{node}) = 0</span>
-          for all nodes, A* is the same as Dijkstra's algorithm.
+          A* is guaranteed to find a cheapest path only if the heuristic is <b>admissible</b>, which means that it
+          never overestimates the remaining cost to the goal. A heuristic that overestimates can make A* return a path
+          that isn't the cheapest. And because our template skips nodes that have already been visited, we need a
+          little more: the heuristic should also be <b>consistent</b>. That is, for every node
+          <span class="math">n</span> and each of its neighbours <span class="math">m</span>,
+          <span class="math">h(n) \le c(n, m) + h(m)</span>, where <span class="math">c(n, m)</span> is the cost of the
+          transition from <span class="math">n</span> to <span class="math">m</span>. In words, the estimate at a node is
+          never more than the cost of stepping to a neighbour plus the estimate from there, a kind of triangle
+          inequality. Then, just as in Dijkstra's algorithm, the first time a node is taken from the priority queue it
+          has been reached by a cheapest path. (A consistent heuristic whose value at the goal is 0 is always
+          admissible.) The straight-line distance satisfies both conditions, because no route can be shorter than the
+          straight line between its end points. And if <span class="math">h(\text{node}) = 0</span> for all nodes, A*
+          is simply Dijkstra's algorithm.
         </p>
 
         <figure class="viz" data-viz="search">
           <figcaption class="viz__caption">
-            Each step takes the next node from <code>node_list</code> as in the template above: a queue (BFS),
-            a stack (DFS), or a priority queue ordered by the path cost (Dijkstra), by the heuristic
-            <code>h</code> (greedy best-first) or by <code>cost + h</code> (A*). Here <code>h</code> is the
-            Manhattan distance to the goal; it never overestimates because every move costs at least 1.
-            Neighbours are added in the order up, right, down, left. Drag S and G, draw walls or mud, and press
-            <b>Compare all</b> to see how many nodes each method visits and what its path costs.
+            Each step takes the next node from <code>node_list</code>, just as in the template above: a queue
+            (BFS), a stack (DFS), or a priority queue ordered by the path cost (Dijkstra), by the heuristic
+            <code>h</code> (greedy best-first) or by <code>cost + h</code> (A*). Here <code>h</code> is the Manhattan
+            distance to the goal, the number of horizontal and vertical steps it would take if there were no walls. It
+            never overestimates, because every move costs at least 1. Neighbours are added in the order up, right,
+            down, left. On the board, a tile rises when the search takes it from <code>node_list</code>, bluer the later,
+            and glows for a moment, so that the front of the search shows: a ring for BFS, a probe for DFS, a beam
+            towards the goal for A*; the tiles still in <code>node_list</code> are edged in yellow. Drag S and G, draw walls or mud, and press <b>Compare all</b> to see how many nodes each method
+            visits and what its path costs.
           </figcaption>
         </figure>
 
@@ -1965,22 +1923,19 @@
         </h1>
 
         <p>
-          Next, we will study a classic AI problem: games.
-          The simplest scenario, which we will focus on for the sake of
-          clarity, are two-player, perfect-information games such as
-          tic-tac-toe and chess.
+          Games have been a classic AI problem since the field began. For the sake of clarity we'll stick to the
+          simplest kind: two-player games of <b>perfect information</b>, in which both players can see the whole state
+          of the game, such as tic-tac-toe and chess.
         </p>
 
         <p>
-          Maxine and Minnie are true game enthusiasts. They just love games.
-          Especially two-person, perfect information games such as tic-tac-toe
-          or chess.
+          Maxine and Minnie are true game enthusiasts. They love games, and above all games like tic-tac-toe and
+          chess.
         </p>
 
         <p>
-          One day they were playing tic-tac-toe. Maxine, or Max as her
-          friends call her, was playing with X. Minnie, or Min as her
-          friends call her, had the Os. The situation was
+          One day they were playing tic-tac-toe. Maxine, or Max as her friends call her, had the Xs. Minnie, or Min as
+          her friends call her, had the Os. The position was this:
         </p>
 
         <figure class="ttt-figure">
@@ -1993,15 +1948,13 @@
         </figure>
 
         <p>
-          Max was looking at the board and contemplating her next move, as it
-          was her turn, when she suddenly buried her face in her hands in
-          despair, looking quite like Garry Kasparov playing Deep Blue in
-          1997.
+          It was Max's turn. She was looking at the board, contemplating her next move, when she suddenly buried her
+          face in her hands in despair, looking rather like Garry Kasparov playing Deep Blue in 1997.
         </p>
 
         <p>
-          Yes, Min was close to getting three Os on the top row, but Max could
-          easily put a stop to that plan. So why was Max so pessimistic?
+          Yes, Min was close to getting three Os on the top row, but Max could easily put a stop to that. So why was
+          Max so pessimistic? You'll answer that yourself in an exercise, once we have the right tools.
         </p>
 
         <h2 class="material-heading">
@@ -2010,107 +1963,78 @@
         </h2>
 
         <p>
-          To analyse games and optimal strategies, we will introduce the
-          concept of a <b>game tree</b>. The game tree is similar to a search
-          tree. (Remember that you should also study the lecture slides in
-          addition to this material. Some material may be discussed in one but
-          not the other.) The different states of the game are represented by
-          nodes in the game tree. The "children" of each node N are the
-          possible states that can be achieved from the state corresponding to
-          N. In board games, the state of the game is defined by the board
-          position and whose turn it is.
+          To analyse games and optimal strategies, we need the idea of a <b>game tree</b>. A game tree is much like a
+          search tree. Its nodes are the states of the game, and the “children” of a node N are the states that can be
+          reached from N in a single move. In a board game, the state is the board position together with whose turn it is.
+          (A reminder: study the lecture slides as well as this material, because some things are discussed in one but
+          not the other.)
         </p>
 
         <p>
-          Consider, for example, the following game tree which begins
-          not at the root but in the middle of the game (because otherwise,
-          the tree would be way too big to display).
+          Here is an example. A tree for a whole game would be far too big to draw, so this one starts in the middle of
+          a game.
           <br>
           <img width=80% src="../img/diagrams/tictactoe-tree-905ef5b4.webp" loading="lazy" decoding="async" style="aspect-ratio: 1024 / 768">
           <br>
-          The game continues at the board position shown in the root node,
-          numbered as (1) at the top, with Min's turn to place O at any of the
-          three vacant cells. Nodes (2)--(4) show the board positions
-          resulting from each of the three choices respectively. In the next
-          step, each node has two possible choices for Max to play X each,
-          and so the tree branches again.
+          The game continues from the board position in the root node, numbered (1) at the top. It is Min's turn, and
+          she can place her O in any of the three vacant cells. Nodes (2)&ndash;(4) show the positions that result from
+          each of these three choices. In each of them, Max then has two cells to choose from for her X, so the tree
+          branches again.
         </p>
 
         <p>
-          The game ends when either player gets a row of three, or when there
-          are no more vacant cells. When starting from the above starting
-          position, the game always ends in a row of three.
+          The game ends when either player gets three in a row, or when there are no more vacant cells. From this
+          particular starting position, every game ends with three in a row.
         </p>
 
         <p>
-          Now consider nodes (5)--(10) on the second layer from the bottom.
-          In nodes (7) and (9), the game is over, and Max wins with three X's
-          in a row. In the remaining nodes, (5), (6), (8), and (10), the game
-          is also practically over, since Min only needs to place her O
-          in the only remaining cell to win. We can thus decide that the
-          end result, or the <b>value</b> of the game in each of the nodes
-          on the second level from the bottom is determined. For the
-          nodes that end in Max's victory, we'll say that the value
-          equals +1, and for the nodes that end in Min's victory, we'll say
-          that the value is -1.
+          Look first at nodes (5)&ndash;(10), on the second layer from the bottom. In nodes (7) and (9) the game is over:
+          Max wins with three Xs in a row. In the others, (5), (6), (8) and (10), the game is as good as over, because
+          Min only has to put her O in the one remaining cell to win. So the end result, or the <b>value</b> of the
+          game, is already settled at every node on this layer. We'll say that the value is +1 when the game ends in a
+          win for Max, and -1 when it ends in a win for Min.
         </p>
 
         <p>
-          More interestingly, let's now consider the next level of nodes
-          towards the root, nodes (2)--(4). Since we decided that both of the
-          children of (2), i.e., nodes (5) and (6), lead to Min's victory, we
-          can without hesitation attach the value -1 to node (2) as well. For
-          node (3), the left child (7) leads to Max's victory, +1, but the
-          right child (8) leads to Min winning, -1. However, it is Max's turn
-          to play, and she will of course choose the left child without
-          hesitation. Thus, every time we reach the state in node (3), Max
-          wins. Thus we can attach the value +1 to node (3).
+          Now for the interesting part. Move one level up, to nodes (2)&ndash;(4). Both children of node (2), nodes (5)
+          and (6), lead to a win for Min, so node (2) gets the value -1 as well. Node (3) is different. Its left child
+          (7) leads to a win for Max, +1, while its right child (8) leads to a win for Min, -1. But at node (3) it is
+          Max's turn, and she will of course choose the left child. So whenever the game reaches node (3), Max wins,
+          and node (3) gets the value +1.
         </p>
 
         <p>
-          The same holds for node (4): again, since Max can choose where to
-          put her X, she can always ensure victory, and we attach the value
-          +1 to node (4).
+          The same goes for node (4). Max chooses where to put her X, so she can always make sure of a win, and node
+          (4) gets the value +1 too.
         </p>
 
         <p>
-          So far, we have decided that the value of node (2) is -1, which
-          means that if we end up in such a board position, Min can ensure
-          winning, and that the reverse holds for nodes (3) and (4): their
-          value is +1, which means that Max can be sure to win if she only
-          plays her own turn wisely.
+          Let's take stock. Node (2) has the value -1: if the game reaches that position, Min can make sure of winning.
+          Nodes (3) and (4) have the value +1: there, Max can be sure to win, as long as she plays her own turn wisely.
         </p>
 
         <p>
-          Finally, we can deduce that since Min is an experienced player, she
-          can reach the same conclusion, and thus she only has one real
-          option: give Max an impish grin and play the O in the middle of the
-          board.
+          Finally, Min is an experienced player, so she can work all this out too. That leaves her only one real
+          option: give Max an impish grin and play her O in the middle of the board.
         </p>
 
         <p>
-          In the diagram below, we have included the value of each node as
-          well as the optimal game play starting at Min's turn in the root
-          node.
+          The diagram below shows the value of each node, together with the optimal play from Min's turn at the root.
           <br>
           <img width=80% src="../img/diagrams/tictactoe-values-71fdd825.webp" loading="lazy" decoding="async" style="aspect-ratio: 1024 / 768">
         </p>
 
         <p>
-          The value of the root node, which is said to be the <b>value of the
-            game</b>, tells us who wins (and how much, if the outcome is not
-          just plain win or lose): Max wins if the value of the game is +1,
-          Min if the value is -1, and if the value is 0, then the game will
-          end in a draw. This all is based on the assumption that both players
-          choose what is best for them.
+          The value of the root node is called the <b>value of the game</b>. It tells us who wins, and by how much if
+          the outcome is more than a plain win or loss: Max wins if the value of the game is +1, Min wins if it is -1,
+          and a value of 0 means a draw. All of this assumes, of course, that both players choose what is best for
+          them.
         </p>
 
         <p>
-          The optimal play can also be deduced from the values of the nodes:
-          at any <b>Min node</b>, i.e., node where it is Min's turn, the
-          optimal choices are given by those children whose value is minimal,
-          and conversely, at any <b>Max node</b>, where it is Max's turn, the
-          optimal choices are given by the children whose value is maximal.
+          The values also tell us how to play optimally. At a <b>Min node</b>, where it is Min's turn, the optimal
+          choices are the children with the minimal value. At a <b>Max node</b>, where it is Max's turn, they are the
+          children with the maximal value.
         </p>
 
         <h2 class="material-heading">
@@ -2119,21 +2043,16 @@
         </h2>
 
         <p>
-          We can exploit the above concept of the value of the game to obtain
-          an algorithm with optimal game play in, theoretically speaking, any
-          deterministic, two-person, zero-sum, perfect-information game (zero-sum
-          means that one player's gain is the other player's loss). Given a state
-          of the game, the algorithm simply computes the values of the
-          children of the given state and chooses the one that has the maximum
-          value if it is Max's turn, and the one that has the minimum value if
-          it is Min's turn.
+          The value of the game hands us an algorithm for optimal play in, theoretically speaking, any deterministic,
+          two-player, zero-sum game of perfect information. (<b>Zero-sum</b> means that one player's gain is the other
+          player's loss.) Given a state of the game, the algorithm simply computes the values of its children, and
+          chooses the child with the maximum value if it is Max's turn, or the one with the minimum value if it is
+          Min's turn.
         </p>
 
         <p>
-          The algorithm can be implemented using the neat recursive
-          functions below for Max and Min nodes respectively. This is
-          known as the <b>Minimax algorithm</b> (see <a href="https://en.wikipedia.org/wiki/Minimax">Wikipedia:
-            Minimax</a>).
+          Two neat recursive functions do the job, one for Max nodes and one for Min nodes. Together they make up the
+          <b>Minimax algorithm</b> (see <a href="https://en.wikipedia.org/wiki/Minimax">Wikipedia: Minimax</a>).
         </p>
 
         <pre class="sh_pseudo code-highlight"><code>    max_value(node):
@@ -2238,32 +2157,25 @@
           <div class="hint__body">
 
             <p>
-              As stated above, the Minimax algorithm can be used to implement
-              optimal game play in any deterministic, two-player, zero-sum,
-              perfect-information game. Such games include tic-tac-toe, connect
-              four, chess, Go, etc. (Rock-paper-scissors is not in this class of
-              games since it involves information hidden from the other player;
-              nor are Monopoly or backgammon which are not deterministic.) So as
-              far as this topic is concerned, is that all folks, can we go home
-              now?
+              So Minimax gives optimal play in any deterministic, two-player, zero-sum game of perfect information:
+              tic-tac-toe, connect four, chess, Go and so on. (Rock-paper-scissors isn't one of them, because it involves
+              information hidden from the other player; nor are Monopoly and backgammon, which involve dice and so
+              aren't deterministic.) Is that the end of the story? Can we go home now?
             </p>
 
             <p>
-              The answer is that in theory, yes, but in practice, no. In many
-              games, the game tree is simply way too big to traverse in full. For
-              example, in chess the average branching factor, i.e., the average
-              number of children (available moves) per node is about 35. That
-              means that to explore all the possible scenarios up to only two
-              moves ahead, we need to visit approximately <span class="math">35 \times 35 = 1225</span> nodes
-              &ndash; probably not your favorite pencil-and-paper homework exercise... A
-              look-ahead of three moves requires visiting <span class="math">35^3 = 42\,875</span> nodes; four moves
-              <span class="math">35^4 = 1\,500\,625</span>; and ten moves <span class="math">35^{10} = 2\,758\,547\,353\,515\,625</span>
-              (that's about 2.8 quadrillion) nodes.
+              In theory, yes. In practice, no. In many games the game tree is simply far too big to traverse in full. In
+              chess, for example, the average <b>branching factor</b>, the average number of children (available moves)
+              per node, is about 35. So to explore every possibility just two moves ahead, we must visit about
+              <span class="math">35 \times 35 = 1225</span> nodes, which would make a rather tedious pencil-and-paper
+              exercise. Looking three moves ahead means visiting <span class="math">35^3 = 42\,875</span> nodes; four
+              moves, <span class="math">35^4 = 1\,500\,625</span>; and ten moves,
+              <span class="math">35^{10} = 2\,758\,547\,353\,515\,625</span> nodes, which is about 2.8 quadrillion.
             </p>
 
             <p>
-              In Go, the average branching factor is estimated to be about 250.
-              Go means no-go for Minimax.
+              In Go, the average branching factor is estimated to be about 250. You don't need to do the sums to see
+              that Minimax won't get far there.
             </p>
 
 
@@ -2271,10 +2183,8 @@
         </div>
 
         <p>
-          Next, we will learn a few more tricks that help us manage massive
-          game trees, and that were crucial elements in IBM's Deep Blue
-          computer defeating the chess world champion, Garry Kasparov, in
-          1997.
+          Happily, there are tricks for managing massive game trees. We'll learn two of them next. Both were essential
+          ingredients when IBM's Deep Blue computer defeated the world chess champion, Garry Kasparov, in 1997.
         </p>
 
 
@@ -2284,31 +2194,23 @@
         </h2>
 
         <p>
-          If we can afford to explore only a small part of the game tree,
-          we need a way to stop the minimax recursion before reaching an
-          end-node, i.e., a node where the game is over and the winner
-          is known. This is achieved by using a <b>heuristic
-            evaluation function</b> that takes as input a board position,
-          including the information about which player's turn is next,
-          and returns a score that should be an estimate of the likely
-          outcome of the game continuing from the given board position.
+          If we can only afford to explore a small part of the game tree, we need a way to stop the minimax recursion
+          before it reaches an end node, a node where the game is over and the winner is known. For this we use a
+          <b>heuristic evaluation function</b>. It takes a board position, including whose turn is next, and returns a
+          score: an estimate of the likely outcome if the game continued from that position.
         </p>
 
         <p>
-          Good heuristics for chess, for example, typically count the amount
-          of material (pieces) weighted by their type: the queen is usually
-          considered worth about two times as much as a rook, three times a
-          knight or a bishop, and nine times as much as a pawn. The king is of
-          course worth more than all other things combined since losing it
-          amounts to losing the game. Further, occupying the strategically
-          important positions, e.g., near the middle of the board, is
-          considered an advantage.
+          In chess, for example, good heuristics typically count the material, that is, the pieces, weighted by their
+          type. A queen is usually reckoned to be worth about two rooks, three knights or bishops, or nine pawns. The
+          king, of course, is worth more than everything else put together, since losing it means losing the game.
+          Occupying strategically important squares, such as those near the middle of the board, also counts as an
+          advantage.
         </p>
 
         <p>
-          The minimax algorithm presented above requires minimal changes
-          to obtain a <b>depth-limited</b> version where the heuristic
-          is returned at all nodes at a given depth limit.
+          The minimax algorithm above needs only small changes to become a <b>depth-limited</b> version, which returns
+          the heuristic value at every node at a given depth limit.
         </p>
 
         <h2 class="material-heading">
@@ -2317,40 +2219,30 @@
         </h2>
 
         <p>
-          Another breakthrough in game AI, proposed independently by several
-          researchers including John McCarthy in and around 1960,
-          is <a href="https://en.wikipedia.org/wiki/Alpha%E2%80%93beta_pruning">alpha-beta
-            pruning</a>. For small game trees, it can be used independently of
-          the heuristic evaluation method, and for large trees, the two can be
-          combined into a powerful method that has dominated the area of game
-          AI for decades.
+          The second trick is <a href="https://en.wikipedia.org/wiki/Alpha%E2%80%93beta_pruning">alpha-beta pruning</a>,
+          another breakthrough in game AI, proposed independently by several researchers, John McCarthy among them, in
+          and around 1960. In small game trees it can be used on its own, without any heuristic evaluation. In large
+          trees the two can be combined into a powerful method that has dominated game AI for decades.
         </p>
 
         <p>
-          A good example of the idea behind alpha-beta-pruning can be seen
-          in the tic-tac-toe game tree that we discussed above -- scroll
-          up and let the image of the root node burn into your retina.
+          The idea is easiest to see in the tic-tac-toe game tree from earlier, so scroll back up and take a good look
+          at the root node and its children.
         </p>
 
         <p>
-          Now simulate the Minimax algorithm at the stage where the value of
-          the left child node, -1, has been computed and returned to the
-          <code>min_value</code> function. The next step would be to
-          call <code>max_value</code> to compute the value of the middle
-          child. But hold on! If the left child guarantees victory for Minnie,
-          what does it matter how the game ends if she chooses to play any
-          other way? As soon as the algorithm finds a child node with the best
-          possible outcome for the player whose turn it is, it can make a
-          choice and avoid computing the values of all the other child nodes.
+          Now run the Minimax algorithm in your head, up to the point where the value of the left child, -1, has been
+          computed and returned to the <code>min_value</code> function. The next step would be to call
+          <code>max_value</code> to compute the value of the middle child. But hold on! The left child already
+          guarantees Minnie a win, so what does it matter how the game would end if she played any other way? As soon
+          as the algorithm finds a child with the best possible outcome for the player whose turn it is, it can make
+          its choice and skip computing the values of all the other children.
         </p>
 
         <p>
-          To implement this in a similar fashion as the Minimax algorithm
-          requires small changes in the <code>min_value</code> and
-          <code>max_value</code> functions. Understanding the connection
-          between these changes and the principle illustrated by the above
-          pruning example is not as easy as it may sound, so please pay
-          close attention to this topic and work out the examples and
+          Building this into the Minimax algorithm takes only small changes to the <code>min_value</code> and
+          <code>max_value</code> functions. Seeing how those changes connect to the simple principle in the example
+          above is harder than it sounds, though, so take this part slowly, and work through the examples and
           exercises with care.
         </p>
 
@@ -2375,89 +2267,67 @@
 </code></pre>
 
         <p>
-          An important thing to remember is that the <code>alpha</code> value
-          is updated only at the Max nodes, and the <code>beta</code> value is
-          updated only at the Min nodes. The updated values are passed as
-          arguments down to the children, but not up to the calling parent
-          node. (That is, the arguments are passed <i>as values</i>, not <i>as
-            references</i> in programming lingo.)
+          Keep in mind that <code>alpha</code> is updated only at Max nodes, and <code>beta</code> only at Min nodes. The
+          updated values are passed down to the children as arguments, but never back up to the parent that made the
+          call. (In programming terms, the arguments are passed <i>by value</i>, not <i>by reference</i>.)
         </p>
 
         <p>
-          The interpretation of <code>alpha</code> and <code>beta</code> is
-          the following. Based on the moves explored so far on the path from
-          the root to the node that is being processed, <code>alpha</code> is
-          the highest value that Max can already guarantee,
-          and <code>beta</code> is the lowest value that Min can already
-          guarantee. Only values strictly between <code>alpha</code>
-          and <code>beta</code> can still change the choice made at the root.
-          The interval shrinks during the algorithm, and as soon
-          as <code>alpha &ge; beta</code>, one of the players can do at least
-          as well by avoiding the current node, so exploring it further cannot
-          change the outcome, and its processing can be aborted. The value
-          returned in that case is not necessarily the exact value of the
-          node, only a bound on it (a lower bound at a Max node and an upper
-          bound at a Min node), but that is all the parent node needs.
+          What do <code>alpha</code> and <code>beta</code> mean? Given the moves explored so far on the path from the
+          root to the current node, <code>alpha</code> is the highest value that Max can already guarantee, and
+          <code>beta</code> is the lowest value that Min can already guarantee. Only values strictly between
+          <code>alpha</code> and <code>beta</code> can still change the choice made at the root. This interval shrinks
+          as the algorithm runs, and the moment <code>alpha &ge; beta</code>, one of the players can do at least as well
+          by avoiding the current node. Exploring it further can't change the outcome, so the algorithm abandons it.
+          The value returned in that case need not be the exact value of the node. It is only a bound on it, a lower
+          bound at a Max node and an upper bound at a Min node, but that's all the parent needs.
         </p>
 
         <p>
-          When starting the recursion at the root node, we use the minimum and
-          maximum value of the game as the <code>alpha</code>
-          and <code>beta</code> values respectively. For tic-tac-toe and
-          chess, for instance, where the outcome is a win, a draw or a loss
-          (values 1, 0 and -1), this
-          is <code>alpha = -1</code> and <code>beta = 1</code>. If the range
-          of possible values is not specified in advance, we initialize
-          as <code>alpha = -&infin;</code> and <code>beta = &infin;</code>.
+          At the root we start with <code>alpha</code> and <code>beta</code> equal to the minimum and the maximum value
+          of the game, respectively. In tic-tac-toe and chess, for instance, where the outcome is a win, a draw or a
+          loss (values 1, 0 and -1), that means <code>alpha = -1</code> and <code>beta = 1</code>. If the range of
+          possible values isn't specified in advance, we start with <code>alpha = -&infin;</code> and
+          <code>beta = &infin;</code>.
         </p>
 
         <p>
-          It is useful to work out a few examples to really understand the
-          beauty of alpha-beta pruning. Here's another tic-tac-toe
-          example.
+          To really appreciate the beauty of alpha-beta pruning, it helps to work through a few examples by hand.
+          Here's another tic-tac-toe example.
           <br>
           <img width=80% src="../img/diagrams/tictactoe-alphabeta-e8cb918f.webp" loading="lazy" decoding="async" style="aspect-ratio: 1024 / 768">
           <br>
         </p>
 
         <p>
-          You should simulate the algorithm to see that the two branches
-          that are grayed out indeed get pruned -- therefore, it is
-          actually a bit misleading to even show their minimax values
-          since the algorithm never computes them.
+          Simulate the algorithm, and check that the two greyed-out branches really do get pruned. (Strictly speaking,
+          then, it's a little misleading to show their minimax values at all, since the algorithm never computes them.)
         </p>
 
         <p>
-          Remember that the Max nodes (such as the root node) only update
-          the <code>alpha</code> value and pass it down to the next
-          child node. Check that you reach a situation where
-          <code>alpha=0</code> and <code>beta=-1</code> in a
-          Min node. Actually you should reach such a situation twice.
+          Remember that Max nodes, such as the root, only update the <code>alpha</code> value and pass it down to the
+          next child. Check that at some point you reach a Min node with <code>alpha=0</code> and <code>beta=-1</code>.
+          In fact, you should reach such a situation twice.
         </p>
 
         <figure class="viz" data-viz="alphabeta">
           <figcaption class="viz__caption">
-            The steps follow the <code>max_value</code> and <code>min_value</code> pseudocode above, starting with
-            <code>alpha = -&infin;</code> and <code>beta = +&infin;</code> at the root. A value marked &ge; or &le;
-            is only a bound: the node returned early, or its value comes from a child that did. Grey leaf values
-            have not been looked at yet. With <b>Best child first</b>, every node examines its best child first,
-            and more of the tree is pruned.
+            Each step follows the <code>max_value</code> and <code>min_value</code> pseudocode above, starting at
+            the root with <code>alpha = -&infin;</code> and <code>beta = +&infin;</code>. A value marked &ge; or
+            &le; is only a bound: either the node returned early, or its value comes from a child that did. Grey leaf
+            values haven't been looked at yet. Tick <b>Best child first</b> and every node examines its best child
+            first, so more of the tree is pruned.
           </figcaption>
         </figure>
 
         <p>
-          Another good example (except for the choice of colors) can be found
-          from Bruce Rosen's lecture notes for <i>Fundamentals of Artificial
-            Intelligence - CS161</i> at
-          UCLA: <a href="https://web.archive.org/web/20210621074753/https://web.cs.ucla.edu/~rosen/161/notes/alphabeta.html">here</a>.
-          Note in particular how he emphasizes the fact that the tree is only
-          expanded node by node as the algorithm runs, instead of running the
-          algorithm on a full tree as is often suggested by diagrams such as
-          the ones we use in this material (shame on us!). Rosen's example
-          also illustrates a scenario where the value of the game is not
-          constrained to be –1, 0, or +1, and the algorithm starts at the root
-          with <code>alpha = –&infin;</code> and
-          <code>beta = &infin;</code>.
+          Another good example, colour scheme aside, is in
+          <a href="https://web.archive.org/web/20210621074753/https://web.cs.ucla.edu/~rosen/161/notes/alphabeta.html">Bruce
+          Rosen's lecture notes</a> for <i>Fundamentals of Artificial Intelligence - CS161</i> at UCLA. Notice in
+          particular how Rosen stresses that the tree is only expanded node by node, as the algorithm runs. Diagrams
+          like the ones in this material suggest instead that the algorithm runs on a complete tree, which is a little
+          misleading of us. Rosen's example also shows a game whose value is not restricted to –1, 0 or +1, so the
+          algorithm starts at the root with <code>alpha = –&infin;</code> and <code>beta = &infin;</code>.
         </p>
 
         <div class="exercise">
@@ -2572,10 +2442,9 @@
 	      
 
         <p>
-          Notice that while the left-to-right order of the children of each
-          node, i.e., the order in which the children are processed in the
-          loop on lines 3--6, is arbitrary, it can have significant impact
-          on which branches are pruned.
+          Notice that the left-to-right order of the children of each node, that is, the order in which the loop on
+          lines 3&ndash;6 processes them, is arbitrary. Yet it can make a big difference to which branches are pruned, as
+          the <b>Best child first</b> option in the figure above shows.
         </p>
 
         <div class="exercise">
@@ -2703,9 +2572,9 @@
         </div>
 
         <p>
-          This is the end of Week 1. You should now be familiar with what AI
-          is, how to solve problems by search (including A*), and how to play
-          games with minimax and alpha-beta pruning.
+          That's the end of Week 1. You should now know what AI is (as far as anyone does), how to solve problems by
+          search, including A*, and how to play games with minimax and alpha-beta pruning. Next week we leave certainty
+          behind, and learn to reason with probabilities.
         </p>
 
         <nav class="page-nav" aria-label="Previous and next page">

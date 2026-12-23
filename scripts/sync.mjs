@@ -14,6 +14,8 @@
 //   - the list of exercises at the top of a week (<div id="exercise-list">), from the headings of its
 //     exercises, so that the box does not grow when exercises.js fills it in (it then replaces the links with
 //     ones to the anchors of the exercises, anchors.js);
+//   - the course map of the front page (<ol class="course-map__weeks">): a link to every week with its title,
+//     the title of the week's header, so that the map never names a week by an old title;
 //
 // and it writes pages.json, which the router (src/javascripts/router.js) shows a page from at once while the
 // page itself loads: for every page, its title, its header and the top of its material (everything before its
@@ -282,6 +284,30 @@ function syncExerciseList(text, page) {
   });
 }
 
+// The weeks of the course map (src/javascripts/course-map.js, _course-map.scss): the week pages of src/site.json,
+// in their order, each with the title of its header.
+const weeks = await Promise.all(Object.keys(site.pages).filter(page => /^week\d+\/index\.html$/.test(page)).map(async page => {
+  const title = (await read(page)).match(/<h1 class="page-hero__title">([\s\S]*?)<\/h1>/);
+
+  if (!title) {
+    throw new Error(`${page}: no <h1 class="page-hero__title">`);
+  }
+
+  return { path: page.replace(/index\.html$/, ''), number: page.match(/^week(\d+)/)[1], title: title[1].replace(/\s+/g, ' ').trim() };
+}));
+
+// One line per week: its link, the place where the map draws its formation (with its number, shown where the
+// map cannot draw), and its label and title.
+function syncCourseMap(text) {
+  return text.replace(/^([ \t]*)<ol class="course-map__weeks">[\s\S]*?<\/ol>/m, (match, indent) => [
+    `${indent}<ol class="course-map__weeks">`,
+    ...weeks.map(({ path: href, number, title }) => `${indent}  <li><a class="course-map__week" href="${href}">`
+      + `<span class="course-map__place" aria-hidden="true"><span class="course-map__number">${number}</span></span>`
+      + `<span class="course-map__text"><span class="course-map__label">Week ${number}</span> <span class="course-map__title">${title}</span></span></a></li>`),
+    `${indent}</ol>`,
+  ].join('\n'));
+}
+
 // What pages.json holds for a page: its title, its header, the top of its material and its simplified English.
 function shellOf(text, page, config) {
   const hero = text.match(/<header class="(page-hero[^"]*)">\s*<div class="container">([\s\S]*?)<\/div>\s*<\/header>/);
@@ -364,7 +390,7 @@ function syncPage(text, page, config) {
     out = `${out.slice(0, i + start.length)}\n${render(name, page, config).replace(/\n$/, '')}\n${out.slice(out.lastIndexOf('\n', j) + 1)}`;
   });
 
-  return syncQuiz(syncExerciseList(syncMeta(syncDates(out, page), page), page));
+  return syncCourseMap(syncQuiz(syncExerciseList(syncMeta(syncDates(out, page), page), page)));
 }
 
 const changed = [];
@@ -417,7 +443,7 @@ async function filesUnder(dir) {
 }
 
 const chunks = (await filesUnder('javascripts/chunks')).sort();
-const shell = ['stylesheets/main.css', 'stylesheets/math.css', 'javascripts/theme.js', 'javascripts/hero.js', 'javascripts/main.js',
+const shell = ['stylesheets/main.css', 'stylesheets/math.css', 'javascripts/theme.js', 'javascripts/hero.js', 'javascripts/hero-render.js', 'javascripts/main.js',
   'javascripts/math.js', ...chunks, `fonts/vendor/${textFont}`, 'img/favicon.svg', 'pages.json'];
 const versioned = [
   ...Object.keys(site.pages), 'pages.json',

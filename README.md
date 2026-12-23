@@ -34,6 +34,12 @@ Compared with the original material:
   Bootstrap's JavaScript are gone (see "Performance"). The shared JavaScript and CSS are built from `src/`.
 - **Docker preview:** a `Dockerfile` and `compose.yaml` to preview the site locally.
 - **Corrections in weeks 1–7:** factual errors and broken code examples are corrected.
+- **The notes in a new voice:** the prose of weeks 1–7, with their bonus and extra sections, is rewritten after
+  the style of David Tong's lecture notes: each idea starts from the question it answers, is worked through
+  concrete examples, and is argued in prose instead of bold labels and lists. The exercises (which must match the
+  official course), the formulas, code, tables, diagrams and figures are as they were, and so are the anchors of
+  the sections. The rewrite also corrected small factual slips, such as the longest wavelength of Week 5's
+  positional encoding, SRGAN against bicubic interpolation and where a random forest draws its features.
 - **Removed:** the original course's Google Analytics tracking, cookie banner and disabled login form,
   unused images, and the icon and font files the pages never load.
 - **Design:** a new look (Inter font, a sticky top bar, a header for each week, cards for hints and
@@ -41,7 +47,10 @@ Compared with the original material:
   week, from search algorithms and alpha-beta pruning to attention and Q-learning. The figures run the
   algorithms described in the text, in the browser; their code is in `src/javascripts/viz/`. A figure is
   built when it comes near the screen or when the browser is idle (`mountAll` in `viz/lib.js`), so it does
-  not hold up the loading of the page, and its animation runs only while it is on screen.
+  not hold up the loading of the page, and its animation runs only while it is on screen. Seven of them are
+  real-time 3D scenes drawn in a worker (see "The 3D figures" below): the search of Week 1, logistic regression
+  (Week 3), the multilayer perceptron (Week 4), Q-learning and the boids (Week 6), and the race of specification
+  gaming and model collapse (Week 7).
 - **Practice quiz:** `quiz/` has 20 multiple-choice questions for each week and 11 from the 2025 sample
   exam, each with an explanation.
 - **Extra sections on cost and performance:** Weeks 4 and 5 end with optional sections on time and memory
@@ -59,13 +68,187 @@ Compared with the original material:
   three hidden units from three starts (`src/javascripts/viz/init.js`).
 - **Specification gaming:** the AI Safety chapter of Week 7 (from the original course) has a figure of reward
   hacking: an agent that plans by value iteration for the points it is promised stops finishing a race once a
-  bonus beside the track is worth enough (`src/javascripts/viz/specgaming.js`).
+  bonus beside the track is worth enough (`src/javascripts/viz/specgaming.js`), in 3D a small track that a kart drives
+  (see "The 3D figures").
+- **Alignment in practice:** Week 7 ends with an optional section on what is actually done to language models:
+  supervised fine-tuning, reward models (logistic regression on pairs of answers), the KL-regularized objective
+  and its optimum, a Boltzmann distribution over answers, Goodhart's law when the reward model is optimized too
+  hard, DPO, how models are taught to refuse (refusal and borderline examples, red-teaming, Constitutional AI,
+  deliberative alignment, classifiers, data filtering and unlearning), why that training is shallow, and whose
+  values decide what is refused.
+  It has two figures. The first computes the KL-regularized optimum of RLHF exactly, in a toy model where
+  answers differ only in length (`src/javascripts/viz/boltzmann.js`, `boltzmann-core.js`): the reference policy is
+  a Beta(4, 7) density, the true value 3ℓ(1 − ℓ), and the reward model the same up to ℓ = 0.42 and its tangent beyond;
+  lowering β on a slider from 10 to 0.01 moves π* ∝ π_ref e^{r̂/β} to longer answers, and a small chart follows the
+  reward model's score (which always rises) and the true value (which peaks at β ≈ 0.09, KL ≈ 0.52 nats, and falls)
+  against the KL divergence, on a square-root scale as in Gao et al. (2022). The second trains a network
+  (2 → 24 → 24 → 1, tanh, Adam with a weight decay) on a map of requests to learn where to refuse
+  (`src/javascripts/viz/refusal.js`, `refusal-core.js`): with its first settings it refuses the harmful requests,
+  answers all 27 disguised ones (past tense, role play, another language) and refuses 9 of the 16 borderline ones;
+  the weight of harmlessness λ = 4 refuses 14 of them and λ = 0.25 only 3; training on the borderline examples
+  refuses none (but then λ = 0.25 answers 3 of the 25 harmful requests, and λ = 4 refuses 3 borderline ones); the
+  red-teamers' finds close the past tense and the role play but not the other language. The model of each choice is
+  the network trained from the same seeded start on that data, so these numbers do not depend on the order of the
+  reader's clicks. Both figures are drawn in a worker (see "Performance").
+- **Header and course map:** the network behind the title of every page is a 3D scene in WebGL 2, drawn in a worker,
+  that takes a formation of its page's subject and morphs into the next page's as the reader moves on; on the front
+  page, a course map of the seven weeks in the same style replaces the cover picture (see "The header" and "The
+  course map").
 - **Colour themes:** light and dark, following the device's setting by default.
 - **Text size:** normal, large or extra large reading text, from the "Aa" menu in the navigation bar.
 - **Search:** the search button at the right of the navigation bar, Ctrl+K (⌘K on a Mac) or the / key
   searches the sections and exercises of the front page and weeks 1–7, and goes to the chosen one.
 - **Zen mode:** the material without the navigation bar, page header, lecture and deadline boxes and footer
   (the lotus button or the Z key; Z or Esc leaves it).
+
+## The 3D figures
+
+Seven figures are drawn in 3D, where their ideas are spatial: logistic regression (Week 3) as the model's
+probability over the plane of its two features, a ramp that turns and sharpens as the model trains, cut by a pane of
+glass at the height of the threshold, so that moving the threshold visibly changes nothing of the model, only which
+points (they sit on the surface at their predicted p) lie above the glass; Q-learning (Week 6) as a board of columns,
+one for each cell, each as high as the value of its best action, so that the value of the goal spreads back over the
+board like a landscape filling in; the boids (Week 6) as a flock of 3000 birds (1400 on a narrow screen) in a box of
+space, whose shadow moves over the floor below; the multilayer perceptron (Week 4) as the network's output over the
+input plane, a surface that bends into shape while the network trains, with the decision boundary where it crosses
+one half; the search of Week 1 as a board of tiles that rise as the search takes them from `node_list`, in the order
+of the search and in its colours (bluer = later), with a glow that runs behind the search (a ring that spreads evenly
+for breadth-first search, a deep probe for depth-first search, a beam towards the goal for A\*), the frontier edged in
+yellow, walls standing, mud sunk and hatched, the start and the goal on pedestals and the path found as a lit tube;
+and Week 7's race as a small track that a kart drives, with the checkered finish under a gantry, the bonus pad that
+glows while it is lit and fills a ring as it recharges, the race that we meant painted as a dashed line (it fades
+ahead once the kart leaves it), the route that the plan will drive as orange beads, and the value of the plan on every
+cell; and model collapse (Week 7) as a landscape of ridges, the distribution of each generation behind the next,
+from the original at the back to the newest in front, so that the tails erode generation after generation. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
+fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
+without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`.
+
+**Where each part runs.**
+
+- *The page* keeps the figure's controls and read-outs (ordinary DOM controls, reachable by keyboard) and the
+  canvas. `viz/gl/mount.js`, in the week's bundle, loads `javascripts/gl/host.js` when the first 3D figure of a
+  page is about to be built; host.js forwards the reader's pointer, wheel, touch and keys, the canvas's size and
+  pixel ratio (at most 2), whether it is on screen and the tab shown, the colour theme and the reduced-motion
+  setting as messages, and passes the scene's read-outs back to the figure.
+- *A module worker* (`javascripts/gl/worker.js`), one for all the 3D figures of a page, gets each figure's canvas
+  (`transferControlToOffscreen`) with a WebGL 2 context of its own, and runs everything else: the scene, its
+  simulation (the Q-learning, the training of the network and of the logistic regression and the generations of
+  model collapse with the same code as their 2D figures, `qlearning-core.js`, `mlp-core.js`, `logreg-core.js` and
+  `collapse-core.js`; the flock with the rules and constants of its 2D figure in three dimensions, `boids-core.js`;
+  the search and the plan of the race with those of their 2D figures, `search-core.js` and `specgaming-core.js`),
+  the camera and the drawing, so the figures keep moving and answering whatever the
+  page is busy with. Each scene is a module of its
+  own (`javascripts/gl/chunks/`), loaded when its figure is built. The worker is terminated when the page view
+  ends.
+- *The GPU* draws everything, in a few instanced calls: the board's columns are one mesh drawn once for every
+  cell, stretched to its height and with its top coloured from its four Q-values in the fragment shader; the birds
+  are instances of one mesh whose wings flap and roll into the turns in the vertex shader; the network of Week 4
+  and the logistic regression of Week 3 are evaluated from their parameters in the shaders themselves, for the
+  surface's height in the vertex shader and, with its exact gradient, for its normal, colour and lines in every
+  pixel; and the ridges of model collapse are one instanced mesh, a fin with rounded top edges whose height over
+  each category the vertex shader reads from a texture of the history (a row per generation, written once). The 351 tiles of the search are one
+  instanced call, each tile's state (its order, the frontier, its glow) coloured in the fragment shader; the kart of
+  the race is one mesh whose wheels turn in the vertex shader.
+- *The compositor* only shows the canvas, and fades it in when its first frame is ready.
+
+**The frame.** The scene is drawn into a multisampled HDR target (RGBA16F, 4 samples) with a physically based
+material for diagrams: a GGX specular lobe on a soft diffuse. It is lit by a key light with soft shadows (a
+1024 x 1024 shadow map with percentage-closer soft shadows, drawn again only when something in it has moved), up to
+four point lights (the glow of the goal, the pit and the agent), and a studio environment of five spherical
+Gaussians, whose specular light has closed forms for any roughness (the split-sum approximation without a cubemap)
+and whose diffuse light is projected once onto nine spherical harmonics. The floor is the colour of the figure's
+stage, so the scene stands on the page: the tone curve is run backwards on the CPU to find the light that comes
+out as exactly that colour, which only shadows darken. Then bloom (a chain of 13-tap downsamples, the first with
+Karis's weights, and tent upsamples), AgX tone mapping and dithering. Labels and numbers are drawn from a
+signed-distance-field atlas that the worker makes from the site's Inter (loaded with `FontFace`), so they stay
+sharp at any size and angle. The light theme is a high-key white studio with soft grey shadows and little glow;
+the dark theme a low-key one with a blue rim light, a pool of light on the floor and glowing emissive parts.
+
+**What keeps frames cheap.** A frame is drawn only when something changed (the camera moves or sways, a
+simulation runs, the size or the theme changed), never sooner than 9.2 ms after the last one (the header's rule:
+every frame of a screen of up to 100 Hz, every second or third of a faster one), and not at all while the figure
+is off screen or the tab hidden. The scene's resolution follows the GPU's time (timer queries where the browser
+has them, frames that come late otherwise), down to half, with at most 2.4 million pixels whatever the canvas.
+Nothing is allocated in a frame: the scenes write into typed arrays made once. The flock's 3000 birds find their
+neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them; when its
+steps take longer than the frames, it slows down rather than falling behind.
+
+**Fallbacks.** Where the browser cannot start the module worker or hand a canvas over, or where the worker gets
+no WebGL 2 context, the same scene is drawn on the page's own thread (`worker.js` imported by host.js, on a new
+canvas). Where the page has no WebGL 2 either, or a shader does not compile, the figure draws its 2D picture.
+Without `EXT_color_buffer_float` the target is RGBA8 and there is no bloom. A lost WebGL context is rebuilt when
+the browser restores it, with the scene's state intact.
+
+**Accessibility and preferences.** Each canvas has an `aria-label` that describes the scene and the keys; it is
+focusable, and the arrow keys turn the view, + and − zoom and 0 or Home go back. The wheel zooms only with Ctrl
+(or a pinch on a touchpad) or once the figure has the focus, so it still scrolls the page; on a touch screen a
+sideways swipe turns the view and a vertical one scrolls the page. The Q-learning board has a hidden grid of its
+cells: moving through it with the arrow keys shows each cell's values in the scene and reads them out, and the
+values are printed on the tops where they are large enough (as in the 2D figure) and in a card for the cell under
+the pointer or a tap. The search and the race have such grids too: the search's tiles show the order of their visit
+(and on the frontier what the priority queue sorts by) where they are large enough, and its card gives a cell's path
+cost, h and, for A\*, their sum; in its grid Enter or Space draws on a cell with the tool and S and G move the start
+and the goal. The search's board is drawn on in 3D as in 2D: a press on a tile paints it, a press on S or G drags it,
+and a press beside the board turns the view (a pinch with two fingers always zooms). The race's card gives a cell's
+value and those of its four moves, the plan's in the accent colour. In the logistic regression a click or a tap on the surface adds a point of the chosen class
+there (under the pointer a faint copy shows where), as a click on the 2D figure does; in model collapse the ridge
+under the pointer or a tap shows its generation, and the probability it gives the category against the original's,
+in a card. With reduced motion nothing moves by itself: the
+camera does not sway or glide, the flock does not start on its own, the board's columns and the agent, the logistic
+regression's surface and glass and the ridges of model collapse jump instead of moving, the search's tiles jump and
+its path appears whole, and new points show the race's whole episode at once.
+
+**Writing a 3D figure.** On the page, the figure's module builds its controls as for a 2D figure and calls
+`mountScene(stage, options)` from `viz/gl/mount.js`:
+
+```js
+const scene = mountScene(stage, {
+  scene: 'qlearning',                     // the scene module, src/javascripts/viz/gl/scenes/qlearning.js
+  label: 'What the canvas shows, and its keys',
+  aspect: 0.62, minHeight: 260, maxHeight: 520,
+  init: { params },                       // the scene's starting state
+  onMessage: message => { /* the scene's read-outs */ },
+  onFallback: () => { /* no WebGL 2: build the 2D figure into the stage */ },
+});
+scene.send({ type: 'params', params });  // anything the scene understands
+```
+
+`mountScene` returns null where WebGL 2 does not exist at all; then the figure builds its 2D drawing at once. A
+play button (`playButton` of `viz/lib.js`) takes `remoteLoop(scene.send)`, which tells the scene `run { running }`
+and follows it with `sync(running)` when the scene stops by itself; `proxyLoop()` stands for either loop, so that a
+figure can bind its button before it knows whether it will run in 3D or in 2D. The theme follows by itself.
+
+In the worker, a scene is a module in `src/javascripts/viz/gl/scenes/`, listed in `SCENES` of `worker.js`. It
+exports `camera`, the options of its orbit camera (`target`, `points` that must stay in view, `azimuth`,
+`elevation`, `sway`, …) or a function of the canvas's width that returns them, and by default a function
+`createScene(engine, init)` that returns the scene:
+
+| Member | Called |
+| --- | --- |
+| `gpu()` | to make its GPU resources: at the start and again after a lost context |
+| `message(message)` | with each message of the figure |
+| `update(dt, time)` | before each frame: moves the simulation on; returns true while it needs more frames |
+| `draw(pass)` | to draw, in the pass `'shadow'` (depth only) and then `'color'` |
+| `overlay(width, height)` | optional: draws what is flat on the screen, after tone mapping |
+| `hover(origin, direction)`, `tap(origin, direction)` | optional: the ray under the pointer or a tap |
+| `press(origin, direction, pointer)`, `drag(…)`, `release(cancelled)` | optional: a scene that is drawn on; a press it takes (`true`) drags in the scene instead of turning the camera, and a second finger lets it go (`release(true)`) |
+| `theme()`, `motion()`, `resize()` | optional: the theme, the reduced-motion setting or the size changed |
+
+`engine` gives the scene the WebGL context (`gl`), the theme (`colors`, `dark`), `still` (reduced motion), the
+`camera`, `send(message)` for read-outs, `redraw()`, `shadowsMoved()`, the point lights (`light(i, …)`,
+`lightCount`), what it stands on (`floor`) and what the shadows must cover (`bounds`), `program({ vertex, fragment,
+shadow })`, which puts the shared GLSL of `shaders.js` in front of the scene's own (the uniforms of the frame, the
+material model `shade()`, the soft shadows `shadowAt()`, and `writeColor()` for the HDR target) and makes the
+variant of the shadow pass, and `text`, batches of labels and numbers. `props.js` draws many copies of a mesh in
+one call (markers, arrows, an agent), `lines.js` lines of a given width in CSS pixels, `geometry.js` makes
+the meshes, and `spring.js` moves values on critically damped springs, as `createSpring` of `viz/lib.js` does on
+the page.
+
+**Measuring.** With `introai-gl-debug` set to `1` in `localStorage`, each renderer records the intervals between
+its frames, its CPU and GPU times (timer queries) and its draw calls, and `await window.IntroAI.gl.report()`
+returns them; `window.IntroAI.gl.lose()` loses and restores every figure's context, to try the recovery. With
+`introai-gl-mode` set to `page`, the figures are drawn on the page's thread instead of the worker, to compare the
+two under load (for example a long task of 50 ms every 100 ms on the page).
 
 ## Simplified English
 
@@ -164,8 +347,9 @@ header with its animated network, the footer and the table-of-contents drawer st
 
 1. **At once**, from `pages.json` (written by `npm run sync`, about 5 kB compressed, fetched when the browser
    is idle after the first page): the text of the header rolls over into the new page's in place (see "The
-   header" below) while a wave of light runs through the network behind it, and the top of the material (the
-   lecture and deadline boxes, the list of exercises, the learning objectives) replaces the old material.
+   header" below) while the network behind it morphs into the new page's formation, in a wave from left to right,
+   and the top of the material (the lecture and deadline boxes, the list of exercises, the learning objectives)
+   replaces the old material.
 2. **As soon as the page has arrived** (usually already in memory, see below): the rest of the material is put
    in below what the reader sees, in slices whose size adapts to the speed of the device, so that the
    network in the header keeps moving; the page's scripts that are not loaded yet are loaded (each only once
@@ -211,14 +395,76 @@ ends. The header starts to change in the frame after the click, whose own frame 
 A "Done" mark rolls the count under the title too.
 
 The first page of a visit opens with an intro (`hero.js`, `hero-text.js`, `_hero.scss`, about 1.5 s): the
-network bursts out of a point of light in a spiral, with a shockwave, and connects as it settles; an aurora of
-the accent colours glows up behind it and a line of light scans the header; then the text decodes and the
-numbers count up. It starts with the first frame, so on a slow connection it is what the reader watches while
-the page arrives. The text is never kept waiting long: the title is the largest text of a week, which browsers
-time as the moment the page is seen (Largest Contentful Paint), so if the page is not ready to bring it in within
-0.65 s of the burst, it fades in at once while the burst goes on (`hero-intro--late`), and after 1.6 s it is shown
-in any case. A click, a key, the wheel or a touch ends the intro at once, and there is none when the reader
-prefers reduced motion, on a reload, when going back or forward, or at an address with a section (`#…`).
+network bursts out of a point of light in spirals, nearest nodes first, with a shockwave that pushes the dust
+aside, and connects as it settles; an aurora of the accent colours glows up behind it and a line of light scans
+the header; then the text decodes and the numbers count up. It starts with the first frame that the network can
+draw, so on a slow connection it is what the reader watches while the page arrives. The text is never kept
+waiting long: the title is the largest text of a week, which browsers time as the moment the page is seen (Largest
+Contentful Paint), so if the page is not ready to bring it in within 0.65 s of the burst, it fades in at once while
+the burst goes on (`hero-intro--late`), and after 1.6 s it is shown in any case. A click, a key, the wheel or a
+touch ends the intro at once, and there is none when the reader prefers reduced motion, on a reload, when going
+back or forward, or at an address with a section (`#…`).
+
+### The network
+
+The network (`src/javascripts/graphics/`) is a 3D scene in WebGL 2, drawn in a worker (see "Performance"). Each page
+has its **formation**, drawn from its subject (`formations.js`):
+
+| Page | Formation |
+|---|---|
+| Front page, quiz, glossary | a constellation of assemblies, each node wired to its nearest neighbours, a few hubs in amber |
+| Week 1 | a game tree, its levels taking turns (MAX, MIN), the principal variation lit in amber, two branches pruned |
+| Week 2 | naive Bayes: a class node and its features on a tilted wheel, each feature with its observed values, the prior |
+| Week 3 | a Bayesian network: a directed acyclic graph of causes and effects, in layers |
+| Week 4 | a neural network: layers, fully connected, the weights blue or amber by their sign |
+| Week 5 | a row of tokens and arcs of attention in three planes, one per head (one head attends to the first token) |
+| Week 6 | a flock (boids), its links coming and going as the birds pass each other |
+| Week 7 | two structures, an intended one (pale) and a learned one, slowly drawn into alignment and never quite there |
+
+A formation stands right of the title, in focus; the other nodes drift behind it, out of focus, with dust in front
+and behind; the eye drifts slowly and follows the pointer a little (parallax), and the formation sways so that its
+depth shows. Signals of light run along its edges as its subject would think (`behaviors.js`): searches down the
+tree, evidence to the class node, causes to effects, forward passes, a key to the query that attends to it, a ripple
+through the flock, corrections from the learned structure to the intended one. When the router changes page, the
+network morphs into the new formation as a wave from left to right, like a forward pass: each place of the new
+formation takes the nearest node, which starts when the front reaches it and carries on with the motion it had; the
+old edges dissolve as the front passes them and the new ones appear as their nodes arrive. Between pages with the
+same formation (the front page, the quiz and the glossary), only the light runs through. The network recedes
+behind the text: `hero.js` measures the lines of the header's text (when the page or the fonts change), and the
+scene is drawn faint behind them, as well as fading towards the left as before.
+
+The scene is drawn with high dynamic range (`shaders.js`, `pipeline.js`): glowing nodes and anti-aliased edges with
+a soft falloff, bokeh-like depth of field (out of focus, a node or a mote of dust widens into a disc with its
+energy kept), streaks behind fast nodes, bloom down and up a chain of half-size targets, AgX tone mapping, a breathing
+atmosphere, film grain and a vignette. In the light theme the same scene is ink on paper instead of light: its
+values are the absorbance of inks, which mix as on paper, so lines darken where they cross and the bloom becomes a
+soft wash of colour. Under reduced motion it is a still picture of the formation (signals stopped on their edges),
+drawn again for a new page, a new size or a new theme.
+
+The next page carries on from the network: when the reader leaves a page, the nodes and their formation are kept
+for the tab (`sessionStorage`), and a page loaded in full (not by the router) starts where they were and morphs
+into its own formation. Where the canvas cannot have WebGL 2 (no WebGL 2, or only a software renderer), the
+network is the 2D one of before (`hero-2d.js`, loaded only then), and in a browser whose workers cannot draw, the
+renderer runs on the page.
+
+## The course map
+
+Under the header, the front page shows the seven weeks as seven small formations of the network, the same as their
+headers', on a path of light from Week 1 to Week 7 (`src/javascripts/course-map.js`, `graphics/map-view.js`,
+`_course-map.scss`). Each week is a real link, with its number and the title of its header (`npm run sync` writes
+them from the weeks' pages), so the map works with the keyboard and screen readers, and the drawing is decoration
+behind the links: the week that the pointer or the keyboard is on brightens and grows a little, the others dim, and
+the path lights up to it; a click goes to the week (and the header morphs into its formation). From 768 px the
+weeks are in a row, their titles taking turns below and above it; narrower, in a column, the titles beside them. The
+layout is the page's: the script sends the places of the weeks to the drawing whenever they move.
+
+Until the drawing is there, and where it cannot be (no WebGL 2), the map is a plain list of the weeks, their numbers
+on a line, in the same layout, so nothing moves when the drawing fades in over it. Under reduced motion the drawing
+is a still picture that changes step by step with the focus. The map has a worker of its own (creating a WebGL
+context, and destroying one, keeps the browser's GPU process busy, and the header's frames would wait for it), made
+the first time the front page is shown, after the intro of the header: when the reader leaves the front page,
+everything its page view set up ends and the GPU memory of its frames is given back, and when the front page comes
+back, the same canvas goes into the new map and is drawn at once.
 
 ## The navigation bar
 
@@ -231,6 +477,43 @@ button comes first after the logo and names the page that is shown ("Week 3"; fr
 of the simplified English and the search come next, then the settings of reading (zen mode, text size, colour
 theme, table of contents) in one group. Once the page scrolls, a soft shadow lifts the bar off it (a
 scroll-driven animation; in browsers without them the line under the bar stays alone).
+
+## The interactive figures
+
+Every figure is a `<figure class="viz" data-viz="…">` in the page, built by its script in `src/javascripts/viz/`
+through `mountAll` (`viz/lib.js`) and framed by `_viz.scss`: a card whose header is the figure's title alone (no
+badge), the figure, and the caption. Its controls are real form controls drawn by CSS (buttons, segmented controls whose
+selection slides to the chosen option, sliders with a filled track and a tick for each position when they have few,
+checkboxes, selects), so they work with the keyboard and screen readers, with a focus ring and a pressed state.
+What moves in the frame (a press, a hover, the thumb of a segmented control, the vote bars of the k-NN figure, the
+probability bars of the sampling figure, the highlighted line of the alpha-beta pseudocode) is animated by
+transforms and opacity only, which the browser's compositor runs. The read-outs use tabular figures, so numbers do
+not shift as they change. The light theme is lit from above (white controls with a sheen, shadows that soften with
+distance); the dark one is made of lifted navy surfaces with hairlines and a little glow on what is active.
+
+A figure moves to each new state instead of jumping to it. Its drawing follows the state on springs
+(`createAnimator` and `createSpring` in `viz/lib.js`: critically damped, so they settle without overshooting, and
+they keep their speed when the target moves on), in one animation loop per figure that runs only while something
+moves, the figure is on screen and the tab is visible (`createLoop`), and allocates nothing in its frames. The
+decision line of the perceptron turns to its new place, the pruned branches of alpha-beta fade and their cuts draw
+themselves, the 1000 people of the Bayes figure change colour in a sweep across the grid, the threshold of the
+information gain glides to the next split, the arcs of the attention figure morph to a new query token, the curve
+of the positional encoding morphs from one dimension to the next, and the numbers of the read-outs count to their
+new values (`stat`; values that change continuously, during a played run or while a slider is dragged, are shown
+exactly at once). With reduced motion, every figure jumps to its new state.
+
+The canvases are drawn at the screen's pixel ratio, up to 2. Markers and dots are drawn from small pictures made
+once for each shape, size and colour, each with a soft shadow, which drawn on the canvas itself would cost a blur
+for every marker in every frame.
+
+The decision regions of the k-NN figure (Week 3) are computed by the GPU (`viz/knn-field.js`, WebGL 2): a fragment
+shader classifies every pixel of the plot by its k nearest training points, with the same rule as the figure's own
+code, once for each change of k, distance or data, and a second pass draws the result as a pale tint with an
+anti-aliased contour along the borders between the regions, cross-fading from the previous regions. A new set of
+regions is computed in bands, a few rows a frame, sized by the GPU time they take where the browser can measure it,
+so that no frame waits for a whole field on a slower GPU; the old regions stay until the new ones are complete.
+Without WebGL 2, or while its context is lost, the figure draws its regions itself, as before, in blocks of
+6 × 6 pixels. The context is given back when the reader leaves the page.
 
 ## Text size
 
@@ -301,7 +584,9 @@ is left out because browsers ignore it in a `<meta>`.
 `npm run sync` also writes the line under the title of each week (`<ul class="page-hero__meta">`): the
 reading time (about 200 words a minute) and the number of exercises, counted from the page, without the
 parts that are commented out, and how many of them are done (written as none; `progress.js` fills in the
-reader's number). They are in the page itself, so they are there when it is first drawn.
+reader's number). They are in the page itself, so they are there when it is first drawn. It writes the course map
+of the front page too (`<ol class="course-map__weeks">`), a link to every week with the title of its header, so that
+the map never names a week by an old title.
 
 The dates of the course are in `src/schedule.json`. A date in a page or in `src/simple/weekN.txt` is written
 as `<time data-date="lecture-5">We 11/11</time>`; `npm run sync` fills in its text and its `datetime` from the
@@ -401,16 +686,55 @@ What a reader downloads and what the browser does, and how to keep it small:
   come into view. On Lighthouse's mobile profile (slow 4G, a 4 times slower CPU) Week 3's blocking time went from
   3.0 s to 0.35 s and its DOMContentLoaded from 4.2 to 2.6 s; a change of week by the router is set up in 1.0 s
   instead of 5.1 s.
-- **Figures and header.** The decision regions of the k-NN figure are computed without allocations into one
-  `ImageData` (12 times faster). The network in the header is drawn in a worker
-  (`src/javascripts/hero-render.js`, on an OffscreenCanvas that `hero.js` hands over; on the page itself in a
-  browser whose workers cannot draw), with every frame of a screen of up to 100 Hz and every second (third,
-  fourth) frame of a faster one: 60 to 100 times a second, also while the page is busy (the wave of a change of
-  page, the intro of a first visit), which it does not slow down. It moves by time, not by frame (it ran twice as
-  fast on 120 Hz screens), and its lines and nodes are drawn grouped by opacity (some twenty strokes a frame
-  instead of three hundred, nothing allocated per frame), with the fade towards the text drawn into it rather
-  than a CSS mask, which cost a compositing pass every frame (the mask is used only during the intro).
-  `hero.js`, which the `<head>` waits for, is 1.6 kB.
+- **Figures.** The decision regions of the k-NN figure are computed by the GPU (see "The interactive figures");
+  without WebGL 2, without allocations into one `ImageData` (12 times faster than the first version).
+  The 3D figures are drawn in a worker, and their engine is loaded only when one of them is about to be built (see
+  "The 3D figures").
+- **Header and course map.** The network of the header is drawn in a worker (`src/javascripts/hero-render.js`,
+  on an OffscreenCanvas that `hero.js` hands over; on the page itself in a browser whose workers cannot draw), so
+  that its frames keep coming while the page is busy (a change of page, the intro of a first visit), which it does
+  not slow down; the course map of the front page has a worker of its own running the same script. Who does what:
+  - the main thread only forwards: the sizes (measured in a ResizeObserver, where the layout is done anyway), the
+    lines of the header's text, the pointer, the theme, the page, what is on screen; the letters of the title and
+    the fades are transforms and opacity, which the compositor runs;
+  - the worker moves the nodes (a few hundred: their morphs, the flock, the signals) in JavaScript, and hands the
+    GPU at most 18 kB a frame (the nodes as a small texture written into one of two in turn, the alphas of the
+    edges, the links and the signals), into storage allocated once: nothing is allocated per frame. The edges
+    themselves change only with a formation;
+  - the GPU does the rest, with fewer than twenty draw calls a frame: the dust is placed and moved entirely in its
+    vertex shader, every sprite and strip is shaped and anti-aliased per pixel, and bloom, tone mapping, the
+    atmosphere and the grain are passes over the image (the scene in half floats, the bloom chain in
+    R11F_G11F_B10F, half the memory traffic; 8-bit targets with headroom where float targets are missing).
+  What keeps a frame cheap: it is drawn with every frame of a screen of up to 100 Hz and every second (third,
+  fourth) frame of a faster one, 60 to 100 times a second, and moves by time, not by frame; only while it is on
+  screen and the tab is shown (the course map is parked, its GPU memory given back, while the reader is elsewhere);
+  the pixel ratio is at most 2 and a canvas has at most 3.4 million pixels; when frames come late, the scene is drawn
+  at 80, 66 or 50 % of the canvas's resolution, a step at a time, and climbs back when they are on time again
+  (`graphics/loop.js`); the shaders are compiled in the background (KHR_parallel_shader_compile), so that a view
+  never stops the worker while they compile; a lost WebGL context is restored. The frame times of this renderer have
+  not been measured yet: with `sessionStorage` key `introai-graphics-debug` set to `1` (`gpu` adds the GPU time of
+  each frame, from timer queries), the event `introai:graphics-ask` makes each renderer answer with an
+  `introai:graphics-stats` event that holds the intervals between its frames and its work on the CPU.
+  `hero.js`, which the `<head>` waits for, is 2.0 kB.
+- **Figures drawn in a worker.** The two figures of Week 7's bonus on alignment in practice are drawn and animated
+  in a worker (`javascripts/viz-worker.js`, built from `src/javascripts/viz-worker.js`, loaded only when one of them
+  is built), on canvases that the page hands over (OffscreenCanvas, `src/javascripts/viz/offscreen.js`), so that they
+  keep moving when the page is busy and cost it almost nothing: the page keeps the controls, the read-outs, the
+  tooltips and the labels, which are HTML over the canvases (in the site's type, following the text size and the
+  theme by themselves); it tells the worker the size of each canvas, the colours of the theme, whether the figure is
+  on screen and whether the reader prefers reduced motion. The figure of the KL-regularized optimum glides to each
+  new β and sweeps β with Play (`boltzmann-render.js`). The figure of refusals trains its network in the worker and
+  draws its probability of refusing as a relief map with WebGL 2 (`refusal-field.js`): a first pass evaluates the
+  network on a grid of a point every 4 CSS px into a half-float texture, a second draws every pixel from it (a
+  bicubic sample, the light on the slopes, contour lines and the boundary antialiased at any pixel density); the
+  requests are on a 2-D canvas on top, drawn again only when they change. Without WebGL 2 (or while its context is
+  lost) the surface is drawn in JavaScript instead, on a coarser grid; in a browser whose workers cannot draw, the
+  same script runs on the page. Neither draws twice within 9.2 ms (every second frame of a screen faster than
+  100 Hz), nor at all off screen or in a hidden tab, and the relief map drops to 3/4 and then 1/2 of the pixel
+  density while frames come late. Nothing is allocated per frame in the worker. Their frame times have not been
+  measured yet (the machine they were built on was shared); with `window.IntroAIVizDebug = {}` set before the page
+  loads, `await IntroAIVizDebug.figures.refusal.stats()` (or `.boltzmann`) returns the worker's own frame intervals
+  and work, and on GPUs with `EXT_disjoint_timer_query_webgl2` the GPU time of the relief map.
 - **Changes of page start at once.** A click on a page shows its effect in the next frame (the pill of the bar,
   the wave of the network, the top of the new page): the letters of the header start to roll in the frame after
   it, and the page itself is parsed after that, so the click's own task is short (7 ms on a desktop, 30 ms at a 4

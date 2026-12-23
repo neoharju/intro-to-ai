@@ -23,7 +23,9 @@ let queued = false;
 // screen (_ui.scss), and then only its content is not drawn. The content is observed too: it has no size while it
 // is skipped and gets its real one when it comes into view, so that the observer reports it then.
 const contentOf = math => math.firstElementChild || math;
-const drawn = math => isRendered(contentOf(math));
+// A formula that shows its rows instead (is-narrow) has hidden its first child, which would always count as not
+// drawn: then it is the rows that tell, or such a formula would never be fitted again (when fonts arrive).
+const drawn = math => isRendered((math.classList.contains('is-narrow') && math.querySelector(':scope > .katex-rows')) || contentOf(math));
 
 // The boxes of a formula that are shown: its environment, or its rows.
 function boxesOf(math) {

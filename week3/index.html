@@ -94,7 +94,7 @@
           <p class="page-hero__eyebrow"><b>Week 3</b><span>of 7</span></p>
           <h1 class="page-hero__title">Bayesian Networks and Classical Machine Learning</h1>
           <ul class="page-hero__meta" aria-label="About this page">
-            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 23 min read</li>
+            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 26 min read</li>
             <li><i class="fa fa-pencil" aria-hidden="true"></i>6 exercises</li>
             <li class="page-hero__progress"><i class="fa fa-check" aria-hidden="true"></i>0 of 6 done</li>
           </ul>
@@ -202,20 +202,20 @@
         </h2>
 
         <p>
-          As we mentioned above, the naive Bayes model is a kind of a Bayesian
-          network, with an associated graph structure where the class variable
-          is the root and the only "parent" of all the feature variables.
+          We saw in Week 2 that the naive Bayes model can be drawn as a graph,
+          in which the class variable sits at the root as the one and only
+          "parent" of every feature variable. That graph was our first
+          example of a Bayesian network. Now it's time for the general case.
         </p>
 
         <p>
-          Bayesian networks are a model family which belong to the still more
-          general category
-          of <a href="https://en.wikipedia.org/wiki/Graphical_model">(probabilistic)
-            graphical models</a>, which are a modeling "language" for
-          probabilistic models. The power of graphical models is mainly due to
-          i) their ability to compactly represent multivariate domains with
-          complex dependencies, and ii) efficient inference procedures that
-          exploit the structure of the models.
+          Bayesian networks belong to a larger family,
+          the <a href="https://en.wikipedia.org/wiki/Graphical_model">(probabilistic)
+            graphical models</a>, which give us a "language" for writing down
+          probabilistic models. Why learn a new language? For two reasons. A
+          graph can describe a domain with many variables and complicated
+          dependencies remarkably compactly, and the same graph can be
+          exploited to make inference efficient.
         </p>
 
         <h3 class="material-heading">
@@ -224,25 +224,26 @@
         </h3>
 
         <p>
-          A Bayesian network will represent a joint distribution over a number
-          of random variables. Depending on the complexity of the network
-          (which depends on the number and placement of the edges in the
-          graph), the Bayesian network representation may require
-          significantly fewer numerical parameters than the number of
-          elementary events in the domain.
+          A Bayesian network represents a joint distribution over a number of
+          random variables. To write down such a distribution directly, we
+          would have to give a probability to every elementary event of the
+          domain, and there are a great many of those. A Bayesian network can
+          often make do with far fewer numbers. How many fewer depends on how
+          complicated the network is, which is to say on how many edges its
+          graph has and where they go.
         </p>
 
         <p>
-          The structure of the network is encoded as a graph where each random
-          variable is represented as a node, and the dependency structure is
-          characterized by a set of directed edges between the nodes. The
-          graph must be a <strong>directed acyclic graph</strong> (DAG), which
-          means that it is impossible to start from a node follow a path in
-          the direction of the edges to arrive at the same node.
+          The structure of the network is a graph. Each random variable is a
+          node, and directed edges between the nodes describe how the
+          variables depend on each other. The graph must be
+          a <strong>directed acyclic graph</strong> (DAG), which means that it has no loops. Start from any node, follow the edges in their
+          direction for as long as you like, and you will never arrive back
+          where you began.
         </p>
 
         <p>
-          Here's an example DAG:
+          Here's an example:
         </p>
         <svg class="dg" viewBox="0 0 560 262" style="max-width:560px" role="img" aria-label="A directed acyclic graph with four nodes: X has edges to Z and to Å, and Y has an edge to Z.">
           <defs><marker id="dg-bnexample-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-arrowhead" d="M0,0 L10,5 L0,10 z"/></marker></defs>
@@ -260,42 +261,40 @@
         </svg>
 
         <p>
-          The random variables in the model are X, Y, Z, and &Aring;. (For the
-          non-Scandi students, the last one is what we call the "Swedish O" in
-          Finland;
+          The random variables in this model are X, Y, Z and &Aring;. (For
+          those of you who aren't from Scandinavia, the last one is what we
+          call the "Swedish O" in Finland;
           see <a href="https://en.wikipedia.org/wiki/%C3%85">Wikipedia:&Aring;</a>.
-          It conveniently comes after X, Y, and Z in our alphabet.) The edges
-          correspond to <strong>direct</strong> dependency, so that
-          the <i>absence</i> of an edge between any two variables means that
-          the variables are conditionally independent given some (possibly
-          empty) set of other variables. The details of this are slightly too
-          complicated to discuss here, so we'll not go into them. For now, it
-          is enough to remember that the edges are a way to encode the
-          dependency structure in the domain.
+          It has the great merit of coming straight after X, Y and Z in our
+          alphabet.) An edge stands for a <strong>direct</strong> dependency,
+          and the <i>absence</i> of an edge is just as informative. If two variables are not joined by an edge, then they are conditionally
+          independent given some (possibly empty) set of the other variables.
+          Exactly which set is a slightly subtle question, and we won't go
+          into it here. For now, it's enough to remember that the edges encode
+          the dependency structure of the domain.
         </p>
 
         <p>
-          In addition to the structure encoded as the DAG, a Bayesian network
-          comes with a set of parameters quantifying the conditional
-          distributions of the variables. These are given in the form
-          <span class="math">P(V = v \mid \mathrm{Pa}_V = \mathrm{pa}_V)</span>, where <span class="math">V</span> is a random variable and
-          <span class="math">v</span> is a value, and <span class="math">\mathrm{Pa}_V</span> denotes the <strong>parents</strong>
-          of node <span class="math">V</span> in the graph: i.e., the nodes from which there is an edge
-          to <span class="math">V</span>. For example, in the above DAG, we have <span class="math">\mathrm{Pa}_Z = \{X, Y\}</span>,
-          and <span class="math">\mathrm{Pa}_Y = \emptyset</span> because node Y has no parents at all.
+          The graph is only half of the story. A Bayesian network also comes
+          with numbers, its parameters, which pin down the conditional
+          distribution of each variable. They take the form
+          <span class="math">P(V = v \mid \mathrm{Pa}_V = \mathrm{pa}_V)</span>, where <span class="math">V</span> is a random variable,
+          <span class="math">v</span> is one of its values, and <span class="math">\mathrm{Pa}_V</span> denotes the <strong>parents</strong> of <span class="math">V</span>, the nodes from which an edge points into
+          <span class="math">V</span>. In the DAG above, for example, <span class="math">\mathrm{Pa}_Z = \{X, Y\}</span>,
+          while <span class="math">\mathrm{Pa}_Y = \emptyset</span> because Y has no parents at all.
         </p>
 
         <p>
-          When the variables are categorical, i.e., they take values in a finite
-          set, the conditional distributions can be specified as
-          <strong>conditional probability tables</strong> (CPTs). A CPT for
-          variable V includes the distribution of V for each possible
-          combination of the values of V's parents. We call such combinations
-          <strong>parent configurations</strong>. For example, if in the above
-          example network, all variables are binary, then the parent configurations
-          of Z are (X=0, Y=0), (X=0, Y=1), (X=1, Y=0), (X=1, Y=1), and the CPT
-          of Z will have four rows, each containing a conditional distribution
-          for Z. A concrete example is as follows
+          When the variables are categorical, meaning that each of them takes
+          values in a finite set, we can write these conditional distributions
+          as <strong>conditional probability tables</strong> (CPTs). The CPT of
+          a variable V lists a distribution of V for every possible combination
+          of values of V's parents. We call these combinations
+          <strong>parent configurations</strong>. Suppose, for example, that
+          all the variables in our little network are binary. Then Z has four
+          parent configurations, (X=0, Y=0), (X=0, Y=1), (X=1, Y=0) and
+          (X=1, Y=1), and so its CPT has four rows, each of them a
+          distribution for Z. It might look like this:
         </p>
 
         <div class="cpt-group">
@@ -312,20 +311,21 @@
         </div>
 
         <p>
-          So for instance, if <span class="math">X = 1</span> and <span class="math">Y = 0</span>, then the conditional probability of <span class="math">Z = 1</span>
-          is given by <span class="math">P(Z = 1 \mid X = 1, Y = 0) = 0.5</span>, and so on.
+          Reading it is easy. If <span class="math">X = 1</span> and <span class="math">Y = 0</span>, for instance, we look in the third row and
+          find that the probability of <span class="math">Z = 1</span> is <span class="math">P(Z = 1 \mid X = 1, Y = 0) = 0.5</span>.
         </p>
 
         <p>
-          For a variable that has no parents in the network, the CPT is actually
-          just a single distribution, and the CPT has only one row. For variables
-          that have many parents, the CPT may easily become very very large.
+          A variable with no parents has only one parent configuration, the
+          empty one, so its CPT has a single row, which is just an ordinary distribution. At the other extreme, a variable with many parents can
+          have a very large CPT indeed, because every binary parent we add
+          doubles the number of rows.
         </p>
 
         <p>
-          To make things concrete, we use a running example which is the
-          car Bayesian network discussed at the lecture. Its structure is
-          the following:
+          Let's make all this concrete. Our running example is the car network
+          from the lecture, which describes the ways in which a car can let
+          you down. Its structure is this:
         </p>
         <svg class="dg" viewBox="0 0 700 404" style="max-width:700px" role="img" aria-label="The car network: Battery points to Radio and Ignition, Ignition and Gas point to Starts, and Starts points to Moves.">
           <defs><marker id="dg-carbn-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-arrowhead" d="M0,0 L10,5 L0,10 z"/></marker></defs>
@@ -349,7 +349,7 @@
         </svg>
 
         <p>
-          The variables in the model are abbreviated as the first letters:
+          We abbreviate each variable by its first letter:
         </p>
         <ul class="abbr-list">
           <li><b>B</b>attery</li>
@@ -361,7 +361,7 @@
         </ul>
 
         <p>
-          The CPTs are as follows:
+          And here are its CPTs:
         </p>
         <div class="cpt-group">
             <table class="cpt">
@@ -415,18 +415,17 @@
         </div>
 
         <p>
-          Just to take an example, the car will start (<span class="math">S = 1</span>) with probability
-          0.99 in case the ignition works (<span class="math">I = 1</span>) and there is gasoline in the tank (<span class="math">G = 1</span>).
-          (No Tesla obviously). If there's a problem either with the ignition <i>or</i>
-          the gasoline, then the car won't start for sure, i.e., <span class="math">P(S = 1 \mid I = i, G = g) = 0.0</span> for
-          all other combinations <span class="math">(i, g)</span> than <span class="math">(1, 1)</span>.
+          Take the table for Starts. If the ignition works (<span class="math">I = 1</span>) and there's fuel
+          in the tank (<span class="math">G = 1</span>), the car starts (<span class="math">S = 1</span>) with probability 0.99. (Clearly this is
+          not a Tesla.) If anything is wrong with the ignition <i>or</i> the fuel, the car certainly won't start, and <span class="math">P(S = 1 \mid I = i, G = g) = 0.0</span> for every combination <span class="math">(i, g)</span> other
+          than <span class="math">(1, 1)</span>.
         </p>
 
         <p>
-          The structure (the DAG) and the parameters in the CPTs are the
-          building blocks of a Bayesian network. Next we discuss how they
-          represent a joint distribution and how they can be used to
-          perform inference about the domain.
+          These, then, are the two building blocks of a Bayesian network: the
+          structure, given by the DAG, and the parameters in the CPTs. Next
+          we'll see how together they define a joint distribution, and how we
+          can use them to draw inferences about the domain.
         </p>
 
         <h3 class="material-heading">
@@ -436,22 +435,22 @@
 
         <p>
           A probabilistic model is really nothing but a joint distribution
-          over the random variables in the domain. The joint distribution
-          defines the probability of each elementary event, which are
-          equivalent to joint value assignments for the random variables.
-          In the car domain, an elementary event is defined by six bits,
-          B, R, I, G, S, M. For example, the event 1, 1, 1, 1, 1, 1 would be a good
-          day: the battery is alive, you listen to some good music, the
-          car starts because you remembered to fill the tank yesterday, and
-          you make it to the lecture in time.
+          over the random variables of the domain. It gives a probability to
+          each elementary event, and an elementary event is simply a choice of
+          value for every one of the variables. In the car domain, an
+          elementary event is six bits, one each for B, R, I, G, S and M. The
+          event 1, 1, 1, 1, 1, 1, for example, is a good day: the battery is
+          alive, the radio plays some good music, the car starts because you
+          remembered to fill the tank yesterday, and you make it to the
+          lecture on time.
         </p>
 
         <p>
-          The joint probability of any elementary event is obtained as the
-          product of the conditional probabilities of the form <span class="math">P(V = v \mid \mathrm{Pa}_V = \mathrm{pa}_V)</span>,
-          where you'll recall <span class="math">\mathrm{Pa}_V</span>
-          refers to the parent set of <span class="math">V</span>. In the car domain, the product is
-          thus of the form:
+          How does a Bayesian network assign these probabilities? Very simply.
+          The probability of an elementary event is a product of conditional
+          probabilities, one for each variable, of the form <span class="math">P(V = v \mid \mathrm{Pa}_V = \mathrm{pa}_V)</span>,
+          where, you'll recall, <span class="math">\mathrm{Pa}_V</span>
+          is the set of parents of <span class="math">V</span>. In the car domain, the product reads
         </p>
         <div class="math math--key">
           \begin{aligned}
@@ -460,9 +459,9 @@
           \end{aligned}
         </div>
         <p>
-          where <span class="math">b, r, i, g, s</span> and <span class="math">m</span> denote values of the respective random
-          variables. The above formula is called a <strong>factorization</strong>
-          of the joint probability.
+          where <span class="math">b, r, i, g, s</span> and <span class="math">m</span> are the values of the six variables. This formula
+          is called a <strong>factorization</strong> of the joint probability. Notice how the graph is written into it. Each variable appears exactly once, conditioned on its parents and on nothing
+          else.
         </p>
 
 
@@ -475,20 +474,18 @@
           <div class="hint__body">
 
             <p>
-              To make it easier to interpret the events we won't use the rather
-              long notation like B=1,R=1,I=1,G=1,S=1,M=1 or even the shorter
-              notation like 1,1,1,1,1,1 to denote events in the car
-              domain. Rather, we'll have a different label for the values of each
-              of the random variables. For the variable Battery, we denote the
-              good case (battery is alive) by <span class="math">B</span> and the bad case by <span class="math">\neg B</span>.
-              Similarly, for Radio, we denote the good case (music is played) by
-              <span class="math">R</span>, and the bad case by <span class="math">\neg R</span>, and so on.
+              Writing B=1,R=1,I=1,G=1,S=1,M=1 every time soon gets tiresome,
+              and the shorter 1,1,1,1,1,1 is hard to read. So we'll give the
+              values of each variable labels of their own. For Battery, we
+              write <span class="math">B</span> for the good case (the battery is alive) and <span class="math">\neg B</span> for the bad
+              case. For Radio, we write
+              <span class="math">R</span> when music is playing and <span class="math">\neg R</span> when it isn't, and so on.
             </p>
 
             <p>
-              This is actually slight abuse of notation since we also denote the
-              corresponding variables by the initial letters, B, R, etc, but we
-              hope the meaning is clear enough.
+              Strictly speaking, this is an abuse of notation, since the letters
+              B, R and so on also stand for the variables themselves. But the
+              meaning should always be clear from the context.
             </p>
 
 
@@ -496,47 +493,44 @@
         </div>
 
         <p>
-          The probability of a good day with the car is
+          In this notation, the probability of a good day with the car is
         </p>
         <div class="math">
           P(B)\, P(R \mid B)\, P(I \mid B)\, P(G)\, P(S \mid I, G)\, P(M \mid S)
           = 0.9 \times 0.9 \times 0.95 \times 0.95 \times 0.99 \times 0.99 \approx 0.716.
         </div>
         <p>
-          Pay close attention to the form of the terms, and make sure you could
-          choose the right values from the above CPTs to do the above
-          calculation.
+          Look carefully at the form of each term, and make sure that you could
+          pick the right numbers out of the CPTs above yourself.
         </p>
 
         <p>
-          Or, some days are fine except the radio may not work, which is
-          denoted as <span class="math">\neg R</span>. The probability of the elementary event where
-          everything else is good but the radio is out is obtained similarly,
-          and the result is:
+          On some days everything is fine except that the radio doesn't work,
+          which we write as <span class="math">\neg R</span>. The probability of this elementary event, with the
+          radio out and everything else good, is found in the same way:
         </p>
         <div class="math">
           P(B)\, P(\neg R \mid B)\, P(I \mid B)\, P(G)\, P(S \mid I, G)\, P(M \mid S) \approx 0.080.
         </div>
         <p>
-          Check that you get the same result by substituting the numbers from
-          the CPTs in the correct places. Remember that <span class="math">\neg R</span> means <span class="math">R = 0</span> (see the
-          hint above).
+          Check that you get the same answer by putting the numbers from the
+          CPTs in the right places. Remember that <span class="math">\neg R</span> means <span class="math">R = 0</span> (see the note
+          above).
         </p>
 
         <p>
-          You may ask what the point in all this business with the CPTs is:
-          having to come up with all the numbers (parameters) in the CPTs
-          looks like a lot of work. Why not just directly try to come up with
-          the probabilities of the elementary events if that is the end
-          result? The answer is that we can sometimes save a whole lot of
-          work this way. In the car example, the CPTs contain <span class="math">2 + 4 + 4 + 2 + 8 + 4 = 24</span>
-          numbers, of which half are actually redundant since the numbers on
-          each row must always sum up to one, i.e., there are really only 12
-          numbers to choose. The number of elementary events, on the other
-          hand, is <span class="math">2^6 = 64</span>, i.e., we would have to come up with 63
-          parameters (the last one could be obtained by subtracting the others
-          from 1.0). This shows how Bayesian networks can lead to <b>compact
-            representation</b> of probabilistic models.
+          You may well ask what the point of all this business with CPTs is.
+          Filling in all those tables looks like a lot of work. If the
+          probabilities of the elementary events are what we're after, why not
+          simply write them down directly? The answer is that the CPTs can
+          save us a great deal of work. In the car example, the CPTs contain <span class="math">2 + 4 + 4 + 2 + 8 + 4 = 24</span>
+          numbers. Half of them are redundant, because the numbers on each row
+          must sum to one, so there are really only 12 numbers to choose. The
+          number of elementary events, on the other hand, is <span class="math">2^6 = 64</span>, so we
+          would have to come up with 63 numbers (the last one is whatever is
+          left when we subtract the others from 1.0). Twelve numbers against
+          63: this is what we mean when we say that a Bayesian network gives
+          a <b>compact representation</b> of a probabilistic model.
         </p>
 
         <h3 class="material-heading">
@@ -545,35 +539,33 @@
         </h3>
 
         <p>
-          Compact representation of probabilistic models is only one of the
-          two main advantages of Bayesian networks. The other advantage is
-          efficient inference. Here we will discuss what we mean by inference,
-          but to get to the <i>efficient</i> inference algorithms, you will have
-          to study a bit more than this course.
+          A compact representation is only one of the two great advantages of
+          Bayesian networks. The other is efficient inference. In this section
+          we'll see what inference means, but I should warn you that
+          the <i>efficient</i> algorithms lie beyond this course. Here we'll do
+          things the slow way.
         </p>
 
         <p>
-          Just like in the above examples where we used Bayes rule and other
-          probability calculus methods to compute posterior probabilities of
-          the kind P(state | observations), we can do the same with Bayesian
-          networks. Continuing with the car example, we can for example
-          compute <span class="math">P(\text{battery dead} \mid \text{radio doesn't work, car won't move})</span>, or
-          <span class="math">P(\neg B \mid \neg R, \neg M)</span>, to figure out what is wrong with our car.
+          In Week 2 we used Bayes rule and the other rules of probability to
+          compute posterior probabilities of the kind P(state | observations).
+          We can do exactly the same with a Bayesian network. Suppose that one
+          morning the radio is silent and the car won't move. Is the battery
+          dead? To find out, we compute <span class="math">P(\text{battery dead} \mid \text{radio doesn't work, car won't move})</span>,
+          or in our shorthand, <span class="math">P(\neg B \mid \neg R, \neg M)</span>.
         </p>
 
         <p>
-          So, let's get to work. We can start by writing the conditional
-          probability as a ratio of two probabilities
+          Let's get to work. We start by writing the conditional probability as
+          a ratio of two probabilities,
         </p>
         <div class="math">
           P(\neg B \mid \neg R, \neg M) = \frac{P(\neg B, \neg R, \neg M)}{P(\neg R, \neg M)}
         </div>
         <p>
-          To obtain these probabilities, we need to use the marginalization
-          rule, which we have used before to write the annoying denominator
-          as a sum of two terms. Here the sum will be composed of many
-          terms instead of only two, but the basic principle is the same.
-          The numerator becomes:
+          To compute each of them, we use the marginalization rule, the same rule that we used in Week 2 to write the annoying denominator as a
+          sum of two terms. This time the sum has rather more terms, but the
+          principle is exactly the same. The numerator becomes
         </p>
         <div class="math">
           \begin{aligned}
@@ -585,45 +577,42 @@
           \end{aligned}
         </div>
         <p>
-          where <span class="math">\omega \in (\neg B, \neg R, \neg M)</span> denotes the set of
-          elementary events that belong to the event <span class="math">(\neg B, \neg R, \neg M)</span>.
+          where <span class="math">\omega \in (\neg B, \neg R, \neg M)</span> means that the sum runs over the
+          elementary events that belong to the event <span class="math">(\neg B, \neg R, \neg M)</span>. There are eight of
+          them, one for each way of choosing the values of I, G and S, the three variables that we know nothing about.
         </p>
 
         <p>
-          We can now obtain the probability of each of the above eight
-          elementary events by using the factorization into a product of
-          conditional probabilities, and substituting the appropriate values
-          into the product from the CPTs. Take the first one:
+          The probability of each of these eight elementary events comes from the factorization. We write it as a product of conditional probabilities and look up each factor in the CPTs. Take the first
+          one:
         </p>
         <div class="math">
           P(\neg B, \neg R, I, G, S, \neg M) = 0.1 \times 1.0 \times 0.0 \times 0.95 \times 0.99 \times 0.01 = 0.0
         </div>
         <p>
-          which turns out to be equal to zero. Can you see why this makes sense?
-          (Remember the meaning of <span class="math">\neg B</span> and <span class="math">I</span>. Can they happen at the same
+          which turns out to be exactly zero. Can you see why this makes sense?
+          (Think about what <span class="math">\neg B</span> and <span class="math">I</span> mean. Can they happen at the same
           time?)
         </p>
 
         <p>
-          The denominator in the formula for the posterior probability we wish
-          to compute, <span class="math">P(\neg R, \neg M)</span>, can also be evaluated using the
-          same technique. It will involve a sum of 16 terms since there are
-          four variables that we need to sum over when we expand the
-          event into a sum of elementary events. But if we work hard and
-          do the math, we'll get the answer we need.
+          The denominator, <span class="math">P(\neg R, \neg M)</span>, yields to the same
+          technique. This time there are four variables to sum over (B, I, G
+          and S), so the sum has 16 terms. It's tedious, but if we grind
+          through it, we get the answer we need.
         </p>
 
         <p>
-          We call this the <strong>brute-force</strong> approach, and it has
-          the advantage that it always leads to exactly the right answer.
-          Implementing the calculations in a computer avoids the tedious task
-          of writing down large sums and manually calculating them. However,
-          in larger domains than our small car example, the calculations will
-          become infeasible even for a computer. The problem is that the
-          number of terms to be evaluated grows exponentially with respect to
-          the number of variables in the model. That is why the more advanced
-          and efficient inference algorithms that we've alluded to a few times
-          are such an important thing. Another solution is to use <strong>
+          This is the <strong>brute-force</strong> approach. Its great virtue is
+          that it always gives exactly the right answer, and a computer will
+          happily do the tedious sums for us. Its weakness is that the number
+          of terms grows exponentially with the number of variables. Our car
+          has six variables. In a network with three hundred binary variables,
+          the sums could have more terms than there are atoms in the
+          observable universe! No computer will ever add those up. This is
+          why the more advanced inference algorithms that we keep alluding to
+          matter so much. The other way out is to give up on exactness and
+          settle for <strong>
             approximate inference</strong>, which is our next topic.
         </p>
 
@@ -633,21 +622,22 @@
         </h3>
 
         <p>
-          In order to do approximate inference, we need to be able to generate
-          (or sample) data from the joint distribution defined by a
-          Bayesian network. The data will consist of <b>tuples</b>, each of
-          which is essentially a list of values for each of the random
-          variables in the domain. Thus, each tuple corresponds one-to-one
-          to an elementary event <span class="math">\omega</span>.
+          The idea of approximate inference is to replace calculation by
+          simulation. Instead of summing over all the elementary events, we let
+          the network generate (or sample) data from its joint distribution,
+          and we look at what comes out. The data consists
+          of <b>tuples</b>, each of which is simply a list with one value for
+          every random variable in the domain. So a tuple is just an
+          elementary event <span class="math">\omega</span> written out, and every elementary event can be
+          written as a tuple.
         </p>
 
         <p>
-          The algorithm to generate tuples is quite simple. We first choose
-          values for any variables that have no parents. The choice is
-          done randomly according to the distribution defined by the CPT.
-          For example, to choose the value for the Battery variable in the
-          car model, we use the distribution (0.1, 0.9). Similarly, the
-          value of variable Gas is drawn from the distribution (0.05, 0.95).
+          Generating a tuple is quite simple. We begin with the variables that
+          have no parents, and choose the value of each one at random from the
+          distribution in its CPT. In the car model, the value of Battery is
+          drawn from the distribution (0.1, 0.9), and the value of Gas from
+          the distribution (0.05, 0.95).
         </p>
 
         <div class="hint">
@@ -658,38 +648,38 @@
           <div class="hint__body">
 
             <p>
-              You have probably generated numbers from a pseudorandom number
-              generator in your favorite programming language. In python, you may
-              have used <code>random.random()</code>, and in Java, <code>Math.random()</code>.
-              Both of these return pseudorandom floating point values in the range
-              [0.0, 1.0). Other functions exist for generating random integers,
-              Booleans, etc.</p>
+              You have probably drawn numbers from a pseudorandom number
+              generator in your favourite programming language, perhaps
+              <code>random.random()</code> in Python, or <code>Math.random()</code> in Java.
+              Both return pseudorandom floating-point numbers in the range
+              [0.0, 1.0). There are other functions for random integers,
+              Booleans and so on.</p>
 
             <p>
-              Some languages also have functions to generate categorical values
-              (values in a finite set) from a given distribution. If your favorite
-              language doesn't provide such functions, it is easy to apply the
-              existing functions to implement them.
+              Some languages can also draw categorical values (values in a
+              finite set) from a given distribution. If yours can't, it's easy
+              to build such a function out of the ones it does have.
             </p>
 
             <p>
-              For binary variables, the method works as follows. Let the
-              probability of zero in the distribution you wish to sample from be
-              some <span class="math">P(X = 0)</span>. Generate a random floating point value <span class="math">r</span>
-              by the aforementioned functions. If <span class="math">r < P(X = 0)</span>, then
-              output the value 0, and otherwise 1. Clearly a uniformly distributed
-              value between 0 and 1 is less than <span class="math">P(X = 0)</span> with probability <span class="math">P(X = 0)</span>, so
-              our method produces value 0 with probability <span class="math">P(X = 0)</span>, as it should.
+              For a binary variable, it goes like this. Suppose that the
+              distribution you want to sample from gives the value 0 the
+              probability <span class="math">P(X = 0)</span>. Draw a random floating-point number <span class="math">r</span>
+              with one of the functions above. If <span class="math">r < P(X = 0)</span>, output 0;
+              otherwise, output 1. A number drawn uniformly between 0 and 1 lands
+              below <span class="math">P(X = 0)</span> with probability exactly <span class="math">P(X = 0)</span>, so the
+              method outputs 0 with probability <span class="math">P(X = 0)</span>, just as it should.
             </p>
 
             <p>
-              In the following, we will only need the binary case, but just in
-              case you are interested: For categorical variables with more than
-              two values, the method works in a similar fashion. The value 0 is
-              produced if <span class="math">r</span> is less than <span class="math">P(X = 0)</span>. The value 1 is
-              produced if <span class="math">r</span> is between <span class="math">P(X = 0)</span> and <span class="math">P(X = 0) + P(X = 1)</span>. And
-              generally, the value <span class="math">x</span> is produced if
-              <span class="math">r</span> is between <span class="math">A = \sum_{i=0}^{x-1} P(X = i) = P(X = 0) + \dots + P(X = x - 1)</span>
+              We'll only need the binary case, but in case you're curious, the
+              same trick works for a variable with more than two values. Picture
+              the interval from 0 to 1 cut into consecutive pieces, one for each
+              value, whose lengths are the probabilities of the values. The value
+              0 is produced if <span class="math">r</span> is less than <span class="math">P(X = 0)</span>. The value 1 is
+              produced if <span class="math">r</span> lies between <span class="math">P(X = 0)</span> and <span class="math">P(X = 0) + P(X = 1)</span>. In
+              general, the value <span class="math">x</span> is produced if
+              <span class="math">r</span> lies between <span class="math">A = \sum_{i=0}^{x-1} P(X = i) = P(X = 0) + \dots + P(X = x - 1)</span>
               and <span class="math">A + P(X = x)</span>.
             </p>
 
@@ -698,25 +688,23 @@
         </div>
 
         <p>
-          To choose values for the remaining variables, we proceed in such an
-          order that when dealing with a variable, we have already chosen the
-          value(s) for its parent(s). After choosing the value for Battery, we
-          can thus move on to variable Radio. The distribution from which we
-          choose the value of a child variable (such as Radio) is determined
-          by the configuration of its parents (such as Battery). If <span class="math">B = 1</span>, then
-          we draw the value of <span class="math">R</span> from distribution (0.1, 0.9). Whereas if <span class="math">B = 0</span>,
-          then we draw the value of <span class="math">R</span> from distribution (1.0, 0.0) and the
-          outcome is always <span class="math">R = 0</span>. No battery, no music.
+          The remaining variables must wait their turn. We deal with a variable only when the values of all its parents have been chosen. Once
+          Battery has its value, for instance, we can move on to Radio. The
+          distribution from which we draw the value of a child (such as Radio)
+          is the row of its CPT picked out by the values of its parents (here,
+          Battery). If <span class="math">B = 1</span>, we draw the value of <span class="math">R</span> from the
+          distribution (0.1, 0.9). If <span class="math">B = 0</span>, we draw the value of <span class="math">R</span> from
+          (1.0, 0.0), so the outcome is always <span class="math">R = 0</span>. No battery, no music.
         </p>
 
         <p>
-          Note that when choosing the value of Starts, we need to have chosen the
-          values of both Ignition and Gas.
+          In the same way, Starts has to wait until both Ignition and Gas have
+          their values.
         </p>
 
         <p>
-          Pseudocode for generating n random tuples from a Bayesian network
-          is as follows.
+          Here is the whole procedure in pseudocode, for generating n random
+          tuples from a Bayesian network:
         </p>
 
         <pre class="sh_pseudo code-highlight"><code>   generate_tuples(n, model):
@@ -729,17 +717,16 @@
 </code></pre>
 
         <p>
-          In the pseudocode, <code>model</code> is an object that defines the
-          Bayesian network model by giving for each variable <code>V</code> a
-          set of parents (in the form of a set of indices that can be used to
-          select variables in array <code>v</code>), and the corresponding
-          CPTs. The selection operator <code>v[V.Pa]</code> extracts from the
-          array the elements that define the values of the parents
-          of <code>V</code>. These are used on line 5 to choose the correct
-          row from the CPT of <code>V</code>. Note that here it is important
-          that the variables be processed in such an order that the parent
-          values are added into the array before they are needed for
-          generating the children.
+          Here <code>model</code> is an object that describes the Bayesian
+          network. For each variable <code>V</code>, it gives the set of parents
+          (as a set of indices that pick out elements of the
+          array <code>v</code>) and the CPT. The selection <code>v[V.Pa]</code>
+          takes from the array the values of the parents of <code>V</code>, and
+          line 5 uses them to choose the right row of the CPT
+          of <code>V</code>. All of this works only if the variables come in a
+          suitable order, with every parent before its children, so that the
+          values of the parents are already in the array when a child needs
+          them.
         </p>
 
         <h3 class="material-heading">
@@ -748,44 +735,44 @@
         </h3>
 
         <p>
-          The simplest approximate inference method is based on using the
-          tuples sampled from a Bayesian network to estimate probabilities
-          directly as relative frequencies. To estimate the probability of an
-          event, we simply draw a large number n of tuples, and count in how
-          many of them the event occurs. The number of occurrences divided by
-          n is then an estimate of the probability of the event.
+          Once we can generate tuples, the simplest method of approximate
+          inference almost suggests itself. To estimate the probability of an event, we draw a large number n of tuples and count those in which the event occurs. The relative frequency, that count divided by n, is our estimate. It's exactly
+          what you would do to find out how often a suspicious-looking die
+          comes up six: throw it many times, and count.
         </p>
 
         <p>
-          Thus, we get
+          For the car, for example,
         </p>
         <div class="math">
           P(\neg B, \neg R, \neg M) \approx \frac{\#\{\text{tuples where } B = 0,\ R = 0,\ M = 0\}}{n}
         </div>
 
         <p>
-          To approximate conditional probabilities, we simply write them as
-          ratios, <span class="math">P(A \mid B) = P(A, B) / P(B)</span>, and apply the same estimator to
-          both the numerator and the denominator.
+          For a conditional probability, we first write it as a ratio,
+          <span class="math">P(A \mid B) = P(A, B) / P(B)</span>, and then estimate the numerator and the
+          denominator in the same way. In effect, we throw away every tuple in
+          which the evidence, B, doesn't hold, and count how often A occurs
+          among the tuples that are left.
         </p>
 
         <p>
-          This is a very simple and general technique, which belongs to the
-          category of <strong>Monte Carlo</strong> techniques due to the use
-          of chance in obtaining the results. The downside is that the
-          result is not exact. The variance that is caused by the random
-          nature of the process can sometimes make the obtained probabilities
-          quite inaccurate. The bigger the number of tuples, however, the
-          better the accuracy, and in the limit as <span class="math">n \to \infty</span> the
-          approximation converges to the exact value.
+          Methods like this, which use chance to compute an answer, are called
+          <strong>Monte Carlo</strong> methods, after the famous casino. They
+          are simple and remarkably general. The price we pay is that the
+          answer isn't exact. Because the tuples are random, so is the
+          estimate, and if we're unlucky, or impatient, it can be quite far
+          off. Happily, the more tuples we draw, the better the estimate gets,
+          and in the limit <span class="math">n \to \infty</span> it converges to the exact value.
         </p>
 
         <figure class="viz" data-viz="bn-car">
           <figcaption class="viz__caption">
-            Tuples are drawn as in <code>generate_tuples</code> above, from the CPTs of the car network. For a
-            conditional probability, only the tuples that match the evidence count in the denominator, as in the
-            estimator above. The exact value is the brute-force sum over all 64 elementary events. Each run is
-            different: that is the nature of Monte Carlo approximation.
+            The tuples are drawn just as in <code>generate_tuples</code> above, from the CPTs of the car
+            network. For a conditional probability, only the tuples that match the evidence count in the
+            denominator, as in the estimator above. The exact value, for comparison, is the brute-force sum over
+            all 64 elementary events. Run it twice and you'll get two different answers. That's Monte Carlo for
+            you.
           </figcaption>
         </figure>
 
@@ -1056,19 +1043,21 @@
         </div>
 
         <p>
-          Weeks 1 and 2 covered search and reasoning under uncertainty, and the
-          section above continued with Bayesian networks.
-          The rest of this week is about <b>classical machine learning</b>: algorithms that
-          improve by fitting a model to labeled examples, then making predictions
-          on new ones.
+          Weeks 1 and 2 were about search and about reasoning under
+          uncertainty, and the section above took the reasoning further with
+          Bayesian networks. The rest of this week is about
+          <b>classical machine learning</b>: algorithms that improve by fitting
+          a model to labelled examples, and then use it to make predictions
+          about new ones.
         </p>
 
         <p>
-          We will start from what a supervised learning problem is, then study
-          linear models, nearest neighbors, decision trees, ensembles, and naive
-          Bayes as a classical classifier. This week also includes a course
-          <b>Kaggle competition</b> on customer churn — a contest with a public
-          leaderboard, not one of the usual exercises.
+          We'll start by asking what a supervised learning problem is, and then
+          meet linear models, nearest neighbours, decision trees, ensembles,
+          and naive Bayes in its role as a classical classifier. This week also
+          brings the course's <b>Kaggle competition</b> on customer churn. It
+          isn't one of the usual exercises but a contest, with a public
+          leaderboard.
         </p>
 
         <h1 class="material-heading">
@@ -1076,15 +1065,15 @@
         </h1>
 
         <p>
-          <b>Machine learning</b> is the scientific study of algorithms that improve automatically through experience.
+          <b>Machine learning</b> is the scientific study of algorithms that improve automatically through experience. Why would we want such a thing? Let's start with a little history.
         </p>
-        
+
         <p>
-          During the Second World War, Alan Turing worked on decrypting messages encoded by the German military using the Enigma machine. Deciphering these messages required testing a vast number of possibilities—a task that humans struggled with, but machines could handle relatively quickly. (The machines used against Enigma, the Bombes, were electromechanical devices, not computers. The first programmable electronic computer, Colossus, was used from 1944 against a different German cipher, Lorenz.) However, not every challenging problem for humans can be efficiently solved with a programmed algorithm. For <b>NP-hard problems</b>, no algorithm is known that solves every instance in polynomial time, and none exists unless P = NP, a famous open question. On their hardest instances, all known exact methods take exponential time, and no computer can perform miracles to overcome this limitation. Many practical instances can still be solved, exactly or approximately, with clever algorithms and heuristics.
+          During the Second World War, Alan Turing worked on breaking the messages that the German military encrypted with the Enigma machine. Breaking them meant testing a vast number of possibilities, a task that people struggled with but that machines could handle relatively quickly. (The machines used against Enigma, the Bombes, were electromechanical devices, not computers. The first programmable electronic computer, Colossus, was used from 1944 against a different German cipher, Lorenz.) But machines are not a cure for every hard problem. For the <b>NP-hard problems</b>, no known algorithm solves every instance in polynomial time, and none exists unless P = NP, which is a famous open question. On their hardest instances, every known exact method takes exponential time, and no computer, however fast, can work a miracle there. Many practical instances can still be solved, exactly or approximately, with clever algorithms and heuristics.
         </p>
-        
+
         <p>
-          Interestingly, there is also a class of problems that humans solve effortlessly, yet are remarkably difficult to encode into a computer program. Examples include:
+          Curiously, there is also a class of problems of quite the opposite character. People solve them routinely, often without being able to say how, and yet they are remarkably difficult to write down as a computer program. Here are some examples:
         </p>
         
         <ul>
@@ -1096,89 +1085,66 @@
         </ul>
         
         <p>
-          These problems share several common features:
+          What do these problems have in common? Three things. First, the solution can usually be expressed as a function that maps inputs (also called <i>samples</i>) to outputs (also called <i>targets</i>), such as patients to diagnoses, or documents to relevance scores. Second, there is rarely a single perfect answer. Two professional translators may translate the same text differently, and both translations can be perfectly good. Doctors occasionally misdiagnose, and people don't always agree about what a picture shows. Third, we often have plenty of examples of correct solutions, such as sentences with their translations or images with labels, and if we also need examples of incorrect ones, they are usually easy to make.
         </p>
-        
-        <ol>
-          <li><b>Function Representation:</b> The solutions can often be expressed as a function that maps inputs (also called <i>samples</i>) to outputs (also called <i>targets</i>). For example, patients can be mapped to diagnoses, and documents can be mapped to relevance scores.</li>
-          <li><b>No Perfect Solution:</b> These problems rarely have a single, ideal solution. For instance, professional translators may produce different translations for the same text, both of which are valid. Similarly, doctors may occasionally misdiagnose diseases, and people may interpret an image differently.</li>
-          <li><b>Labeled Examples:</b> We often have access to many examples of correct solutions (e.g., translations of sentences into another language or labeled images). Constructing examples of incorrect solutions, if needed, is generally straightforward.</li>
-        </ol>
-        
+
         <p>
-          In machine learning, the function that maps objects to predictions is called a <b>model</b>, and the collection of labeled examples is known as the <b>training dataset</b> (or <b>training set</b>). A training dataset consists of:
+          In machine learning, the function that maps objects to predictions is called a <b>model</b>, and the collection of labelled examples is called the <b>training dataset</b> (or <b>training set</b>). A training set has two parts. There are the <b>objects</b>, such as images downloaded from the internet, the medical histories of patients, or records of what users did on some service. And there are their <b>labels</b> (or <b>targets</b>), such as captions for the images, diagnoses, or facts about the users' behaviour, which are the outputs that the model is trained to predict.
         </p>
-        
-        <ul>
-          <li><b>Objects:</b> For instance, images downloaded from the internet, medical histories of patients, or user activity data from a service;</li>
-          <li><b>Labels (or targets):</b> These include captions for images, diagnoses, or information about user behavior, which serve as the outputs the model is trained to predict.</li>
-        </ul>
 
         <h2 class="material-heading">
           Problem Formulation
         </h2>
         
         <p>
-          The tasks described above are examples of <b>supervised learning</b> problems, as the correct answers (targets) for each object in the training dataset are known in advance. Supervised learning tasks are categorized based on the nature of the set <span class="math">Y</span>, which represents all possible answers (targets):
+          The tasks above are all examples of <b>supervised learning</b>: for every object in the training set, the correct answer (the target) is known in advance, as if a supervisor had provided it. We sort supervised learning tasks by the kind of set <span class="math">Y</span> that the answers come from:
         </p>
-        
+
         <ol>
           <li>
-            <b>Regression (<span class="math">Y = \mathbb{R}</span> or <span class="math">Y = \mathbb{R}^M</span>):</b>  
-            In regression tasks, the target values are continuous. Examples include predicting the duration of a car-sharing trip, estimating demand for a specific product on a given day, or forecasting the weather in a city (e.g., temperature, humidity, and pressure as a vector of continuous values).
+            <b>Regression (<span class="math">Y = \mathbb{R}</span> or <span class="math">Y = \mathbb{R}^M</span>):</b>
+            The targets are continuous. We might predict the duration of a car-sharing trip, the demand for some product on a given day, or tomorrow's weather in a city, with the temperature, humidity and pressure making up a vector of continuous values.
           </li>
           <li>
-            <b>Binary Classification (<span class="math">Y = \{0, 1\}</span>):</b>  
-            Binary classification involves predicting one of two possible outcomes. Examples include determining whether a user will click on an ad, if a client will repay a loan on time, whether a student will pass their exams, whether a patient will develop a specific condition, or if a banana is present in an image.
+            <b>Binary Classification (<span class="math">Y = \{0, 1\}</span>):</b>
+            There are two possible outcomes. Will the user click on the ad? Will the client repay the loan on time? Will the student pass their exams, will the patient develop some particular condition, is there a banana in the picture?
           </li>
           <li>
-            <b>Multiclass Classification (<span class="math">Y = \{1, \dots, K\}</span>):</b>  
-            Multiclass classification assigns each object to one of <span class="math">K</span> possible classes. For example, categorizing scientific articles into subject domains such as mathematics, biology, or psychology.
+            <b>Multiclass Classification (<span class="math">Y = \{1, \dots, K\}</span>):</b>
+            Each object belongs to exactly one of <span class="math">K</span> classes. We might sort scientific articles into subjects, such as mathematics, biology and psychology.
           </li>
           <li>
-            <b>Multilabel Classification (<span class="math">Y = \{0, 1\}^K</span>):</b>  
-            In multilabel classification, an object can belong to multiple classes simultaneously. For instance, assigning tags to a restaurant where multiple tags (e.g., "Italian," "Vegetarian") may apply at the same time.
+            <b>Multilabel Classification (<span class="math">Y = \{0, 1\}^K</span>):</b>
+            An object can belong to several classes at once, like a restaurant that deserves both the tag "Italian" and the tag "Vegetarian".
           </li>
           <li>
             <b>Ranking:</b>
-            Ranking tasks involve ordering objects based on relevance or some comparative metric. The training labels are often relevance grades from a finite, ordered set (for example, <span class="math">Y = \{0, 1, 2, 3, 4\}</span>), but the output is an ordering of the objects. A common example is search engine result ranking, where documents are sorted by relevance to a query. Importantly, the relevance score is meaningful only in the context of comparing two documents, rather than as an absolute value.
+            The task is to put objects in order, by relevance or by some other comparison. The training labels are often relevance grades from a finite, ordered set (for example, <span class="math">Y = \{0, 1, 2, 3, 4\}</span>), but the output is an ordering of the objects. The classic example is a search engine, which sorts documents by their relevance to a query. A relevance score means something only when we compare it with the score of another document; on its own, the number tells us nothing.
           </li>
         </ol>
-        
+
         <p>
-          More complex output types are also possible. For instance:
-        </p>
-        
-        <ul>
-          <li>
-            <b>Image Segmentation:</b> Predicting which object or object type each pixel in an image belongs to.
-          </li>
-          <li>
-            <b>Machine Translation:</b> Generating sentences (or entire texts) in one language as translations of input text in another.
-          </li>
-          <li>
-            <b>Generative Modeling:</b> Producing realistic new objects either from scratch or based on existing data. Examples include image resolution enhancement or applying Snapchat or Instagram filters to faces.
-          </li>
-        </ul>
-        
-        <p>
-          A smaller subset of problems falls under <b>unsupervised learning</b>, where only the data is available, and the target labels are unknown or do not exist. In these cases, finding the "correct" answers is not necessarily the goal. A classic example is <b>clustering</b>, where objects are grouped based on shared but unknown (and ideally interpretable) properties. For example, clustering documents in a digital library by topic or grouping news articles into major storylines.
+          The outputs can be more complicated still. In <b>image segmentation</b>, we predict for every pixel of an image which object, or which kind of object, it belongs to. In <b>machine translation</b>, the output is a sentence, or a whole text, in another language. And in <b>generative modelling</b>, we produce realistic new objects, either from scratch or from existing data, as when we increase the resolution of an image or put a Snapchat or Instagram filter on a face.
         </p>
 
         <p>
-          In <b>self-supervised learning</b>, the targets are created from the data itself, for example by hiding a word in a sentence and training the model to predict it. This is how the large language models and other foundation models of Week 5 are pretrained on huge amounts of unlabeled text. Finally, in <b>reinforcement learning</b>, an agent learns by trial and error from rewards instead of correct answers; we will return to it in Week 6.
+          A smaller group of problems belongs to <b>unsupervised learning</b>. Here we have only the data. The labels are unknown, or don't exist at all, and finding the "correct" answers isn't necessarily the goal. The classic example is <b>clustering</b>, in which we group objects by properties that they share but that nobody has told us about (and that, ideally, we can interpret afterwards). We might cluster the documents of a digital library by topic, for example, or group news articles into the major stories of the day.
         </p>
-        
+
         <p>
-          Determine the type of the following tasks. When possible, try to assign them to more specific subcategories of machine learning tasks.
+          In <b>self-supervised learning</b>, the data supplies its own targets. Hide a word in a sentence, for example, and train the model to guess it. This is how the large language models of Week 5, and other foundation models, are pretrained on huge amounts of unlabelled data. Finally, in <b>reinforcement learning</b>, nobody tells the learner the correct answers at all. An agent learns by trial and error, guided only by rewards. We'll return to it in Week 6.
+        </p>
+
+        <p>
+          Here's a chance to test yourself. What type of task is each of the following? Where you can, try to place it in one of the more specific subcategories.
         </p>
         
         <ol>
           <li>
-            Predicting the exchange rate of the euro to the dollar for the next day.
+            Predicting tomorrow's exchange rate of the euro against the dollar.
           </li>
           <li>
-            Text stylization: Translating informal text into bureaucratic language.  
+            Text stylization: translating informal text into bureaucratic language.
             For example: <i>“Pippin and Merry were kidnapped!”</i> ↦ <i>“Citizens Took, Peregrin Paladinovich, born 2990, and Brandybuck, Meriadoc Saradokovich, born 2982, were kidnapped by unidentified individuals.”</i>
           </li>
           <li>
@@ -1188,7 +1154,7 @@
             Training a robotic cat to jump onto a table from any position.
           </li>
           <li>
-            Finding sets of products frequently purchased together in a supermarket.
+            Finding sets of products that are often bought together in a supermarket.
           </li>
         </ol>
 
@@ -1207,28 +1173,20 @@
 
               <ol>
                 <li>
-                  This is a regression task. The model predicts a continuous value, even if it’s represented with a limited number of decimal places.
+                  Regression. An exchange rate is a continuous quantity, even if we only ever quote it to a few decimal places.
                 </li>
                 <li>
-                  This task involves generating new objects based on existing ones.
+                  Generative modelling: the model produces new objects, here texts, from existing ones.
                 </li>
                 <li>
-                  Depending on the objective, this could be:
-                  <ul>
-                    <li>A regression task: Predicting the coordinates of the bounding box surrounding the cat;</li>
-                    <li>A classification task: Determining whether a cat is present in the image or not.</li>
-                  </ul>
+                  That depends on what exactly we want. If we want the coordinates of the box that surrounds the cat, it's regression. If we only want to know whether there's a cat in the image at all, it's classification.
                 </li>
                 <li>
-                  This task can be approached in different ways:
-                  <ul>
-                    <li>By building a physical model of the robot's movement and calculating the optimal sequence of actions;</li>
-                    <li>By using machine learning to create a simulation and train a model to predict optimal movements. The model adjusts its behavior based on performance in the simulation.</li>
-                  </ul>
-                  This paradigm is known as <b>reinforcement learning</b>. It is not supervised learning because generating a vast number of labeled trajectories and outcomes would be computationally expensive and impractical.
+                  There are two ways to go about it. We could build a physical model of the robot's movements and calculate the best sequence of actions. Or we could let a model learn the movements by practising in a simulation, adjusting its behaviour according to how well it does there.
+                  This second approach is called <b>reinforcement learning</b>. It isn't supervised learning, because producing labelled trajectories and outcomes in the vast numbers needed would be far too expensive to be practical.
                 </li>
                 <li>
-                  This is an <b>unsupervised learning</b> task, specifically clustering or association rule mining.
+                  It's an <b>unsupervised learning</b> task. We could attack it with clustering, or with association rule mining, which looks precisely for items that tend to occur together.
                 </li>
               </ol>
 
@@ -1242,7 +1200,7 @@
         <h3>Additional Question</h3>
         
         <p>
-          In ranking, the training labels often come from an ordered finite set (<span class="math">Y = \{1, \dots, K\}</span>). At first glance, ranking could then be treated as either classification (with <span class="math">K</span> classes) or regression. Why is this not the case?
+          In ranking, the training labels often come from an ordered finite set (<span class="math">Y = \{1, \dots, K\}</span>). At first sight, then, we could treat ranking either as classification with <span class="math">K</span> classes or as regression. Why can't we?
         </p>
 
         <div class="solution">
@@ -1259,9 +1217,9 @@
             <div class="solution__body">
 
               <p>
-                For ranking tasks, models typically predict a continuous value, which is then used to sort objects. However, it is not considered regression because the loss functions and metrics are fundamentally different.
-                In ranking, the exact predicted values are irrelevant—what matters is that more relevant objects receive higher scores.
-                For instance, the task “predict the 10 most relevant objects” differs significantly from classification. As new objects are introduced, the relevance order can change entirely, invalidating any fixed mapping of objects to positions.
+                A ranking model usually does predict a continuous score, which is then used to sort the objects. But it isn't regression, because we judge it in a completely different way, with different loss functions and metrics.
+                The exact values of the scores don't matter at all. All that matters is that the more relevant objects get the higher scores.
+                Nor is ranking classification. Take the task “predict the 10 most relevant objects”. Add some new objects and the order can change completely, so no fixed assignment of objects to positions could ever be right.
               </p>
 
             </div>
@@ -1274,15 +1232,15 @@
         </h2>
         
         <p>
-          A classic example of a multiclass classification problem is handwritten digit recognition. 
-          Each input is a small bitmap image of a digit and the task is to assign it to one of the ten classes 
-          <span class="math">0, 1, \dots, 9</span>.
+          A classic example of multiclass classification is the recognition of handwritten digits.
+          Each input is a small bitmap image of a digit, and the task is to say which of the ten classes
+          <span class="math">0, 1, \dots, 9</span> it belongs to.
         </p>
-        
+
         <p>
           In the <a href="http://yann.lecun.com/exdb/mnist/" target="_blank" rel="noopener">MNIST</a> dataset, each image is
-          28 &times; 28 pixels. We can flatten the image into a feature vector of length 784, where each element 
-          represents the value of one pixel (for example, black or white in a binarized version of the data).
+          28 &times; 28 pixels. Reading the pixels off row by row, we can flatten the image into a feature vector of length
+          784, with one element for each pixel (in a binarized version of the data, each element simply says black or white).
         </p>
         
         <svg class="dg" viewBox="0 0 1240 352" role="img" aria-label="Twenty handwritten digits from the MNIST dataset, each 28 by 28 pixels, with the label given by people above each image: 0, 7, 1, 1, 4, 9, 4, 3, 4, 8 in the first row and 2, 2, 1, 8, 7, 0, 8, 1, 0, 7 in the second. The second image of the first row, labelled 7, looks much like a 4.">
@@ -1369,9 +1327,9 @@
         </svg>
         
         <p>
-          <i>Figure:</i> Samples of handwritten digits from the widely used MNIST dataset. The correct labels have been 
-          decided by humans and are shown above each image. In some cases the labels are debatable 
-          (for example, the second image from the left may look more like a 4 than a 7).
+          <i>Figure:</i> Handwritten digits from the widely used MNIST dataset, each with its correct label above it.
+          People decided the labels, and some of them are debatable: the second image from the left, for example,
+          may look more like a 4 than a 7.
         </p>
 
 
@@ -1380,48 +1338,48 @@
         </h2>
         
         <p>
-          A <b>model</b> is a framework or representation used to describe the world. For instance, the idea that "the Earth is flat" is a model, and it’s not as flawed as it might seem. This model is often useful when dealing with phenomena at the scale of a single city, where the curvature of the Earth can be ignored. However, if we attempt to calculate the shortest route from Paris to Los Angeles, the flat Earth model would yield incorrect results, conflicting with available data. In such cases, we need to replace it with a more accurate model, such as "the Earth is round" or "the Earth is an ellipsoid," depending on the required level of precision and the limitations of our measurement tools.
-        </p>
-        
-        <p>
-          For example, a highly precise model such as "the Earth resembles a geoid with surface irregularities corresponding to mountain ranges" is excellent for certain applications. However, this level of detail might be excessively complex for most practical tasks and computationally too demanding.
-        </p>
-        
-        <p>
-          This week, we will primarily focus on <b>predictive models</b>, which aim to capture the relationship between the feature representation <span class="math">x</span> of an object and its target <span class="math">y</span>. These models can be expressed as <span class="math">y = f(x)</span>. Occasionally, we will also deal with <b>data models</b>, such as describing a feature with a normal distribution.
-        </p>
-        
-        <p>
-          Predictive models are often chosen from a <b>parametric family</b> <span class="math">y = f_w(x)</span>, where <span class="math">w</span> represents the parameters that are optimized using data.
+          What is a <b>model</b>? Roughly speaking, it's a simplified description of the world. "The Earth is flat" is a model, for example, and it's not as silly as it sounds. If you're working at the scale of a single city, the curvature of the Earth makes no difference at all, and the flat model serves you perfectly well. But try to compute the shortest route from Paris to Los Angeles with it, and you'll get the wrong answer, one that conflicts with the data. Then we need a better model, such as "the Earth is round" or "the Earth is an ellipsoid", depending on how much precision we need and how good our measuring instruments are.
         </p>
 
         <p>
-          In addition to choosing a model, selecting an appropriate learning algorithm is equally crucial. A <b>learning algorithm</b> is a procedure that transforms a training dataset into a trained model. As we will see later, gradient-based methods are widely used for training various models. These methods form a rich class of optimization techniques, making it challenging to choose the best one in some cases.
+          We could go further still, with "the Earth is a geoid, with irregularities in its surface where the mountain ranges are". For some applications that's exactly what's needed. For most practical tasks, it's far more detail than we want, and far more computation than we can afford.
         </p>
-        
+
         <p>
-          Consider a binary classification task for points in a two-dimensional space, where we use a linear model. The metric for evaluation is <b>accuracy</b>, which measures the proportion of correct predictions. As a learning algorithm, we can use gradient descent:
+          This week we'll mostly be concerned with <b>predictive models</b>, which try to capture the relationship between the features <span class="math">x</span> of an object and its target <span class="math">y</span>. We write them as <span class="math">y = f(x)</span>. Now and then we'll also meet <b>data models</b>, which describe the data themselves, as when we say that some feature follows a normal distribution.
         </p>
-        
+
+        <p>
+          Usually we choose a predictive model from a <b>parametric family</b> <span class="math">y = f_w(x)</span>, and then use the data to find the best values of the parameters <span class="math">w</span>.
+        </p>
+
+        <p>
+          Choosing the model is only half the job. We also need a <b>learning algorithm</b>: a procedure that turns a training set into a trained model. As we'll see, many models are trained with gradient-based methods. These form a large family of optimization techniques, and picking the best one for the job isn't always easy.
+        </p>
+
+        <p>
+          Let's see how the two fit together in a simple case. Suppose that we want to separate points in the plane into two classes with a linear model, and that we judge the result by its <b>accuracy</b>, the fraction of predictions that are correct. For our training set, we must find the best decision boundary <span class="math">y = w_1 x + w_0</span>. Its parameters <span class="math">w_1</span> and <span class="math">w_0</span> are adjustable, or trainable, and the learning algorithm will infer them from the data. But there's a problem. Accuracy is not differentiable. Nudge the parameters a little and it either stays put or jumps, so it gives us no gradient to follow. Instead we use a differentiable function <span class="math">L(X, y, w)</span>, chosen so that making it small roughly corresponds to making the accuracy large. Such a function is called a <b>loss function</b>, or simply a <b>loss</b>.
+        </p>
+
+        <p>
+          As our learning algorithm, we can now use gradient descent, which repeatedly takes a small step downhill on the loss:
+        </p>
+
         <div class="math">
           w_{t+1} = w_t - \alpha \nabla_w L
         </div>
-        
+
         <p>
-          Here, <span class="math">\alpha</span> is the optimization step size, a coefficient influencing the speed and stability of the algorithm. Notably, different choices of <span class="math">\alpha</span> lead to different learning algorithms, potentially yielding varying results:
+          Here <span class="math">\alpha</span> is the step size, which controls how fast the algorithm moves and how stable it is. Different values of <span class="math">\alpha</span> give, in effect, different learning algorithms, and they can give quite different results:
         </p>
-        
+
         <ul>
-          <li>If <span class="math">\alpha</span> is too small, the descent moves very slowly: after any reasonable number of steps it may still be far from the optimum.</li>
-          <li>If <span class="math">\alpha</span> is too large, the algorithm may "overshoot" the optimum and oscillate around it without ever converging, or even diverge, moving further away from the optimum at every step.</li>
+          <li>If <span class="math">\alpha</span> is too small, the descent crawls, and after any reasonable number of steps it may still be far from the optimum.</li>
+          <li>If <span class="math">\alpha</span> is too large, each step can "overshoot" the optimum. The algorithm then oscillates around the optimum without ever converging, or even diverges, getting further away from it with every step.</li>
         </ul>
-        
+
         <p>
-          We see that the choice of both the model and the learning algorithm is critical.
-        </p>
-        
-        <p>
-          Now, for the training dataset, we need to determine the optimal decision boundary <span class="math">y = w_1 x + w_0</span>. The parameters <span class="math">w_1</span> and <span class="math">w_0</span> are adjustable (trainable) parameters of the model, which the learning algorithm will infer from the dataset. However, there is a problem: the <b>accuracy</b> metric is not differentiable. To address this, we need to use a differentiable function <span class="math">L(X, y, w)</span>, whose minimization approximately corresponds to optimizing the accuracy. Such a function is called a <b>loss function</b> or simply <b>loss</b>.
+          So the learning algorithm matters just as much as the model.
         </p>
 
         <h2 class="material-heading">
@@ -1429,19 +1387,19 @@
         </h2>
         
         <p>
-          It might seem that we exaggerated the challenges of machine learning. After all, for any machine learning task, one could construct a "perfect" model by simply memorizing the entire training dataset along with its labels. Such a model could achieve flawless performance on any metric, but it would provide little value. The ultimate goal is to identify patterns in the data that allow the model to generalize and make accurate predictions on unseen data.
+          You might think that we've been making heavy weather of all this. For any task whatsoever, there's an easy way to build a "perfect" model: simply memorize the entire training set, labels and all. On the training data, such a model scores perfectly by any metric you like. And it's almost useless, because the whole point is to find patterns in the data that let the model generalize, making accurate predictions about data it hasn't seen.
         </p>
-        
+
         <p>
-          A key consideration is the model’s <b>generalization ability</b>, which reflects how well the model learns patterns that apply beyond the training dataset and delivers reliable predictions on new, unseen data. To safeguard against poor generalization, the dataset is typically split into three parts: the <b>training set</b>, the <b>validation set</b> and the <b>test set</b>. The training set is used to train the models, the validation set to compare models and tune their settings (hyperparameters), and the test set only once at the end, to estimate how well the chosen model works on new data. If the test set is used to choose between models, its error is no longer an unbiased estimate: it underestimates the true error. When data is scarce, cross-validation on the training data can replace the separate validation set.
+          What we care about, then, is the model's <b>generalization ability</b>: how well the patterns it has learned hold up beyond the training data, on new objects. To keep ourselves honest, we usually split the data into three parts, the <b>training set</b>, the <b>validation set</b> and the <b>test set</b>. We train the models on the training set. We compare them, and tune their settings (the hyperparameters), on the validation set. And we use the test set only once, at the very end, to estimate how well the chosen model works on new data. That last rule matters. If we use the test set to choose between models, its error is no longer an unbiased estimate, and it will tend to underestimate the true error. When data is scarce, cross-validation on the training data can take the place of a separate validation set.
         </p>
-        
+
         <p>
-          This approach helps distinguish models that merely overfit the training data from those that successfully generalize. A model that generalizes has effectively captured meaningful patterns in the data and can make useful predictions for objects it has never encountered.
+          This is how we tell apart the models that merely overfit the training data from those that generalize because they have captured real patterns, and so can make useful predictions about objects they have never met.
         </p>
-        
+
         <p>
-          Consider, for example, three regression models trained on the same synthetic dataset with a single feature. The yellow points represent the training dataset. In this scenario, we assume there is an underlying "true" relationship (shown as a dashed line) that is distorted by noise (e.g., measurement errors or the influence of other factors).
+          Here's an example. Three regression models have been trained on the same synthetic dataset, which has a single feature. The yellow points are the training data. We assume that there's an underlying "true" relationship (the dashed line), and that noise, from measurement errors or the influence of other factors, has pushed the points off it.
         </p>
         
         <svg class="dg" viewBox="0 0 960 330" role="img" aria-label="Three regression models fitted to the same ten training points (yellow), with the true relationship as a dashed line. Left, a straight line misses the curve for small and large x. Middle, a logarithmic model follows the true relationship closely without passing through the points. Right, a piecewise model jumps to the value of the nearest training point, so it passes through every point and memorizes the data.">
@@ -1516,28 +1474,16 @@
         </svg>
 
         <p>
-          The leftmost linear model is insufficient: it does what it can but poorly approximates the relationship, especially for small and large values of <span class="math">x</span>. On the right, we see a model that "memorized" the entire training dataset (indeed, to compute this function’s value, we would need to know the coordinates of all the original points) instead of modeling the underlying dependency. Finally, the central model, while not passing through the training data points, approximates the true dependency reasonably well.
+          The linear model on the left does what it can, but it's simply not up to the job, and approximates the relationship poorly, especially for small and large values of <span class="math">x</span>. The model on the right has "memorized" the training data instead of modelling the underlying dependency. Indeed, to compute its value anywhere, we need to know the coordinates of every one of the original points, since it just copies the value of the nearest one. The model in the middle doesn't pass through the training points, and yet it captures the true dependency rather well.
         </p>
-        
+
         <p>
-          A model that excessively fits the data is referred to as <b>overfitted</b>.
+          A model that fits its training data too closely, like the one on the right, is said to be <b>overfitted</b>.
         </p>
-        
+
         <p>
-          As model complexity increases, the error on the training dataset decreases. In many cases, a highly complex model will behave like one that has "memorized the entire training dataset," but it will fail to generalize. The patterns learned will be overly specific and tailored to the training data. This behavior is evident in the three graphs:
+          As a model gets more complex, its error on the training data goes down. But beyond some point, a complex model starts to behave like one that has "memorized the entire training set", and it fails to generalize, because the patterns it has learned are too specific, tailored to the particular data it was trained on. The three graphs show the whole story. The linear function on the left is very simple, and only roughly approximates the true relationship. The function on the right fits every training point perfectly, but it's far too eccentric to reflect any natural dependency. The best generalization comes from the model in the middle, which is neither too simple nor too complex.
         </p>
-        
-        <ul>
-          <li>
-            The linear function on the left is very simple but only roughly approximates the true relationship.
-          </li>
-          <li>
-            On the right, we see a highly intricate function that perfectly fits the training data points but is clearly too eccentric to reflect any natural dependency.
-          </li>
-          <li>
-            The optimal generalization is achieved with a model that is neither too simple nor too complex, as shown in the central graph.
-          </li>
-        </ul>
 
         <h1 class="material-heading">
           Linear Models
@@ -1548,15 +1494,15 @@
         </h2>
 
         <p>
-          Imagine you have a set of objects <span class="math">X</span>, and you want to assign a value to each object. For example, you might have a set of bank card transactions and want to determine which of these transactions were fraudulent. By dividing all transactions into two classes—labeling legitimate transactions as 0 and fraudulent ones as 1—you obtain a basic classification problem.
+          Suppose that you have a set of objects <span class="math">X</span>, and you want to assign a number to each of them. You might have a pile of bank card transactions, for example, and want to find out which of them were fraudulent. Label the legitimate transactions 0 and the fraudulent ones 1, and you have a basic classification problem.
         </p>
-        
+
         <p>
-          Now consider another situation: you have geological survey data and want to estimate the potential of various deposits. In this case, your model might evaluate the expected annual profitability of a mine based on geological data. This is an example of a regression problem. The numbers that we want to assign to objects from our set are sometimes called <b>targets</b>.
+          Or suppose that you have geological survey data, and you want to estimate how promising various deposits are. Your model might predict the expected annual profit of a mine from the geological data. That's a regression problem. In both cases, the numbers that we want to assign to the objects are called <b>targets</b>.
         </p>
-        
+
         <p>
-          Thus, classification and regression tasks can be formulated as finding a mapping from the set of objects <span class="math">X</span> to the set of possible targets.
+          So classification and regression both come down to finding a mapping from the set of objects <span class="math">X</span> to the set of possible targets.
         </p>
 
         <h2 class="material-heading">
@@ -1573,57 +1519,57 @@
         </ul>
         
         <p>
-          Clearly, simply assigning arbitrary numbers to objects is not meaningful. We want to identify fraudulent transactions quickly or decide where to build a mine. This requires a criterion of quality. The goal is to find a mapping that best approximates the true relationship between objects and their targets. However, determining what "best" means is a complex question, which we will revisit often.
+          Of course, any old mapping won't do. We want to catch the fraudulent transactions quickly, or decide where to dig a mine, and for that we need some measure of quality. The goal is to find the mapping that best approximates the true relationship between the objects and their targets. What "best" means is a surprisingly subtle question, and we'll come back to it often.
         </p>
-        
+
         <p>
-          For now, a simpler question arises: <i>Among which mappings will we search for the best one?</i> There are countless possible mappings, but we can simplify the task by agreeing to search only within a predefined parameterized family of functions. This section focuses on the simplest such family—linear functions of the form:
+          For now, let's ask a simpler one: <i>among which mappings shall we search for the best?</i> There are countless possible mappings, but we can make life much easier by agreeing to search only within a fixed family of functions, described by a set of parameters. In this section we take the simplest such family, the linear functions
         </p>
-        
+
         <div class="math">
           y = w_1 x_1 + \dots + w_D x_D + w_0,
         </div>
-        
+
         <p>
-          where <span class="math">y</span> is the target variable, <span class="math">(x_1, \dots, x_D)</span> is the feature vector corresponding to an object in the dataset, and <span class="math">w_1, \dots, w_D, w_0</span> are the model parameters.
+          where <span class="math">y</span> is the target, <span class="math">(x_1, \dots, x_D)</span> is the feature vector of an object in the dataset, and <span class="math">w_1, \dots, w_D, w_0</span> are the parameters of the model.
         </p>
-        
+
         <p>
-          The vector <span class="math">w = (w_1, \dots, w_D)</span> is often referred to as the <b>weight vector</b>, since the model's prediction can be viewed as a weighted sum of the object's features. The term <span class="math">w_0</span> is called the <b>bias</b> or <b>intercept</b>. More compactly, a linear model can be expressed as:
+          The vector <span class="math">w = (w_1, \dots, w_D)</span> is called the <b>weight vector</b>, because the prediction is a weighted sum of the object's features, and <span class="math">w_0</span> is called the <b>bias</b>, or <b>intercept</b>. More compactly, we can write a linear model as
         </p>
-        
+
         <div class="math">
           y = \langle x, w \rangle + w_0,
         </div>
-        
+
         <p>
           where <span class="math">\langle x, w \rangle</span> denotes the dot product of the feature vector <span class="math">x</span> and the weight vector <span class="math">w</span>.
         </p>
 
         <p>
-          Now that we have chosen a family of functions to search for a solution, the task becomes significantly simpler. Instead of finding an abstract mapping, we now search for a specific vector <span class="math">(w_0, w_1, \dots, w_D) \in \mathbb{R}^{D+1}</span>.
+          Choosing the family has made our task much simpler. Instead of hunting for an abstract mapping, we now look for a vector of numbers, <span class="math">(w_0, w_1, \dots, w_D) \in \mathbb{R}^{D+1}</span>.
         </p>
-        
+
         <div class="note">
           <p>
-            <b>Note:</b> To apply a linear model, each object must already be represented as a vector of numerical features <span class="math">(x_1, \dots, x_D)</span>. Naturally, raw data such as text or graphs cannot be directly input into a linear model. It is necessary to first derive numerical features for these data types. A model is called linear if it is linear with respect to these numerical features.
+            There's an assumption hiding here. To apply a linear model, each object must already be described by a vector of numerical features <span class="math">(x_1, \dots, x_D)</span>. Raw data such as text or graphs can't be fed into a linear model directly. We first have to turn them into numerical features. And when we call a model linear, we mean that it is linear in these numerical features.
           </p>
         </div>
-        
+
         <p>
-          Let’s analyze how such a model would work if <span class="math">D = 1</span>, meaning our objects differ by only one numerical feature. In this case, our linear model takes a very simple form: 
+          To see how such a model works, take <span class="math">D = 1</span>, so that our objects differ in just one numerical feature. The linear model then takes the very simple form
         </p>
-        
+
         <div class="math">
           y = w_1 x_1 + w_0.
         </div>
-        
+
         <p>
-          For a regression task, we aim to approximate the target value <span class="math">y</span> as a linear function of the variable <span class="math">x</span>. But what does linearity mean for a classification task?
+          For regression, the meaning is clear: we approximate the target <span class="math">y</span> by a linear function of the variable <span class="math">x</span>. But what could linearity mean for classification?
         </p>
-        
+
         <p>
-          Consider the example of detecting fraudulent transactions. Suppose we know exactly one numerical variable: the transaction amount. For binary classification (legitimate vs. potentially fraudulent transactions), we will search for a decision rule: wherever the function's value is positive, we predict one class; where it is negative, we predict the other. In our example, the simplest rule would be a threshold transaction amount above which a transaction is flagged as suspicious.
+          Go back to the fraudulent transactions, and suppose that we know just one number about each of them: the amount of money involved. To sort the transactions into legitimate and potentially fraudulent ones, we look for a decision rule. Wherever the linear function is positive, we predict one class, and wherever it's negative, the other. Here the rule boils down to a threshold, and any transaction above a certain amount is flagged as suspicious.
         </p>
 
         <svg class="dg" viewBox="0 0 960 470" role="img" aria-label="Left, classification: a straight line splits the plane into two regions, one for the crosses and one for the circles, so the line assigns each observation to a class. Right, regression: a curve fitted to the grey points gives a numeric output for an input; dashed arrows go from an input on the horizontal axis up to the curve and across to the predicted value.">
@@ -1689,7 +1635,7 @@
         </svg>
 
         <p>
-          In the case of higher dimensions, instead of a line there will be a hyperplane with a similar meaning.
+          In higher dimensions, the dividing line in the picture becomes a hyperplane, which does the same job.
         </p>
 
         <h2 class="material-heading">
@@ -1699,57 +1645,41 @@
         <h3>Advantages of Linear Models</h3>
         
         <p>
-          Beyond their simplicity, linear models have several other advantages. For instance, it is relatively easy to evaluate how specific features influence the prediction. If a weight <span class="math">w_i</span> is positive, an increase in the <span class="math">i</span>-th feature will:
+          Linear models are simple, and their simplicity brings other advantages with it. For one thing, it's relatively easy to see how each feature influences the prediction. If a weight <span class="math">w_i</span> is positive, then increasing the <span class="math">i</span>-th feature, with the others held fixed, increases the target in a regression task, and pushes the decision towards one of the classes (always the same one) in a classification task.
         </p>
-        
-        <ul>
-          <li>Increase the target value in regression tasks;</li>
-          <li>Shift the classification decision toward one of the classes in classification tasks.</li>
-        </ul>
-        
+
         <p>
-          The magnitude of the weights also has a clear interpretation, provided that the features are on comparable scales (for example, standardized): the larger the absolute value of the weight <span class="math">w_i</span>, the more "important" the <span class="math">i</span>-th feature is for the final prediction. This interpretability makes linear models particularly valuable in industrial applications where errors can have significant consequences. For example, in scenarios where human lives depend on the model's decisions, it is critical to understand how the model makes decisions and the principles it follows.
+          The sizes of the weights mean something too, provided that the features are on comparable scales (standardized, for example): the larger the absolute value of the weight <span class="math">w_i</span>, the more "important" the <span class="math">i</span>-th feature is for the prediction. This interpretability makes linear models particularly valuable in industrial applications where mistakes have serious consequences. If people's lives depend on a model's decisions, we had better understand how it makes them, and on what principles.
         </p>
-        
+
         <p>
-          However, not all machine learning methods are equally interpretable. For example, understanding the behavior of artificial neural networks or gradient boosting models is significantly more challenging.
+          Not every method is so transparent. Understanding the behaviour of an artificial neural network, or of a gradient boosting model, is a great deal harder.
         </p>
-        
+
         <h3>Limitations of Linear Models</h3>
-        
+
         <p>
-          Despite their advantages, blindly trusting the weights of linear models is not advisable for several reasons:
+          All the same, it would be unwise to trust the weights of a linear model blindly, for several reasons. The first is that linear functions are a narrow class. They work well on small datasets and simple tasks, but for harder problems you may need to invent extra features that are complicated functions of the original ones. This process is called <b>feature engineering</b>. It can improve a model a great deal, but lean too heavily on artificial features and the model may become much harder to interpret, to an extent that depends on the judgement of the expert who built them.
         </p>
-        
-        <ol>
-          <li>
-            <b>Limited Function Class:</b> Linear models are a narrow class of functions and perform well on small datasets and simple tasks. However, for more complex problems, you may need to create additional features that are complex functions of the original ones. This process is called <b>feature engineering</b>. While feature engineering can improve model performance, excessive reliance on artificial features may undermine the interpretability of the model, depending on the judgment of the expert constructing it.
-          </li>
-          <li>
-            <b>Multicollinearity:</b> If features are approximately linearly dependent, the coefficients of the linear model may lose their physical meaning.
-          </li>
-          <li>
-            <b>Scale Dependency:</b> Statements like "this coefficient is small, so this feature is not important" should be treated with caution. The scale of the feature might require a compensatory small coefficient. Additionally, a weak dependency might become crucial in specific situations. These conclusions should be supported by data, for example, through statistical tests.
-          </li>
-          <li>
-            <b>Data Sensitivity:</b> The specific values of the weights can vary depending on the training dataset. However, as the dataset size increases, the weights will gradually converge to those of the "best" linear model that could be constructed with infinite data.
-          </li>
-        </ol>
+
+        <p>
+          Second, if the features are approximately linearly dependent, a situation known as <b>multicollinearity</b>, the coefficients of the model may lose their physical meaning. Third, be wary of arguments like "this coefficient is small, so this feature isn't important". A feature measured on a large scale may simply need a small coefficient to compensate, and a weak dependency can still matter a great deal in particular situations. Conclusions like these need the support of data, from statistical tests, for example. Finally, the values of the weights depend on the particular training set. As the dataset grows, though, they gradually settle down to those of the "best" linear model, the one we would build if we had infinite data.
+        </p>
 
         <h2 class="material-heading">
           Linear Classification
         </h2>
         
         <p>
-          Let’s now discuss the task of classification. To begin, we’ll focus on binary classification with two classes. Generalizing this problem to classification with <span class="math">K</span> classes is straightforward.
+          Let's look more closely at classification. We'll start with binary classification, with just two classes. The generalization to <span class="math">K</span> classes is straightforward.
         </p>
-        
+
         <p>
-          In this case, our targets <span class="math">y</span> encode membership in either the positive or negative class, represented by the set <span class="math">\{-1, 1\}</span>. (In this section, we will use this convention to denote classes, though in practice you may often encounter labels such as <span class="math">\{0, 1\}</span>.) The feature vectors <span class="math">x</span> remain elements of <span class="math">\mathbb{R}^D</span>.
+          The target <span class="math">y</span> now says whether an object belongs to the positive or the negative class, and takes values in the set <span class="math">\{-1, 1\}</span>. (We'll use this convention in this section, although in practice you'll often meet labels such as <span class="math">\{0, 1\}</span> instead.) The feature vectors <span class="math">x</span> are still elements of <span class="math">\mathbb{R}^D</span>.
         </p>
-        
+
         <p>
-          The goal of a linear model is to be trained in a way that the hyperplane it defines separates objects of one class from those of the other as effectively as possible.
+          A linear model defines a hyperplane, and the aim of training is to place that hyperplane so that it separates the objects of one class from those of the other as well as possible.
         </p>
 
         <svg class="dg" viewBox="0 0 560 500" style="max-width:560px" role="img" aria-label="Two classes of points in three dimensions, circles and squares, on either side of a flat separating plane drawn inside a box: in higher dimensions, a linear classifier separates the classes with a hyperplane.">
@@ -1831,23 +1761,23 @@
         </h2>
         
         <p>
-          In this section, we will denote classes as 0 and 1.
+          In this section, we'll go back to calling the classes 0 and 1.
         </p>
-        
+
         <p>
-          Logistic regression arises from the desire to view classification as a task of predicting probabilities. A good example is predicting clicks on the internet (e.g., in advertisements or search results). The presence of a click in a training log does not guarantee that, under the exact same conditions, a user will click on the object again. Instead, objects have an inherent "clickability," representing the true probability of a click for a given object. Each click in the training examples is considered a realization of this random variable, and we assume that, in the limit, the proportion of positive examples among all examples at any point will converge to this probability.
+          Logistic regression comes from wanting to treat classification as the prediction of probabilities. Think of clicks on the internet, on adverts or on search results. If the training log shows that someone clicked on an advert, that's no guarantee that a user would click on it again under exactly the same conditions. It's better to think of each object as having an inherent "clickability", the true probability that it gets clicked. Each click in the training data is then one realization of this random variable, and we assume that, in the long run, the fraction of positive examples among all the examples at any given point converges to this probability.
         </p>
-        
+
         <p>
-          The challenge is that probability, by definition, is a value between 0 and 1, and there is no straightforward way to train a linear model while ensuring this constraint is satisfied. To address this, we can train the linear model to predict a value related to probability but unconstrained, ranging from <span class="math">(-\infty, \infty)</span>, and then transform the model's output into a probability. This value is the <b>logit</b> (or log-odds)—the logarithm of the ratio of the probability of a positive event to a negative event:
+          The trouble is that a probability must lie between 0 and 1, and there's no simple way of training a linear model so that its output stays in that range. So we play a trick. We train the linear model to predict a quantity that is related to the probability but free to take any value in <span class="math">(-\infty, \infty)</span>, and then convert the model's output into a probability. This quantity is the <b>logit</b> (or log-odds), the logarithm of the ratio of the probability of a positive outcome to that of a negative one:
         </p>
-        
+
         <div class="math">
           \log \frac{p}{1 - p}.
         </div>
-        
+
         <p>
-          If the model's output is <span class="math">\log\bigl(p / (1 - p)\bigr)</span>, then calculating the desired probability is straightforward:
+          If the model's output is <span class="math">\log\bigl(p / (1 - p)\bigr)</span>, it's easy to recover the probability. We have
         </p>
         
         <div class="math">
@@ -1859,58 +1789,60 @@
         </div>
         
         <p>
-          Solving for <span class="math">p</span>, we get:
+          and solving for <span class="math">p</span>, we get
         </p>
-        
+
         <div class="math">
           p = \frac{1}{1 + e^{-\langle w, x_i \rangle}}
         </div>
-        
+
         <p>
-          The function on the right-hand side is called the <b>sigmoid function</b> and is defined as:
+          The function on the right-hand side is the <b>sigmoid function</b>,
         </p>
-        
+
         <div class="math">
           \sigma(z) = \frac{1}{1 + e^{-z}}
         </div>
-        
+
         <p>
-          Thus, <span class="math">p = \sigma(\langle w, x_i \rangle)</span>.
+          So <span class="math">p = \sigma(\langle w, x_i \rangle)</span>: the probability is simply the sigmoid of the linear model's output.
         </p>
 
         <p>
-          Now that we have the probability of the positive class, how do we transition to predicting the class itself? For a linear classifier, the predicted class is the sign of the score. In logistic regression, all predictions are positive and fall within the range of 0 to 1. So, what should we do?
+          We now have the probability of the positive class. How do we get from there to a prediction of the class itself? An ordinary linear classifier predicts the class from the sign of its score. But in logistic regression, every prediction is positive, somewhere between 0 and 1, so the sign tells us nothing. What should we do?
         </p>
-        
+
         <p>
-          An intuitive—but not always correct—approach is to use a threshold of <span class="math">0.5</span>. A more accurate method is to select this threshold separately, specifically for the trained regression model, by optimizing the desired metric on a held-out validation dataset (not on the test set, which is kept for the final evaluation). For example, you could adjust the threshold to ensure that the proportion of positive and negative classes aligns closely with real-world distributions.
+          The obvious answer is a threshold of <span class="math">0.5</span>. It's intuitive, but it isn't always right. It's better to choose the threshold separately for each trained model, by optimizing whatever metric we care about on a held-out validation set (not on the test set, which is saved for the final evaluation). You might, for instance, adjust the threshold so that the proportions of predicted positives and negatives match those in the real world.
         </p>
-        
+
         <p>
-          It is worth noting that this method is called <b>logistic regression</b>, not logistic classification, because it predicts real numbers—logits—rather than discrete classes.
+          Finally, a word about the name. The method is called <b>logistic regression</b>, even though we use it for classification, because what it predicts is a real number, the logit, and not a discrete class.
         </p>
 
         <figure class="viz" data-viz="logreg">
           <figcaption class="viz__caption">
-            Two numeric features, classes 0 and 1. The model is <span class="math">p = \sigma(\langle w, x \rangle + w_0)</span>,
-            trained by gradient descent on the mean log-loss (cross-entropy). The shading shows <span class="math">p</span>; the line
-            is where <span class="math">p</span> equals the threshold <span class="math">t</span>, that is, where the logit
-            <span class="math">\langle w, x \rangle + w_0</span> equals <span class="math">\log\bigl(t / (1 - t)\bigr)</span>. Moving the threshold
-            does not change the model, only which predictions count as class 1. Here accuracy is measured on the
-            points shown; in practice the threshold is chosen on a validation set.
+            Two numerical features, and two classes, 0 and 1. The model is <span class="math">p = \sigma(\langle w, x \rangle + w_0)</span>,
+            trained by gradient descent on the mean log-loss (also called cross-entropy). The surface shows <span class="math">p</span> as its
+            height over the plane of the two features, and each point sits on it at its predicted <span class="math">p</span>. The glass is at
+            the height of the threshold <span class="math">t</span>: it cuts the surface along the decision line, where <span class="math">p</span>
+            equals <span class="math">t</span>, which is where the logit <span class="math">\langle w, x \rangle + w_0</span> equals
+            <span class="math">\log\bigl(t / (1 - t)\bigr)</span>. Moving the threshold moves the glass but doesn't change the model at all,
+            only which points lie above it and count as class 1. Here the accuracy is
+            measured on the points shown; in practice, we would choose the threshold on a validation set.
           </figcaption>
         </figure>
 
         <h2 class="material-heading">
           Summary
         </h2>
-        
+
         <p>
-          A linear model can be viewed as a single-layer neural network. As a result, many techniques originally developed for linear models are now reused in deep learning tasks. Moreover, fundamental approaches to regression, classification, and optimization are essentially the same.
+          A linear model can be viewed as a neural network with a single layer, an idea that we'll pick up again in Week 4. That's why so many techniques first developed for linear models live on in deep learning, where the basic approaches to regression, classification and optimization are much the same.
         </p>
-        
+
         <p>
-          Linear models are still widely used in practice, for example as baselines and wherever interpretability matters, and understanding their components and how they are constructed remains highly valuable and relevant.
+          Linear models are also still widely used in their own right, as baselines and wherever interpretability matters. Understanding how they are put together remains well worth the effort.
         </p>
 
         <div class="exercise">
@@ -2027,8 +1959,8 @@
         </div>
 
         <p>
-          Logistic regression predicts a probability between 0 and 1.
-          That is the same kind of output the course competition below asks for.
+          Logistic regression predicts a probability between 0 and 1, which is
+          exactly the kind of output that the course competition below asks for.
         </p>
 
         <!-- Exercise 3.1 -->
@@ -2131,43 +2063,34 @@
         </h2>
         
         <p>
-          The essence of metric methods is well captured by the saying: "Tell me who your friends are, and I’ll tell you who you are." Algorithms in this class have almost no training phase. Instead, they simply store the entire training dataset and, during prediction, find objects similar to the target.
+          The idea behind metric methods is summed up by an old saying: "Tell me who your friends are, and I’ll tell you who you are." These algorithms have almost no training phase. They simply store the whole training set, and when they are asked about a new object, they look for the stored objects that are most similar to it.
         </p>
-        
+
         <p>
-          This process is called <b>lazy learning</b> because no actual training occurs. Metric models are also non-parametric, as they do not make explicit assumptions about the global laws governing the data. For instance:
+          This is called <b>lazy learning</b>, for the obvious reason that no real training happens. Metric methods are also non-parametric, which means that they make no explicit assumptions about any global law that governs the data. Compare linear regression, which assumes that the underlying relationship is linear (with unknown coefficients to be recovered from the data), or linear binary classification, which assumes that some hyperplane separates the classes reasonably well. Metric methods are instead <b>local</b>. All they assume is that we can learn about an object by looking at its neighbours.
         </p>
-        
-        <ul>
-          <li>Linear regression assumes that the underlying relationship is linear (with unknown coefficients recovered from the dataset).</li>
-          <li>Linear binary classification assumes the existence of a hyperplane that separates the classes reasonably well.</li>
-        </ul>
-        
+
         <p>
-          Metric methods, in contrast, are <b>local</b>: they assume that an object's properties can be inferred by examining its neighbors.
+          This makes them particularly useful for complicated datasets, for which we can't come up with a global model. The price of laziness is paid at prediction time: a naive implementation, which compares each new object with every stored one, becomes slow on large datasets. In practice, indexes for approximate nearest neighbour search, such as HNSW graphs, make searching through millions or even billions of objects fast. And the algorithms themselves are simple to understand, quite accurate and highly interpretable, which makes them a common baseline in many tasks.
         </p>
-        
+
         <p>
-          These characteristics can be particularly useful when dealing with complex datasets for which we cannot devise a global model. However, due to lazy learning, a naive implementation that compares each new object with every stored object becomes slow for large datasets. In practice, indexes for approximate nearest neighbor search, such as HNSW graphs, make search over millions or even billions of objects fast. Despite this limitation, these algorithms are simple to understand, quite accurate, and highly interpretable, making them a common baseline in many tasks.
+          In this section we'll meet the best known of the metric algorithms, the <b>k-nearest neighbours (KNN)</b> method. Since there is no training to speak of, most of the real work in KNN is engineering: finding the neighbours quickly. As a classifier, KNN is mostly used today as a simple baseline. But the <b>nearest neighbour search</b> at its heart turns up everywhere: in recommendation systems, in vector databases, and in fetching documents for large language models (retrieval-augmented generation).
         </p>
-        
+
         <p>
-          In this section, we will discuss one of the most well-known metric algorithms—the <b>k-nearest neighbors (KNN)</b> method. This approach is primarily engineering-focused due to its lack of a training phase. As a classifier, KNN is mostly used as a simple baseline today, but nearest neighbor search itself is everywhere: in recommendation systems, in vector databases, and in retrieving documents for large language models (retrieval-augmented generation). Many techniques underlying the algorithm are also applied in other methods.
-        </p>
-        
-        <p>
-          For example, the <b>nearest neighbor search</b> algorithms, which are integral to the method, have much broader applications. Additionally, KNN is a very simple and easily interpretable algorithm, making it valuable to study. We will explore its advantages, disadvantages, areas of application, and possible generalizations in more detail.
+          So KNN is worth studying twice over, as a simple, easily interpretable algorithm in its own right, and for its machinery, which is used far beyond it. We'll see how it works, what its strengths and weaknesses are, and where it's used.
         </p>
 
 
         <p>
-          The <b>nearest neighbor</b> (NN) classifier is among the simplest
-          possible classifiers. In the training stage, if you can call it
-          that, all the training data is simply stored. When given a new
-          instance, <span class="math">x^{(\text{test})}</span>, we find the training data point
-          <span class="math">x^{(\text{NN})}</span> which is closest to <span class="math">x^{(\text{test})}</span> and
-          output its class label <span class="math">y^{(\text{NN})}</span> as the predicted class
-          label. An example is given in the following diagram (panels a and b).
+          Let's start with the simplest version of all, the <b>nearest neighbour</b> (NN)
+          classifier. In the training stage, if you can call it that, we
+          simply store all the training data. Given a new
+          instance <span class="math">x^{(\text{test})}</span>, we find the training point
+          <span class="math">x^{(\text{NN})}</span> that is closest to <span class="math">x^{(\text{test})}</span>, and
+          predict that the new instance has the same class label, <span class="math">y^{(\text{NN})}</span>. Panels a and b
+          of the diagram below show an example.
         </p>
 
         <svg class="dg" viewBox="0 0 960 300" role="img" aria-label="Three panels with the same training points of two classes, blue circles and orange squares, and two test points drawn as stars. a: the test points before classification. b: each test point takes the class of its single nearest neighbor; the right test point lies among orange squares, but its nearest neighbor is a blue circle, so it becomes blue. c: with the three nearest neighbors, the left test point stays blue, and the right one becomes orange, because two of its three neighbors are orange.">
@@ -2202,21 +2125,23 @@
         </svg>
 
         <p>
-          In the k-nearest neighbor (k-NN) classifier, the idea is very
-          similar, but here it is not only the single nearest point that is
-          used. Instead, we find the k nearest training data points, and
-          choose the majority class among them as the predicted label.
-          This is illustrated in panel c of the above diagram.
+          The k-nearest neighbour (k-NN) classifier works in the same way,
+          except that it consults more than one neighbour. We find the k
+          training points nearest to the new instance, and predict whichever
+          class is in the majority among them. Panel c of the diagram shows
+          the effect. The right-hand test point changes its colour. Its single nearest neighbour is a blue circle, but two of its three nearest
+          neighbours are orange squares.
         </p>
 
           <p>
-            An interesting question related to (among other things) the NN
-            classifier is the definition of <i>distance</i> or <i>similarity</i>
-            between instances. In the illustration above, we implicitly assumed
-            that the Euclidean distance is used. However, this may not always be
-            reasonable or even possible: the type of the input x may be, e.g.,
-            a string of characters (of possibly different lengths). 
-            Below are the other possible metrics. We won't dive deeper into them, but it's important to know that Euclidean distance is the most common, but not the only option.
+            All this raises an interesting question, which matters well beyond
+            nearest neighbours: what do we mean by the <i>distance</i>, or
+            the <i>similarity</i>, between two instances? In the illustration
+            above, we quietly assumed the ordinary Euclidean distance. But that
+            isn't always sensible, or even possible. The input x might be a
+            string of characters, for example, and two strings may well have
+            different lengths.
+            The figure below shows some of the other ways of measuring distance. We won't go into them here. The thing to remember is that Euclidean distance is the most common choice, but far from the only one.
           </p>
 
         <svg class="dg" viewBox="0 0 960 466" role="img" aria-label="Eight ways to measure the distance between two objects A and B. Euclidean: the length of the straight line between two points. Cosine: one minus the cosine of the angle between two vectors. Hamming: the number of positions where two strings differ; 101100 and 111000 differ in 2 positions. Manhattan: the sum of the moves along the axes. Jaccard: one minus the size of the intersection of two sets divided by the size of their union. Minkowski: a family with a parameter p; the points at distance 1 from a centre form a diamond for p = 1 (Manhattan), a circle for p = 2 (Euclidean) and a square for p = infinity. Haversine: the length of the arc between two points on a sphere. Sørensen–Dice: one minus twice the intersection divided by the sum of the sizes of the two sets.">
@@ -2353,11 +2278,11 @@
         </svg>
 
         <p>
-          Let us now proceed to a more formal description of the algorithm. We will first consider the task of multi-class classification.
+          Now let's describe the algorithm more carefully. We'll take the case of multiclass classification.
         </p>
-        
+
         <p>
-          Suppose we are given a training dataset <span class="math">X = \{(x_i, y_i)\}_{i=1}^{N}</span>, where <span class="math">x_i \in X</span> and <span class="math">y_i \in Y = \{1, \dots, C\}</span>. Additionally, let a symmetric distance function <span class="math">\rho\colon X \times X \to [0, +\infty)</span> be defined. Assume we want to classify a new object <span class="math">u</span>. To do so, we find the <span class="math">k</span> nearest neighbors of <span class="math">u</span> in terms of the distance <span class="math">\rho</span> from the training dataset:
+          Suppose that we're given a training dataset <span class="math">X = \{(x_i, y_i)\}_{i=1}^{N}</span>, where <span class="math">x_i \in X</span> and <span class="math">y_i \in Y = \{1, \dots, C\}</span>, together with a symmetric distance function <span class="math">\rho\colon X \times X \to [0, +\infty)</span>. To classify a new object <span class="math">u</span>, we find the <span class="math">k</span> nearest neighbours of <span class="math">u</span> in the training dataset, as measured by the distance <span class="math">\rho</span>:
         </p>
         
         <div class="math">
@@ -2369,33 +2294,33 @@
         </div>
         
         <p>
-          Let the class label of the object <span class="math">x_{u(i)}</span> be denoted by <span class="math">y_{u(i)}</span>. The class of the new object <span class="math">u</span> is then naturally defined as the most frequently occurring class among the objects in <span class="math">X_k(u)</span>:
+          In words: none of the training objects that we leave out is closer to <span class="math">u</span> than any of the <span class="math">k</span> that we keep. Write <span class="math">y_{u(i)}</span> for the class label of the object <span class="math">x_{u(i)}</span>. The natural prediction for the new object <span class="math">u</span> is then the class that occurs most often among the objects in <span class="math">X_k(u)</span>:
         </p>
-        
+
         <div class="math">
           a(u) = \argmax_{y \in Y} \sum_{i=1}^{k} \mathbb{I}[y_{u(i)} = y]. \tag{2}
         </div>
-        
+
         <p>
-          This formula might seem intimidating at first, but it’s quite simple: for each class label <span class="math">y \in Y</span>, the number of neighbors of <span class="math">u</span> with that label is calculated by summing over all neighbors the indicators of the events where the neighbor’s label equals <span class="math">y</span>.
+          This formula looks more intimidating than it is. The indicator <span class="math">\mathbb{I}[\cdot]</span> equals 1 when the statement in the brackets is true and 0 otherwise. So for each class label <span class="math">y \in Y</span>, the sum simply counts the neighbours of <span class="math">u</span> whose label equals <span class="math">y</span>, and the argmax picks the label with the largest count.
         </p>
-        
+
         <h3>Estimating Class Probabilities</h3>
-        
+
         <p>
-          This algorithm also allows us to estimate class probabilities. To do so, we simply compute the class frequencies among the neighbors:
+          The same idea gives us estimates of the class probabilities, almost for free. We simply compute how often each class occurs among the neighbours:
         </p>
-        
+
         <div class="math">
           P(u \sim y) = \frac{1}{k} \sum_{i=1}^{k} \mathbb{I}[y_{u(i)} = y].
         </div>
-        
+
         <p>
-          While this function satisfies the properties of a probability (it is non-negative, additive, and bounded by 1), it is merely a heuristic.
+          This function has all the properties of a probability (it's non-negative, additive and bounded by 1), but I should stress that it's merely a heuristic. Nothing guarantees that these frequencies are close to the true class probabilities.
         </p>
-        
+
         <p>
-          Despite the lack of a formal training phase, the KNN algorithm can easily overfit. You can observe this yourself by using a small number of neighbors (e.g., one or two), which results in highly complex class boundaries. This occurs because the parameters of the algorithm effectively include the entire training dataset, which can be quite large. As a result, the algorithm can easily adapt too closely to the specific data it has been given.
+          You might think that an algorithm without a training phase couldn't possibly overfit. Sadly, KNN overfits rather easily. Try a small number of neighbours, one or two, say, and you'll get wildly complicated class boundaries. The reason is that the parameters of the algorithm are, in effect, the entire training dataset, which can be large. That gives the algorithm plenty of freedom to adapt too closely to the particular data it has been given.
         </p>
 
         <h2 class="material-heading">
@@ -2404,16 +2329,16 @@
 
         <figure class="viz" data-viz="knn">
           <figcaption class="viz__caption">
-            Drag the query point <span class="math">u</span> (or select the plot and use the arrow keys). Its <span class="math">k</span> nearest
-            training points are joined to it, and the outline marks the distance of the <span class="math">k</span>-th neighbour, a
-            circle for Euclidean and a diamond for Manhattan distance. The prediction is the majority class, formula
-            (2) above; a tie goes to the class of the nearest of the tied neighbours. With <span class="math">k = 1</span> the
-            regions follow every single point, which is the overfitting described above.
+            Drag the query point <span class="math">u</span> (or select the plot and use the arrow keys). Lines join it to its <span class="math">k</span>
+            nearest training points, and the outline marks the distance of the <span class="math">k</span>-th neighbour: a circle for
+            Euclidean distance, a diamond for Manhattan. The prediction is the majority class, as in formula (2)
+            above, and a tie goes to the class of the nearest of the tied neighbours. With <span class="math">k = 1</span>, the
+            regions follow every single point, which is exactly the overfitting described above.
           </figcaption>
         </figure>
-        
+
         <p>
-          You can explore an interactive example of how the KNN algorithm works by visiting the link below:
+          There's another interactive demonstration of KNN at the link below:
         </p>
         
         <p>
@@ -2427,23 +2352,8 @@
         </h2>
         
         <p>
-          Despite its inefficiency for tasks involving large datasets, the KNN algorithm has many real-world applications. Here are some examples:
+          For all its inefficiency on large datasets, KNN has plenty of real-world applications. The job of a recommender system, "suggest something similar to what the user likes", practically asks for KNN, and although more advanced algorithms are often used today, KNN remains a strong baseline. In the same spirit, we can use it to find semantically similar documents. If the vector representations of two documents are close to each other, their topics are probably similar. Because KNN keeps the entire training set, it can easily tell how similar a new object is to the data it has seen, which makes it a natural tool for detecting anomalies and outliers. And in credit scoring, people with similar salaries, jobs and credit histories shouldn't get very different ratings, which is just the kind of assumption that KNN makes.
         </p>
-        
-        <ul>
-          <li>
-            <b>Recommender Systems:</b> The task of "suggesting something similar to what the user likes" naturally lends itself to KNN. While more advanced algorithms are often used today, KNN remains a strong baseline.
-          </li>
-          <li>
-            <b>Finding Semantically Similar Documents:</b> If the vector representations of documents are close to each other, their topics are likely to be similar.
-          </li>
-          <li>
-            <b>Anomaly Detection and Outlier Identification:</b> Because KNN stores the entire training dataset, it can easily assess how similar a target object is to the data it has seen.
-          </li>
-          <li>
-            <b>Credit Scoring:</b> Ratings for individuals with similar salaries, job positions, and credit histories should not differ significantly, making KNN a suitable solution for this task.
-          </li>
-        </ul>
 
         <!-- TOC: Nearest Neighbor programming removed (was Ex 3.3)
         <div class="exercise">
@@ -2511,23 +2421,23 @@
         </h2>
         
         <p>
-          In this section, we will explore another family of machine learning models—<b>decision trees</b>.
+          Our next family of models is the <b>decision trees</b>.
         </p>
-        
+
         <p>
-          A decision tree predicts the value of a target variable by applying a sequence of simple decision rules (known as predicates). This process somewhat aligns with the natural way humans make decisions.
+          A decision tree predicts the value of a target variable by applying a sequence of simple decision rules (known as predicates). This is rather like the way people make decisions. Should I take an umbrella? Is it raining? If not, does the forecast say it will?
         </p>
-        
+
         <p>
-          Although the generalization ability of decision trees is limited, their predictions are computationally inexpensive. This makes decision trees a common building block for constructing <b>ensembles</b>—models that make predictions by aggregating the outputs of multiple models. We will discuss ensembles later this week.
+          On their own, decision trees don't generalize especially well, but their predictions are cheap to compute. That makes them a favourite building block for <b>ensembles</b>, models that make predictions by combining the outputs of many models. We'll come to ensembles later this week.
         </p>
 
         <h2 class="material-heading">
           Predicates and decision regions
         </h2>
-        
+
         <p>
-          Let’s start with a small example. The image below illustrates a tree constructed for a classification task with five classes:
+          Let’s start with a small example: a tree built for a classification task with five classes.
         </p>
         
         <svg class="dg" viewBox="0 0 700 372" style="max-width:700px" role="img" aria-label="A decision tree for five classes. The root asks whether x is at least x1. If not, a node asks whether y is at least y1: no gives class 1, yes class 2. If x is at least x1, a node asks whether x is at least x2: no gives class 3; yes leads to a node that asks whether y is at least y2: no gives class 5, yes class 4.">
@@ -2569,23 +2479,23 @@
         </svg>
 
         <p>
-          In this example, objects have two features with real-valued attributes: <span class="math">X</span> and <span class="math">Y</span>. The decision about which class a given object belongs to is made by traversing the tree from the root to a leaf.
+          The objects here have two real-valued features, <span class="math">X</span> and <span class="math">Y</span>. To decide which class an object belongs to, we walk down the tree from the root to a leaf.
         </p>
-        
+
         <p>
-          Each node in the tree contains a <b>predicate</b>. If the predicate is true for the current example in the dataset, we move to the right child; otherwise, we move to the left child. In this example, all predicates are simple threshold checks for a feature value:
+          Each internal node of the tree holds a <b>predicate</b>, a yes-or-no question about the object. If the predicate is true for the object at hand, we move to the right child; otherwise, we move to the left. In this example, every predicate is a simple threshold test on the value of one feature:
         </p>
-        
+
         <div class="math">
           B(x, j, t) = [x_j \ge t]
         </div>
-        
+
         <p>
-          The leaves of the tree contain predictions (e.g., class labels). Once we reach a leaf, the object is assigned the prediction recorded in that leaf.
+          The leaves hold the predictions (here, class labels). When we reach a leaf, the object is given the prediction written there.
         </p>
-        
+
         <p>
-          The image below visualizes the process of creating decision boundaries generated by the tree (shown on the right side of the image):
+          What does all this do to the feature space? The figure below shows the decision boundaries that the tree creates (on the right):
         </p>
         
         <svg class="dg" viewBox="0 0 1000 396" role="img" aria-label="Left, the same decision tree; right, the regions it creates in the plane of x and y. The vertical lines x1 and x2 and the horizontal lines y1 and y2 divide the plane into five rectangles: class 1 for x below x1 and y below y1, class 2 for x below x1 and y above y1, class 3 for x between x1 and x2, class 5 for x above x2 and y below y2, and class 4 for x above x2 and y above y2.">
@@ -2645,15 +2555,15 @@
         </svg>
 
         <p>
-          Each predicate splits the current subset of the feature space into two parts. In the first step, the split based on <span class="math">[x \ge x_1]</span> divides the entire plane into two corresponding regions. At the next level, the region where <span class="math">x < x_1</span> (the left branch, where the predicate is false) is further split into two parts based on the second feature, <span class="math">[y \ge y_1]</span>, resulting in regions 1 and 2. The same process is repeated for the right branch of the tree, and so on, until the leaf nodes are reached, forming five regions in the feature space. Each object in the dataset is assigned to one of these five regions, determining its class based on the region it falls into.
+          Each predicate cuts the current piece of the feature space in two. The first, <span class="math">[x \ge x_1]</span>, cuts the whole plane into two regions. One level down, the region where <span class="math">x < x_1</span> (the left branch, where the predicate is false) is cut in two again, this time by the second feature, <span class="math">[y \ge y_1]</span>, which gives regions 1 and 2. The same thing happens on the right branch of the tree, and so on, until we reach the leaves. In the end, the feature space is divided into five regions, and each object gets the class of the region it falls into.
         </p>
-        
+
         <p>
-          This example illustrates that decision trees perform a piecewise-constant approximation of the target dependency. Below is an example visualization of the decision surface generated by a depth-4 tree trained on data from the Ames Housing Dataset. In this dataset, two features were selected: the lot frontage width (<code>Lot_Frontage</code>) and the lot area (<code>Lot_Area</code>). The task was to predict the property price.
+          So a decision tree approximates the target dependency by a function that is constant on each region: a piecewise-constant approximation. Here's a more realistic example, the decision surface of a depth-4 tree trained on data from the Ames Housing Dataset. Two features were selected, the width of the lot frontage (<code>Lot_Frontage</code>) and the lot area (<code>Lot_Area</code>), and the task was to predict the price of the property.
         </p>
-        
+
         <p>
-          For clearer visualization, data points with <code>Lot_Frontage > 150</code> and <code>Lot_Area > 20000</code> were removed before constructing the tree. The resulting decision surface shows that each rectangular region predicts the same price:
+          To make the picture clearer, data points with <code>Lot_Frontage > 150</code> and <code>Lot_Area > 20000</code> were removed before the tree was built. You can see that each rectangle predicts a single price for every property in it:
         </p>
         
         <svg class="dg" viewBox="0 0 760 500" style="max-width:760px" role="img" aria-label="The decision surface of a depth-4 regression tree trained on 1,163 houses of the Ames housing data, with the lot frontage on the horizontal axis and the lot area on the vertical axis. The tree splits the plane into 16 rectangles, and each rectangle predicts one price, from about $94,000 to about $366,000; a darker rectangle means a higher price. The highest prices are predicted for large lots with a frontage of about 85 to 115 feet.">
@@ -2724,17 +2634,17 @@
         </svg>
 
         <p>
-          Those figures show a <i>finished</i> tree: the predicates and the regions
-          are already chosen. Training is the process that chooses them. At each
-          node we only see the training examples that have fallen into that region,
-          and we must pick a predicate that splits this subset into child regions
-          whose labels are more homogeneous than before. For the real-valued
-          features <span class="math">X</span> and <span class="math">Y</span> above, candidate predicates
-          are threshold tests <span class="math">[x_j \le t]</span>, which always
-          create two children. When a feature instead takes a few named values,
-          a natural predicate is an equality test <span class="math">A = v</span>, with one
-          child per value. In both cases we need a score for how useful a
-          candidate split is.
+          So far we've looked at <i>finished</i> trees, with the predicates and
+          the regions already chosen. But how do we choose them? That's what
+          training is for. At each node, we see only the training examples that
+          have landed in that region, and we must pick a predicate that splits
+          them into child regions whose labels are more homogeneous than
+          before. For real-valued features like <span class="math">X</span> and <span class="math">Y</span> above, the
+          candidate predicates are threshold tests <span class="math">[x_j \le t]</span>, which
+          always create two children. When a feature takes one of a few named
+          values instead, a natural predicate asks which value it takes,
+          <span class="math">A = v</span>, with one child for each value. Either way, we need a
+          score that tells us how useful a candidate split is.
         </p>
 
         <h2 class="material-heading">
@@ -2742,17 +2652,18 @@
         </h2>
 
         <p>
-          A standard score, used by the ID3 algorithm, is <b>information gain</b>:
-          how much a predicate reduces the mixing of labels in the current
-          region (Mitchell, <i>Machine Learning</i>, Chapter 3, following Quinlan).
-          The tree is grown <b>top-down</b>. At every node we evaluate the unused
-          attributes, keep the predicate with the highest score, and never go back
-          to revise an earlier choice. A branch becomes a leaf when its examples
-          all have the same label (the region is <b>pure</b>), when no unused
-          attributes remain, or when no training examples fall along that branch.
-          (A categorical attribute is used at most once on a path from the root, because after the split
-          on it every example below has the same value. A numeric feature can be split again at another
-          threshold: the tree above tests <span class="math">x</span> at <span class="math">x_1</span>
+          A standard score, the one used by the ID3 algorithm, is <b>information gain</b>,
+          which measures how much a predicate reduces the mixing of labels in the
+          current region (Mitchell, <i>Machine Learning</i>, Chapter 3, following Quinlan).
+          The tree is grown <b>top-down</b>, and greedily. At every node, we score
+          each of the unused attributes, keep the predicate with the highest
+          score, and never go back to revise an earlier choice. A branch becomes a
+          leaf when all its examples have the same label (the region
+          is <b>pure</b>), when no unused attributes remain, or when no training
+          examples fall along that branch at all.
+          (A categorical attribute is used at most once on any path from the root, because after the split
+          on it, every example below has the same value. A numeric feature, on the other hand, can be split
+          again at another threshold: the tree above tests <span class="math">x</span> at <span class="math">x_1</span>
           and again at <span class="math">x_2</span>.)
         </p>
 
@@ -2761,34 +2672,35 @@
         </h3>
 
         <p>
-          Entropy is a number for “how mixed are the labels in this region?”
-          For a set <span class="math">S</span> of examples with a yes/no label, let
+          <b>Entropy</b> is a number that answers the question “how mixed are
+          the labels in this region?” For a set <span class="math">S</span> of
+          examples with a yes/no label, let
           <span class="math">p</span> be the fraction of positive examples. Then
         </p>
         <div class="math math--key">
           \operatorname{Entropy}(S) = -p \log_2 p - (1 - p) \log_2 (1 - p)
         </div>
         <p>
-          We take <span class="math">0 \cdot \log 0 = 0</span>. Then:
+          with the convention that <span class="math">0 \cdot \log 0 = 0</span>. So:
         </p>
         <ul>
           <li>If the region is pure (<span class="math">p = 1</span> or <span class="math">p = 0</span>),
             <span class="math">\operatorname{Entropy}(S) = 0</span>: the leaf label is already determined.</li>
           <li>If the two classes are equally common (<span class="math">p = 1/2</span>),
-            <span class="math">\operatorname{Entropy}(S) = 1</span>.</li>
-          <li>Otherwise entropy lies strictly between 0 and 1.</li>
+            <span class="math">\operatorname{Entropy}(S) = 1</span>, as mixed as it gets.</li>
+          <li>Otherwise, the entropy lies strictly between 0 and 1.</li>
         </ul>
         <p>
-          For example, suppose four training examples have reached a node, three
-          labeled Yes and one No. Then <span class="math">p = 3/4</span> and
+          For example, suppose that four training examples have reached a node,
+          three labelled Yes and one No. Then <span class="math">p = 3/4</span> and
         </p>
         <div class="math">
           \operatorname{Entropy}(S) = -\frac34 \log_2 \frac34 - \frac14 \log_2 \frac14 \approx 0.811
         </div>
         <p>
-          In information theory, this is the average number of bits needed to
-          encode the class of an example drawn uniformly from <span class="math">S</span>.
-          If the target has more than two classes, one adds a term
+          In information theory, this is the smallest average number of bits
+          needed to encode the class of an example drawn uniformly
+          from <span class="math">S</span>. With more than two classes, we add a term
           <span class="math">-p_i \log_2 p_i</span> for each class.
         </p>
 
@@ -2797,8 +2709,8 @@
         </h3>
 
         <p>
-          <b>Information gain</b> is the expected drop in entropy after applying
-          a predicate on attribute <span class="math">A</span>. Let <span class="math">\operatorname{Values}(A)</span> be
+          Now we can say what <b>information gain</b> is: the expected drop in
+          entropy when we apply a predicate on attribute <span class="math">A</span>. Let <span class="math">\operatorname{Values}(A)</span> be
           the possible values of <span class="math">A</span>, and let <span class="math">S_v</span>
           be the examples for which <span class="math">A = v</span> (one child region per
           value; for a numeric threshold there are just two values, true and false).
@@ -2809,42 +2721,43 @@
         </div>
         <p>
           The first term is the entropy of the current region. The sum is the
-          entropy after the split, weighting each child by how many examples it
-          receives. A large gain means the child regions are much purer than
-          the parent. ID3 puts, at the current node, the unused attribute with
-          the <b>largest information gain</b>.
+          entropy after the split, with each child weighted by the fraction of
+          the examples that it receives. A large gain means that the child
+          regions are much purer than their parent. At the current node, ID3
+          puts the unused attribute with the <b>largest information gain</b>.
         </p>
 
         <p>
-          Continuing with the four examples at a node, suppose a discrete
-          attribute <code>Color</code> is Red or Blue, two examples of each:
-          both Red examples are Yes (entropy 0), and Blue is one Yes and one No
-          (entropy 1). Then
+          Let's go back to our four examples at a node, and suppose that a
+          discrete attribute <code>Color</code> takes the values Red and Blue,
+          for two examples each. Both Red examples are Yes (entropy 0), while
+          the Blue ones are one Yes and one No (entropy 1). Then
         </p>
         <div class="math">
           \operatorname{Gain}(S, \text{Color}) = 0.811 - \frac24 \cdot 0 - \frac24 \cdot 1 = 0.311
         </div>
         <p>
-          Testing <code>Color</code> is worth about 0.311 bits: the child regions
-          are easier to label than the mixed parent region of four points.
-          The same calculation applies to a threshold predicate
-          <span class="math">[x_j \le t]</span>; only the definition of the two
+          So testing <code>Color</code> is worth about 0.311 bits. After the split, the children are easier to label than the mixed parent region
+          of four points. Exactly the same calculation works for a threshold
+          predicate <span class="math">[x_j \le t]</span>. Only the definition of the two
           subsets <span class="math">S_v</span> changes.
         </p>
 
         <figure class="viz" data-viz="infogain">
           <figcaption class="viz__caption">
-            Drag the threshold <span class="math">t</span> (or use the arrow keys). The violet curve is the gain of every possible
-            threshold; it only changes when <span class="math">t</span> passes a point. On the entropy curve, the weighted entropy
-            after the split lies on the straight line between the two children, so the gain (the violet segment) is
-            the gap between that line and the curve. Because the curve bends downwards, the gain is never negative.
+            Drag the threshold <span class="math">t</span> (or use the arrow keys). The violet curve shows the gain of every
+            possible threshold; the gain changes only when <span class="math">t</span> passes a point. On the entropy curve, the
+            weighted entropy after the split lies on the straight line joining the two children, so the gain (the
+            violet segment) is the gap between that line and the curve. Because the curve bends downwards, the line
+            can never rise above it, and the gain is never negative.
           </figcaption>
         </figure>
 
         <p>
-          In the exercise you will apply this to a small categorical data set
-          (weather attributes, Yes/No label) and choose the predicate at the
-          <b>root</b> — the first split of the whole training set.
+          In the exercise below, you'll apply all this to a small categorical
+          dataset (weather attributes, with a Yes/No label) and choose the
+          predicate at the <b>root</b>, the first split of the whole training
+          set.
         </p>
 
 <div class="exercise">
@@ -3014,11 +2927,11 @@
         </h1>
         
         <p>
-          Imagine you have several models trained on your data. Is it possible to create a procedure that leverages all these models and achieves better performance on test data than any individual model alone?
+          Suppose that you've trained several models on your data. Can you combine them into something that does better on test data than any one of them alone?
         </p>
-        
+
         <p>
-          The answer is yes. In this section, we will explain how.
+          It sounds like getting something for nothing. But the answer is yes, and in this section we'll see how.
         </p>
 
         <h2 class="material-heading">
@@ -3026,36 +2939,36 @@
         </h2>
         
         <p>
-          The idea behind <b>bagging</b> (bootstrap aggregation) is as follows. Suppose the training dataset contains <span class="math">n</span> objects. We randomly sample <span class="math">n</span> examples from it with replacement, forming a new dataset <span class="math">X_1</span>. This means some elements of the original dataset might not appear in <span class="math">X_1</span>, while others might appear multiple times. Using an algorithm <span class="math">b</span>, we train a model <span class="math">b_1(x) = b(x, X_1)</span> on this dataset.
+          Our first method is called <b>bagging</b>, short for bootstrap aggregation. Suppose that the training dataset contains <span class="math">n</span> objects. We draw <span class="math">n</span> examples from it at random, with replacement, to form a new dataset <span class="math">X_1</span>. Some of the original objects won't appear in <span class="math">X_1</span> at all, while others will appear several times. Using some learning algorithm <span class="math">b</span>, we train a model <span class="math">b_1(x) = b(x, X_1)</span> on this dataset.
         </p>
-        
+
         <p>
-          We repeat this procedure: form a second dataset <span class="math">X_2</span> by sampling <span class="math">n</span> examples with replacement, and train another model <span class="math">b_2(x) = b(x, X_2)</span>. Repeating the process <span class="math">k</span> times, we obtain <span class="math">k</span> models trained on <span class="math">k</span> datasets.
+          Then we do it again: we draw a second dataset <span class="math">X_2</span> of <span class="math">n</span> examples, with replacement, and train another model <span class="math">b_2(x) = b(x, X_2)</span>. Repeating this <span class="math">k</span> times gives us <span class="math">k</span> models, trained on <span class="math">k</span> datasets.
         </p>
-        
+
         <p>
-          To make a prediction for a new object, we average the predictions of all models:
+          To make a prediction for a new object, we simply average the predictions of all the models:
         </p>
-        
+
         <div class="math">
           a(x) = \frac{1}{k} \bigl(b_1(x) + \dots + b_k(x)\bigr).
         </div>
-        
+
         <p>
-          The process of generating subsets through sampling with replacement is called <b>bootstrapping</b>, and the models <span class="math">b_1(x), \dots, b_k(x)</span> are often referred to as <b>base algorithms</b> (though "base models" might be a more accurate term). The model <span class="math">a(x)</span> is called the <b>ensemble</b> of these base models.
+          Drawing samples with replacement in this way is called <b>bootstrapping</b>. The models <span class="math">b_1(x), \dots, b_k(x)</span> are often called <b>base algorithms</b> (although "base models" would be more accurate), and the model <span class="math">a(x)</span> is called the <b>ensemble</b> of these base models.
         </p>
 
         <h3>Example: Bagging with Decision Trees</h3>
         <p>
-          Suppose our target dependency <span class="math">f(x)</span> is defined as:
+          Let's see bagging at work. Suppose that our target dependency <span class="math">f(x)</span> is
         </p>
-        
+
         <div class="math">
           f(x) = x \sin x,
         </div>
-        
+
         <p>
-          with added normal noise <span class="math">\epsilon \sim \mathcal{N}(0, 9)</span> (mean 0, variance 9). Here is an example of a sample from such data:
+          plus normal noise <span class="math">\epsilon \sim \mathcal{N}(0, 9)</span> (mean 0, variance 9). Here's one sample of such data:
         </p>
         
         <svg class="dg" viewBox="0 0 720 420" style="max-width:720px" role="img" aria-label="One sample of the data: the true function x sin x as a dashed line, 20 training points as blue circles and 20 test points as orange squares, scattered around the curve by the noise.">
@@ -3085,11 +2998,11 @@
         </svg>
 
         <p>
-          Let’s examine how the predictions of depth-7 decision trees and bagging over such trees depend on the training dataset. We will train decision trees 100 times on various random samples of size 20. Additionally, we will use bagging with 10 depth-7 decision trees as base models, training it 100 times on random samples of size 20 as well.
+          How much do the predictions depend on the particular training set? To find out, we train a decision tree of depth 7 on 100 different random samples of size 20. Then we do the same with bagging, using 10 trees of depth 7 as base models, again on 100 random samples of size 20.
         </p>
-        
+
         <p>
-          If we visualize the predictions of the trained models across all 100 iterations, we get a result similar to this:
+          Plotting the predictions of the models from all 100 runs gives something like this:
         </p>
         
         <svg class="dg" viewBox="0 0 960 400" role="img" aria-label="Two panels with the predictions of models trained on 100 different training sets of 20 points, with the true function x sin x as a dashed line. Left, single decision trees of depth 7: the band that holds the middle 80 percent of the predictions is wide. Right, bagging with 10 trees of depth 7: the band is narrower, so the predictions vary less, and the mean prediction is a little flatter at the peaks of the curve.">
@@ -3142,11 +3055,11 @@
         </svg>
 
         <p>
-          The predictions of bagging vary less from one training set to another than those of a single tree. On average the two are close, but the mean prediction of bagging is a little flatter at the peaks: each bootstrap sample contains only about 63&nbsp;% of the distinct training points (about 13 of the 20), so each of its trees is fitted to less data.
+          The predictions of bagging vary less from one training set to the next than those of a single tree. On average, the two are close, but the mean prediction of bagging is a little flatter at the peaks. That's because each bootstrap sample contains only about 63&nbsp;% of the distinct training points (about 13 of the 20), so each of its trees is fitted to less data.
         </p>
-        
+
         <p>
-          To quantify this, we can compute the bias and variance of single trees and of bagging as a function of the maximum tree depth, here averaged over 300 training sets for each depth:
+          To put numbers on this, we can compute the bias and the variance of single trees and of bagging as functions of the maximum depth of the trees, averaging over 300 training sets for each depth:
         </p>
         
         <svg class="dg" viewBox="0 0 960 400" role="img" aria-label="Two line charts against the maximum depth of the trees, from 1 to 15. Left, bias squared: it falls from about 10 at depth 1 to below 2 for one tree and to about 3 for bagging. Right, variance: it rises from about 6 to about 14 for one tree and from about 4 to about 9 for bagging, so bagging divides the variance by about 1.6; ten uncorrelated trees would divide it by 10 (the dashed line).">
@@ -3213,7 +3126,7 @@
         </svg>
 
         <p>
-          Bagging reduces the variance, but by a factor of about 1.6, not 10. Ten <i>uncorrelated</i> trees, each with variance <span class="math">\sigma^2</span>, would average to a variance of <span class="math">\sigma^2 / 10</span> (the dashed line). The trees of one bagging ensemble are far from uncorrelated: their bootstrap samples are drawn from the same 20 points, so they share most of their data and its noise. Two trees of the same ensemble have a correlation of about <span class="math">\rho = 0.45</span> here, and the variance of an average of <span class="math">B</span> such trees is <span class="math">\rho\sigma^2 + (1 - \rho)\,\sigma^2 / B</span> (see below), which never falls below <span class="math">\rho\sigma^2</span>, however many trees are added. The bias grows a little at the same time, but for deep trees the total error, bias<sup>2</sup> plus variance, still falls by about a quarter, from about 16 to 12.
+          Bagging does reduce the variance, but only by a factor of about 1.6. You might have hoped for 10. Ten <i>uncorrelated</i> trees, each with variance <span class="math">\sigma^2</span>, would indeed average to a variance of <span class="math">\sigma^2 / 10</span> (the dashed line). But the trees of a bagging ensemble are far from uncorrelated. Their bootstrap samples are all drawn from the same 20 points, so they share most of their data, and its noise. Here, two trees of the same ensemble have a correlation of about <span class="math">\rho = 0.45</span>, and the variance of an average of <span class="math">B</span> such trees is <span class="math">\rho\sigma^2 + (1 - \rho)\,\sigma^2 / B</span> (we'll meet this formula again below), which never falls below <span class="math">\rho\sigma^2</span>, however many trees we add. The bias grows a little at the same time, but for deep trees the total error, bias<sup>2</sup> plus variance, still falls by about a quarter, from about 16 to 12.
         </p>
 
         <h2 class="material-heading">
@@ -3221,72 +3134,73 @@
         </h2>
 
         <p>
-          The example shows the limit of bagging: models trained on overlapping bootstrap samples of the same data are correlated, and averaging removes only the part of the variance in which they differ. Strict independence is not necessary, though; it helps to make the models more different from each other. Applied to decision trees, this idea leads to the <b>Random Forest</b>.
+          The example shows what limits bagging. Models trained on overlapping bootstrap samples of the same data are correlated, and averaging removes only the part of the variance in which they differ. The models don't need to be strictly independent, but it helps to make them more different from each other. Applied to decision trees, this idea leads to the <b>Random Forest</b>.
         </p>
-        
+
         <h4>Constructing a Random Forest</h4>
-        
+
         <p>
-          To build an ensemble where the base algorithm is a decision tree, follow this procedure:
+          Here's the recipe for an ensemble whose base algorithm is a decision tree:
         </p>
-        
+
         <ol>
           <li>
-            For constructing the <span class="math">i</span>-th tree:
+            To build the <span class="math">i</span>-th tree:
             <ul>
-              <li>As in standard bagging, a random subset <span class="math">X_i</span> is drawn with replacement from the training dataset <span class="math">X</span>, maintaining the same size as <span class="math">X</span>.</li>
+              <li>As in ordinary bagging, draw a random sample <span class="math">X_i</span> from the training dataset <span class="math">X</span>, with replacement, of the same size as <span class="math">X</span>.</li>
               <li>
-                During training, at each node of the tree, <span class="math">n < N</span> features are randomly selected (where <span class="math">N</span> is the total number of features). The optimal split is then found among these features. This per-node feature sampling, introduced in Breiman's random forest algorithm, helps reduce the correlation between the trees. (Ho's earlier <b>random subspace method</b> chose one random subset of features for each whole tree.)
+                While growing the tree, at each node, choose <span class="math">n < N</span> of the features at random (where <span class="math">N</span> is the total number of features), and look for the best split among these features only. This sampling of features at every node, introduced in Breiman's random forest algorithm, helps to reduce the correlation between the trees. (Ho's earlier <b>random subspace method</b> chose a single random subset of features for each whole tree.)
               </li>
             </ul>
           </li>
           <li>
-            To make predictions with the ensemble on a test object:
+            To make a prediction with the ensemble for a test object:
             <ul>
-              <li>For regression, average the predictions of all trees.</li>
-              <li>For classification, select the most frequent class (majority vote).</li>
+              <li>For regression, average the predictions of all the trees.</li>
+              <li>For classification, take the most frequent class (a majority vote).</li>
             </ul>
           </li>
-          <li>
-            <b>Profit.</b> You have constructed a <b>Random Forest</b>, combining bagging with a random choice of features at every split.
-          </li>
         </ol>
+
+        <p>
+          And that's all there is to it. You have built a <b>Random Forest</b>, which combines bagging with a random choice of features at every split.
+        </p>
 
 
         <h3>What Should Be the Depth of Trees in a Random Forest?</h3>
         
         <p>
-          The error of a model (which we can influence) consists of bias and variance. Bagging reduces variance, but it does not reduce bias (with a small training set it can even raise it a little, as in the example above). Therefore, to ensure that a random forest has low bias, the individual trees in the ensemble must also have low bias.
+          The part of a model's error that we can do anything about consists of bias and variance. Bagging reduces the variance, but it doesn't reduce the bias (with a small training set, it can even raise it a little, as in the example above). So if we want a random forest with low bias, its individual trees must have low bias too.
         </p>
-        
+
         <p>
-          Shallow trees have few parameters, meaning they can only capture high-level statistics of the training subset. These statistics will be similar across subsets but will not describe the target dependency in detail. As a result, predictions on test objects will be stable but inaccurate (low variance, high bias).
+          Shallow trees have few parameters, so they can only capture coarse statistics of their training subset. These statistics will be much the same from one subset to the next, but they won't describe the target dependency in any detail. The predictions on test objects are then stable but inaccurate: low variance, high bias.
         </p>
-        
+
         <p>
-          On the other hand, deep trees can memorize the training subset in detail. This means predictions on test objects will vary significantly depending on the training subset but will, on average, be close to the true value (high variance, low bias).
+          Deep trees, on the other hand, can memorize their training subset in detail. Their predictions on test objects vary a lot from one training subset to another, but on average they are close to the true value: high variance, low bias. And variance is exactly what averaging is good at removing.
         </p>
-        
-        <p><b>Conclusion:</b> Use deep trees.</p>
-        
-        <h3>How Many Features Should Be Provided to Each Tree?</h3>
-        
+
+        <p>So the conclusion is simple: use deep trees.</p>
+
+        <h3>How Many Features Should Each Split Consider?</h3>
+
         <p>
-          By limiting the number of features used to train each tree, we also control the quality of the random forest. The more features used, the higher the correlation between trees, reducing the benefit of ensembling. Conversely, using fewer features weakens the individual trees.
+          The number of features that the tree may choose from at each split is another way to control the quality of the forest. The more features there are to choose from, the more alike the trees become, and the more correlated they are, which reduces the benefit of averaging them. With fewer features, on the other hand, each individual tree gets weaker.
         </p>
-        
+
         <p>
-          <b>Practical Recommendation:</b> For classification, use the square root of the total number of features. For regression, use one-third of the features.
+          A good rule of thumb is to use the square root of the total number of features for classification, and a third of the features for regression.
         </p>
-        
+
         <h3>How Many Trees Should a Random Forest Contain?</h3>
-        
+
         <p>
-          As shown earlier, increasing the number of base algorithms in the ensemble reduces variance but does not affect bias. However, the trees are trained on overlapping data and are therefore correlated, so variance cannot be reduced indefinitely: if each tree has variance <span class="math">\sigma^2</span> and the pairwise correlation between trees is <span class="math">\rho</span>, the variance of the average of <span class="math">B</span> trees is <span class="math">\rho\sigma^2 + (1 - \rho)\,\sigma^2 / B</span>, which approaches <span class="math">\rho\sigma^2</span>, not zero, as <span class="math">B</span> grows. Adding more trees does not cause overfitting; it only costs computation. It is advisable to plot the error as a function of the number of trees and limit the forest size when the error stops decreasing significantly.
+          As we saw, adding trees to the ensemble reduces the variance but leaves the bias alone. And because the trees are trained on overlapping data, and are therefore correlated, the variance can't be reduced indefinitely. If each tree has variance <span class="math">\sigma^2</span> and the correlation between any two trees is <span class="math">\rho</span>, the variance of the average of <span class="math">B</span> trees is <span class="math">\rho\sigma^2 + (1 - \rho)\,\sigma^2 / B</span>, which approaches <span class="math">\rho\sigma^2</span>, not zero, as <span class="math">B</span> grows. The good news is that adding trees doesn't cause overfitting; it only costs computation. A sensible approach is to plot the error against the number of trees, and to stop growing the forest once the error no longer falls appreciably.
         </p>
-        
+
         <p>
-          Another practical limitation is the runtime of the ensemble. Fortunately, random forests can be constructed and applied in parallel, reducing computation time if multiple processors are available. However, the number of processors is likely far smaller than the number of trees, and the trees themselves are usually deep. Thus, a large random forest may take longer than desired to compute, and reducing the number of trees—while slightly sacrificing accuracy—can be a viable option.
+          The other practical limit is time. Happily, the trees of a random forest can be built and applied in parallel, so several processors speed things up. But there are usually far fewer processors than trees, and the trees themselves are usually deep, so a large forest may still take longer to compute than we'd like. Then it can be worth using fewer trees, at the cost of a little accuracy.
         </p>
 
 
@@ -3295,13 +3209,8 @@
         </h2>
         
         <p>
-          <b>Boosting</b> is an ensemble method that, like the methods discussed earlier, builds multiple base algorithms from the same family and combines them into a stronger model. The key difference is in the training process:
+          <b>Boosting</b>, like the methods above, builds many base algorithms from the same family and combines them into a stronger model. The difference lies in how they are trained. In <b>bagging</b> and <b>random forests</b>, the base algorithms are trained independently, in parallel. In <b>boosting</b>, they are trained one after another.
         </p>
-        
-        <ul>
-          <li>In <b>bagging</b> and <b>random forests</b>, base algorithms are trained independently and in parallel.</li>
-          <li>In <b>boosting</b>, base algorithms are trained sequentially.</li>
-        </ul>
 
         <svg class="dg" viewBox="0 0 900 266" role="img" aria-label="Boosting trains weak models one after another. Each round trains a weak model h on the training data with the current weights w; the errors of the ensemble so far then update the weights for the next round. The final model adds up all the weak models, each with its own weight alpha.">
           <defs><marker id="dg-boosting-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-arrowhead" d="M0,0 L10,5 L0,10 z"/></marker></defs>
@@ -3345,27 +3254,27 @@
 
 
         <p>
-          In boosting, each subsequent base algorithm is trained to reduce the overall error of all its predecessors. As a result, the final ensemble will typically have lower bias than any individual base algorithm (though variance reduction may also occur).
+          Each new base algorithm is trained to reduce the error that all its predecessors together still make. As a result, the final ensemble typically has lower bias than any of its base algorithms (and its variance may come down too).
         </p>
-        
+
         <h4>Choice of Base Algorithms</h4>
-        
+
         <p>
-          Since the primary goal of boosting is to reduce bias, base algorithms are often chosen to have high bias and low variance. For example, if the base classifiers are decision trees, they should typically be shallow: AdaBoost often uses stumps with a single split, and gradient boosting libraries default to a few levels, for example 3 in scikit-learn and 6 in XGBoost and CatBoost.
+          Since boosting is mainly in the business of reducing bias, its base algorithms are often chosen to have high bias and low variance, the opposite of what we wanted for random forests. If the base classifiers are decision trees, they should usually be shallow. AdaBoost often uses stumps with a single split, and gradient boosting libraries default to a few levels: 3 in scikit-learn, for example, and 6 in XGBoost and CatBoost.
         </p>
-        
+
         <p>
-          Another important reason for choosing high-bias models as base algorithms is their faster training time. This is critical for sequential training, as it can become computationally expensive if each iteration involves training a complex model.
+          There's a second good reason to prefer high-bias models as base algorithms: they train quickly. That matters a great deal when the models have to be trained one after another, since training a complex model at every step soon becomes expensive.
         </p>
-        
+
         <h4>Practical Applications</h4>
-        
+
         <p>
-          Currently, the most widely used form of boosting in practice is <b>gradient boosting</b>, which is discussed in detail in a dedicated section.
+          Today, the most widely used form of boosting in practice is <b>gradient boosting</b>, which we sketch in the bonus section at the end of this page.
         </p>
-        
+
         <p>
-          While random forests are powerful and relatively easy to understand and implement, they often perform worse than gradient boosting in practical applications. Consequently, gradient boosting has become the go-to solution for working with tabular data. In domains involving homogeneous data types, such as images or text, neural networks dominate.
+          Random forests are powerful, and relatively easy to understand and implement, but in practice gradient boosting often beats them. It has become the standard tool for tabular data. For homogeneous data, such as images or text, neural networks dominate.
         </p>
 
         <h2 class="material-heading">
@@ -3373,37 +3282,28 @@
         </h2>
         
         <p>
-          <b>Stacking</b> is an ensemble algorithm with key differences compared to previous methods:
+          <b>Stacking</b> differs from the methods above in two ways. First, it can combine algorithms of different types, not just members of one family. Its base algorithms might include k-nearest neighbours and linear regression, say. Second, it combines their outputs with a trained meta-model, instead of a simple rule such as summing or averaging.
         </p>
-        
-        <ul>
-          <li>
-            It can use algorithms of different types, not just from a fixed family. For example, base algorithms could include k-nearest neighbors and linear regression.
-          </li>
-          <li>
-            The outputs of the base algorithms are combined using a trained meta-model rather than a simple aggregation method like summation or averaging.
-          </li>
-        </ul>
-        
+
         <p>
-          The training process for stacking involves several steps:
+          Training a stacked model takes several steps:
         </p>
-        
+
         <ol>
           <li>
-            The overall dataset is split into training and test sets.
+            Split the whole dataset into a training set and a test set.
           </li>
           <li>
-            The training set is divided into <span class="math">n</span> folds. These folds are processed similarly to cross-validation:
+            Divide the training set into <span class="math">n</span> folds, and go through them as in cross-validation:
             <ul>
               <li>
-                On each iteration, <span class="math">(n - 1)</span> folds are used to train the base algorithms, while the remaining fold is used for predictions (to compute meta-features).
+                On each iteration, train the base algorithms on <span class="math">(n - 1)</span> folds, and let them make predictions for the remaining fold. These predictions are the meta-features.
               </li>
             </ul>
-            This approach ensures that the entire training set is utilized, and that each meta-feature is predicted by a model that did not see the object during training. Otherwise the meta-model would learn from overfitted predictions and trust the most overfitted base algorithms too much.
+            This way the whole training set gets used, and every meta-feature is predicted by a model that never saw the object during training. That's important. Otherwise the meta-model would learn from overfitted predictions, and end up trusting the most overfitted base algorithms far too much.
           </li>
           <li>
-            The meta-model is trained on the computed meta-features. Depending on the task, the meta-model may also take features from the original dataset as input.
+            Train the meta-model on the meta-features. Depending on the task, it may also take features from the original dataset as input.
           </li>
         </ol>
 
@@ -3567,15 +3467,15 @@
 
 
         <p>
-          To generate meta-features on the test set, base algorithms can be trained on the entire training set. In this case, overfitting should not occur.
+          To compute the meta-features for the test set, we can train the base algorithms on the entire training set. Overfitting shouldn't be a problem here, because none of the test objects were seen in training.
         </p>
-        
+
         <p>
-          If there is a large amount of data, the training set can be split into two non-overlapping parts: one for training the base algorithms and the other for generating predictions and training the meta-model. Using such a simple split instead of cross-validation on the training data is sometimes referred to as <b>blending</b>. If there is an abundance of data, the test set can also be split into two parts: the test set and a validation set, with the latter used for tuning the hyperparameters of the participating models.
+          With plenty of data, we can instead split the training set into two non-overlapping parts, one for training the base algorithms and the other for computing their predictions and training the meta-model. Using such a simple split, in place of cross-validation on the training data, is sometimes called <b>blending</b>. With an abundance of data, we can also split the test set in two, into a test set and a validation set, and use the latter to tune the hyperparameters of all the models involved.
         </p>
-        
+
         <p>
-          From the perspective of bias and variance, stacking does not have a direct interpretation, as it does not explicitly minimize either component of the error. A well-performing stacking model simply reduces the overall error; this does not mean that both bias and variance decrease, since one of them can grow while their sum falls.
+          Unlike bagging and boosting, stacking has no neat interpretation in terms of bias and variance, because it doesn't explicitly target either component of the error. A good stacking model simply reduces the total error. That doesn't mean that both the bias and the variance go down, since one of them can grow while their sum falls.
         </p>
         
         <h1 class="material-heading">
@@ -3583,39 +3483,39 @@
         </h1>
 
         <p>
-          The naive Bayes classifier is actually already familiar to you from
-          the spam filter problem in Week 2. Here we will see how the same
-          idea can be applied to the handwritten digit recognition task from the MNIST dataset introduced above.
-          In the spam filter application, the class variable was binary (spam/ham) and
-          the feature variables were the words in the message. In the
-          digit recognition application, the class variable has ten
-          different values (0,...,9), and the feature variables are the
-          28 &times; 28 = 784 pixel values (binary black/white) in the bitmap
-          images. We store the pixel values in a single vector and use the
-          value <span class="math">X_j = 1</span> to indicate that the <span class="math">j</span>th pixel is white.
-          The value <span class="math">X_j = -1</span> is used for the black color
-          for convenience.
+          The last classifier of the week is an old friend. You met naive
+          Bayes in Week 2, filtering spam, and now we'll put the same idea to
+          work on the handwritten digits of the MNIST dataset that we saw above.
+          In the spam filter, the class variable was binary (spam or ham), and
+          the feature variables were the words of the message. In digit
+          recognition, the class variable has ten values (0,...,9), and the
+          feature variables are the 28 &times; 28 = 784 pixel values of the
+          bitmap image, each of them black or white. We store the pixel values
+          in a single vector, and use the value <span class="math">X_j = 1</span> to say that the <span class="math">j</span>th pixel
+          is white and, for convenience, the value <span class="math">X_j = -1</span> for black.
         </p>
 
 
         <p>
-          Here too, the feature variables are assumed to be independent of
-          each other given the class. In the training stage, the algorithm estimates
-          the conditional probability of each pixel being white, for every class
-          <span class="math">i = 0, \dots, 9</span> and every pixel. In the same manner as in the spam filter case, these
-          probabilities can be estimated as empirical frequencies:
+          Here too, we assume that the feature variables are independent of
+          each other given the class. (This is the "naive" part: neighbouring
+          pixels are obviously not independent. But the assumption makes the
+          model simple enough to train by counting.) In the training stage, the
+          algorithm estimates the probability that a pixel is white, for every class
+          <span class="math">i = 0, \dots, 9</span> and every pixel. Just as in the spam filter, we
+          estimate these probabilities by empirical frequencies:
         </p>
         <div class="math">
           P(X_j = 1 \mid \text{Class} = i) = \frac{\#\{X_j = 1, \text{Class} = i\}}{\#\{\text{Class} = i\}},
         </div>
         <p>
           where <span class="math">\#\{X_j = 1, \text{Class} = i\}</span> is the number of training instances
-          of class <span class="math">i</span> where the <span class="math">j</span>th pixel is white, and <span class="math">\#\{\text{Class} = i\}</span> is the
-          overall number of class <span class="math">i</span> instances.
+          of class <span class="math">i</span> in which the <span class="math">j</span>th pixel is white, and <span class="math">\#\{\text{Class} = i\}</span> is the
+          total number of instances of class <span class="math">i</span>.
         </p>
 
         <p>
-          This estimator is implemented by the following pseudocode:
+          In pseudocode, the estimator looks like this:
         </p>
 
         <pre class="sh_pseudo code-highlight"><code>train_NB(data):
@@ -3627,34 +3527,32 @@
 </code></pre>
 
         <p>
-          The estimated values are stored as the array <code>cpt</code> in
-          a <code>model</code> object. The array <code>prior</code> stores
+          The estimates are stored in the array <code>cpt</code> of
+          a <code>model</code> object, and the array <code>prior</code> holds
           the estimates of the probabilities <span class="math">P(\text{Class} = i)</span> for all <span class="math">i = 0, \dots, 9</span>.
         </p>
 
         <p>
           Given a new image with pixel values
-          <span class="math">x_0, \dots, x_{783}</span> (so, for example, &ndash;1, &ndash;1, &ndash;1, 1, &hellip; if the first
-          three pixels are black and the fourth is white, etc.) the classifier computes
+          <span class="math">x_0, \dots, x_{783}</span> (for example, &ndash;1, &ndash;1, &ndash;1, 1, &hellip; if the first
+          three pixels are black and the fourth is white), the classifier computes
           the joint probability
         </p>
         <div class="math">
           P(\text{Class} = i, X_0 = x_0, \dots, X_{783} = x_{783}) = P(\text{Class} = i) \prod_{j=0}^{783} P(X_j = x_j \mid \text{Class} = i)
         </div>
         <p>
-          for all <span class="math">i = 0, \dots, 9</span>.
-          The sum of these probabilities over the ten class values,
-          <span class="math">Z</span>, is the annoying denominator in the Bayes rule, so we can obtain
-          the posterior probabilities by dividing the above joint
-          probabilities by <span class="math">Z</span>:
+          for every <span class="math">i = 0, \dots, 9</span>.
+          The sum of these ten joint probabilities, <span class="math">Z</span>, is none other than
+          the annoying denominator of the Bayes rule, so we get the posterior
+          probabilities by dividing each joint probability by <span class="math">Z</span>:
         </p>
         <div class="math">
           P(\text{Class} = i \mid X_0 = x_0, \dots, X_{783} = x_{783}) = \frac{1}{Z}\, P(\text{Class} = i) \prod_{j=0}^{783} P(X_j = x_j \mid \text{Class} = i)
         </div>
 
         <p>
-          Pseudocode for computing the posterior probabilities is
-          below.
+          Here is the pseudocode for computing the posterior probabilities:
         </p>
 
 
@@ -3674,25 +3572,25 @@
 </code></pre>
 
         <p>
-          Note that since the pixels can only take one of two possible values
-          (white or black), the probability of a pixel being black is obtained
-          as one minus the probability of a white pixel (line 8 in the
+          Since a pixel can only be white or black, the probability that it's
+          black is one minus the probability that it's white (line 8 of the
           pseudocode).
         </p>
 
         <p>
-          To obtain a classifier that outputs a single class value, instead of
-          the full posterior probability, we can pick the <b>maximum a
-            posteriori</b> class value, i.e., the most probable class.
+          If we want the classifier to output a single class, and not the
+          whole posterior distribution, we pick the <b>maximum a
+            posteriori</b> class, which is simply the most probable one.
         </p>
 
         <p>
-          Two practical details. First, if pixel j is never white in the
-          training images of class i, the estimate <code>model.cpt[i,j]</code>
-          is zero, and a single white pixel at that position makes the
-          posterior of class i zero however well the rest of the image
-          matches. If that happens for every class, Z = 0 and line 11 divides
-          by zero. The usual remedy is <b>Laplace (add-one) smoothing</b>:
+          Two practical details deserve a mention. First, suppose that pixel j
+          is never white in the training images of class i. Then the
+          estimate <code>model.cpt[i,j]</code> is zero, and a single white
+          pixel in that position makes the posterior of class i zero, however
+          well the rest of the image matches. If that happens for every class,
+          then Z = 0 and line 11 divides by zero. The usual remedy
+          is <b>Laplace (add-one) smoothing</b>:
         </p>
 
         <div class="math">
@@ -3700,22 +3598,23 @@
         </div>
 
         <p>
-          which never gives exactly 0 or 1 (in the spam filter of Week 2, we
-          used a small lower bound for the same purpose). Second, a product of
-          784 probabilities can underflow to zero in floating point, so
-          implementations add up the logarithms of the probabilities instead
-          and compute the posterior from these sums.
+          which never gives exactly 0 or 1. (In the spam filter of Week 2, we
+          used a small lower bound for the same purpose.) Second, a product of
+          784 probabilities can be so small that it underflows to zero in
+          floating-point arithmetic. So real implementations add up the
+          logarithms of the probabilities instead, and compute the posterior
+          from these sums.
         </p>
-        
+
         <h1 class="material-heading">
           Conclusion
         </h1>
-        
+
         <p>
-          This week covered classical methods for tabular prediction: linear models,
-          nearest neighbors, decision trees, naive Bayes, and ensembles (bagging,
-          boosting, random forests, stacking). Bias and variance explain why single
-          trees overfit and why ensembles help.
+          Besides Bayesian networks, this week covered the classical methods of tabular
+          prediction: linear models, nearest neighbours, decision trees, naive Bayes,
+          and ensembles (bagging, boosting, random forests, stacking). Bias and
+          variance explain why single trees overfit, and why ensembles help.
         </p>
         
         <h1 class="material-heading">
@@ -3745,17 +3644,17 @@
           <p class="bonus__badge">Bonus &middot; outside the course</p>
           <h1 class="material-heading">Bonus: classical machine learning in practice</h1>
           <p class="bonus__note">
-            This section is optional extra material for the curious, and handy for the Kaggle competition. It is
-            <b>not part of the course requirements</b>: you do not need it for the exercises or the exam.
+            This section is for the curious, and it should come in handy for the Kaggle competition. It isn't
+            part of the course requirements, so nothing in it will turn up in the exercises or the exam.
           </p>
 
           <h2 class="material-heading">What the Kaggle score measures: ROC AUC</h2>
 
           <p>
-            In the churn data most customers stay. If 90% stay, the model "nobody churns" is 90% accurate and
-            completely useless. That is why the competition is scored with the <b>area under the ROC curve</b>
-            (ROC AUC). The ROC curve plots the true-positive rate against the false-positive rate as the
-            threshold moves from 1 down to 0, and the area under it has a simple meaning:
+            In the churn data, most customers stay. Suppose that 90% of them do. Then the model "nobody churns"
+            is 90% accurate, and completely useless. That's why the competition is scored by the <b>area under
+            the ROC curve</b> (ROC AUC). The ROC curve plots the true-positive rate against the false-positive
+            rate as the threshold moves from 1 down to 0, and the area under it has a pleasingly simple meaning:
           </p>
 
           <div class="math math--key">
@@ -3763,9 +3662,9 @@
           </div>
 
           <p>
-            with ties counted as one half. A model that ranks perfectly scores 1, guessing scores 0.5, and the
-            "nobody churns" model, which gives everybody the same score, also scores 0.5. You can compute it by
-            comparing all pairs:
+            with ties counting as one half. A model that ranks the customers perfectly scores 1, and random
+            guessing scores 0.5 on average. So does the "nobody churns" model, which gives everybody the same
+            score. You can compute the AUC by comparing all pairs:
           </p>
 
           <pre class="sh_python code-highlight"><code>def auc_by_pairs(y_true, scores):
@@ -3776,19 +3675,20 @@
     return wins / (len(pos) * len(neg))</code></pre>
 
           <p>
-            On any data it gives the same number as <code>sklearn.metrics.roc_auc_score</code>, just more slowly.
-            The definition shows something useful for the competition: only the <i>order</i> of your scores
-            matters. Squashing them through a sigmoid or any other increasing function leaves the AUC unchanged,
-            so a better AUC needs a better ranking of the customers, not better-calibrated probabilities.
+            On any data, it gives the same number as <code>sklearn.metrics.roc_auc_score</code>, only more
+            slowly. The definition tells us something useful for the competition: only the <i>order</i> of your
+            scores matters. Squash them through a sigmoid, or any other strictly increasing function, and the AUC
+            doesn't change. To improve your AUC, you need a better ranking of the customers; better-calibrated
+            probabilities won't help.
           </p>
 
           <h2 class="material-heading">Gradient boosting in a dozen lines</h2>
 
           <p>
-            Boosting, described above, trains its trees one after another. For the squared error the recipe is
-            short: start from the mean, and fit every new tree to the <b>residuals</b>, what the ensemble still
-            gets wrong. The residuals are the negative gradient of the squared error with respect to the
-            predictions, which is where the name comes from.
+            Boosting, as we saw above, trains its trees one after another. For the squared error, the recipe is
+            short: start from the mean, and fit every new tree to the <b>residuals</b>, whatever the ensemble
+            still gets wrong. The residuals are (up to a factor of 2) the negative gradient of the squared error
+            with respect to the predictions, hence the name.
           </p>
 
           <pre class="sh_python code-highlight"><code>import numpy as np
@@ -3811,29 +3711,29 @@ def predict(model, X, learning_rate=0.1):
 
           <p>
             On the <span class="math">x \sin x</span> data of the bagging example (noise of variance 9, 150
-            training and 50 test points) one run gave a test error of 21 after 1 round, 10.9 after 10 rounds and
-            9.2 after 100, close to the noise level of 9 that no model can beat. After 1000 rounds the training
-            error was 0.00 and the test error had climbed back to 16.5. Unlike a random forest, boosting
-            <b>can overfit</b> by adding trees, which is why libraries stop early on a validation set.
+            training and 50 test points), one run gave a test error of 21 after 1 round, 10.9 after 10 rounds and
+            9.2 after 100, close to the noise level of 9 that no model can beat. After 1000 rounds, the training
+            error was 0.00 and the test error had climbed back to 16.5. Unlike a random forest, then, boosting
+            <b>can overfit</b> as trees are added, which is why libraries can stop early on a validation set.
           </p>
 
           <h2 class="material-heading">Leakage: the easiest way to fool yourself</h2>
 
           <p>
-            A validation score is only honest if the model could not peek at the validation data. Common leaks:
+            A validation score is honest only if the model couldn't peek at the validation data, and leaks are
+            surprisingly easy to arrange. Fit a scaler, an encoder or a feature selector on all the data before
+            splitting it, and information from the validation rows seeps into training. The cure is a pipeline,
+            as in the code below, which fits the preprocessing on each training fold only.
           </p>
 
-          <ul>
-            <li><b>Preprocessing on all the data.</b> Fitting a scaler, an encoder or a feature selector before
-              splitting lets information from the validation rows into training. Put the preprocessing inside a
-              pipeline, so that it is fitted on each training fold only.</li>
-            <li><b>Features that know the answer.</b> In churn data, a column such as "contract end date" or
-              "number of calls to the cancellation line" may only be filled in because the customer left.</li>
-            <li><b>Time.</b> When the data has an order in time, validate on later rows than the ones you train
-              on, as the real use will.</li>
-            <li><b>Tuning on the public leaderboard.</b> It is a small sample of the test set. Submitting
-              variants until the public score rises overfits it; the private ranking decides.</li>
-          </ul>
+          <p>
+            Features can also know the answer. In churn data, a column such as "contract end date" or
+            "number of calls to the cancellation line" may only be filled in because the customer left. Time is
+            another trap: when the data has an order in time, validate on later rows than the ones you train on,
+            as the real use will. Finally, don't tune on the public leaderboard. It's a small sample of the test
+            set, so submitting variants until the public score rises merely overfits it, and the private ranking
+            decides.
+          </p>
 
           <pre class="sh_python code-highlight"><code>from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -3851,7 +3751,7 @@ print(f"ROC AUC {scores.mean():.3f} ± {scores.std():.3f}")</code></pre>
               Introduction to Statistical Learning</i></a>: the friendliest textbook on this week's methods, free to
               download, with labs in Python.</li>
             <li>Hastie, Tibshirani and Friedman (2009), <i>The Elements of Statistical Learning</i>, 2nd edition,
-              Springer: the same topics with more mathematics; the authors offer the PDF for free.</li>
+              Springer: the same topics with more mathematics, and the authors offer the PDF free of charge.</li>
             <li>scikit-learn, <a href="https://scikit-learn.org/stable/common_pitfalls.html" target="_blank" rel="noopener"><i>Common
               pitfalls and recommended practices</i></a>: data leakage and how pipelines prevent it.</li>
             <li>Breiman (2001), <a href="https://doi.org/10.1023/A:1010933404324" target="_blank" rel="noopener"><i>Random Forests</i></a>,

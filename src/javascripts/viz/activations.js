@@ -1,5 +1,5 @@
 import { ACTIVATIONS } from './mlp-core';
-import { COLORS, createCanvas, dot, el, fmt, frame, legend, pointerPosition } from './lib';
+import { COLORS, createAnimator, createCanvas, dot, el, fmt, frame, isDark, legend, pointerPosition } from './lib';
 
 // One small plot per function, each with the function and its derivative, and a shared z.
 const FUNCTIONS = [
@@ -10,17 +10,22 @@ const FUNCTIONS = [
 ];
 
 const Z_RANGE = [-3, 3];
+const Z_TICKS = [-3, 0, 3];
 const SERIES = [
-  { key: 'f', label: 'f(z)', color: COLORS.blue },
-  { key: 'df', label: 'derivative f′(z)', color: COLORS.orange },
+  { key: 'f', label: 'f(z)', color: () => COLORS.blue },
+  { key: 'df', label: 'derivative f′(z)', color: () => COLORS.orange },
 ];
+// The derivative is drawn first, so that the function is on top of it.
+const DRAW_ORDER = [SERIES[1], SERIES[0]];
 
 export default function mountActivations(figure) {
   const { body } = frame(figure, 'Activation functions and their derivatives');
   let z = 1;
 
   const grid = el('div', { class: 'vz-multiples' });
-  const readout = el('div', { class: 'vz-table-wrap' });
+  // z as drawn: under the pointer at once, gliding when the arrow keys step it.
+  const animator = createAnimator(figure, () => panels.forEach(({ fn, view }) => drawPanel(fn, view)));
+  const shownZ = animator.spring(z, { rate: 22, precision: 1e-3 });
   const panels = FUNCTIONS.map(fn => {
     const holder = el('div', { class: 'vz-stage', style: 'background:var(--surface);padding:.4rem .4rem .1rem' });
     const title = el('p', { class: 'vz-multiples__title' }, fn.name);
@@ -39,8 +44,17 @@ export default function mountActivations(figure) {
     return { fn, view };
   });
 
+  // The table of values, made once: a change of z writes into its cells.
+  const heading = el('th');
+  const values = FUNCTIONS.map(() => ({ f: el('td'), df: el('td') }));
+  const readout = el('div', { class: 'vz-table-wrap' }, el('table', { class: 'vz-table' },
+    el('thead', {}, el('tr', {}, heading, ...FUNCTIONS.map(fn => el('th', {}, fn.name)))),
+    el('tbody', {},
+      el('tr', {}, el('td', {}, 'f(z)'), values.map(cell => cell.f)),
+      el('tr', {}, el('td', {}, 'f′(z)'), values.map(cell => cell.df)))));
+
   body.append(
-    legend(SERIES.map(s => ({ color: s.color, label: s.label }))),
+    legend(SERIES.map(s => ({ color: s.color(), label: s.label }))),
     grid,
     readout,
     el('p', { class: 'vz-note' }, 'Point at a plot, or select one and use the arrow keys, to move z in all four.')
@@ -59,11 +73,13 @@ export default function mountActivations(figure) {
     const sx = v => pad.left + ((v - Z_RANGE[0]) / (Z_RANGE[1] - Z_RANGE[0])) * (width - pad.left - pad.right);
     const sy = v => pad.top + (1 - (v - lo) / (hi - lo)) * (height - pad.top - pad.bottom);
     const activation = ACTIVATIONS[fn.id];
+    const deep = isDark();
 
     ctx.clearRect(0, 0, width, height);
     ctx.font = '10px "Inter Variable", system-ui, sans-serif';
 
-    fn.ticks.forEach(t => {
+    for (let i = 0; i < fn.ticks.length; i++) {
+      const t = fn.ticks[i];
       const y = Math.round(sy(t)) + 0.5;
 
       ctx.strokeStyle = t === 0 ? COLORS.axis : COLORS.grid;
@@ -76,14 +92,16 @@ export default function mountActivations(figure) {
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(t), pad.left - 4, y);
-    });
+    }
 
-    [-3, 0, 3].forEach(t => {
+    for (let i = 0; i < Z_TICKS.length; i++) {
+      const t = Z_TICKS[i];
+
       ctx.fillStyle = COLORS.muted;
       ctx.textAlign = t === -3 ? 'left' : t === 3 ? 'right' : 'center';
       ctx.textBaseline = 'top';
       ctx.fillText(String(t), sx(t), height - pad.bottom + 4);
-    });
+    }
 
     ctx.strokeStyle = COLORS.axis;
     ctx.beginPath();
@@ -91,14 +109,11 @@ export default function mountActivations(figure) {
     ctx.lineTo(Math.round(sx(0)) + 0.5, height - pad.bottom);
     ctx.stroke();
 
-    // The derivative first, so the function is drawn on top of it.
-    [...SERIES].reverse().forEach(series => {
+    for (let k = 0; k < DRAW_ORDER.length; k++) {
+      const series = DRAW_ORDER[k];
       const value = series.key === 'f' ? activation.f : activation.df;
       let previous = null;
 
-      ctx.strokeStyle = series.color;
-      ctx.lineWidth = 2;
-      ctx.lineJoin = 'round';
       ctx.beginPath();
 
       for (let i = 0; i <= 240; i++) {
@@ -117,10 +132,19 @@ export default function mountActivations(figure) {
         previous = y;
       }
 
+      ctx.strokeStyle = series.color();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = deep ? 0.22 : 0.12;
+      ctx.lineWidth = 6;
       ctx.stroke();
-    });
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
 
-    const x = Math.round(sx(z)) + 0.5;
+    const at = shownZ.value;
+    const x = Math.round(sx(at)) + 0.5;
 
     ctx.strokeStyle = COLORS.faint;
     ctx.lineWidth = 1;
@@ -129,37 +153,47 @@ export default function mountActivations(figure) {
     ctx.lineTo(x, height - pad.bottom);
     ctx.stroke();
 
-    SERIES.forEach(series => {
-      const y = (series.key === 'f' ? activation.f : activation.df)(z);
+    for (let k = 0; k < SERIES.length; k++) {
+      const series = SERIES[k];
+      const y = (series.key === 'f' ? activation.f : activation.df)(at);
 
       if (y >= lo && y <= hi) {
-        dot(ctx, sx(z), sy(y), 3.5, series.color);
+        ctx.fillStyle = series.color();
+        ctx.globalAlpha = deep ? 0.3 : 0.2;
+        ctx.beginPath();
+        ctx.arc(sx(at), sy(y), 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        dot(ctx, sx(at), sy(y), 3.5, series.color());
       }
-    });
+    }
 
     view.zFromPixel = px => Z_RANGE[0] + ((px - pad.left) / (width - pad.left - pad.right)) * (Z_RANGE[1] - Z_RANGE[0]);
   }
 
-  function drawAll() {
-    panels.forEach(({ fn, view }) => drawPanel(fn, view));
+  // The numbers at once, the plots on the spring of z (`follow`: under the pointer, without lag).
+  function setZ(next, follow) {
+    z = Math.max(Z_RANGE[0], Math.min(Z_RANGE[1], next));
 
-    readout.replaceChildren(el('table', { class: 'vz-table' },
-      el('thead', {}, el('tr', {}, el('th', {}, `z = ${fmt(z, 2)}`), ...FUNCTIONS.map(fn => el('th', {}, fn.name)))),
-      el('tbody', {},
-        el('tr', {}, el('td', {}, 'f(z)'), ...FUNCTIONS.map(fn => el('td', {}, fmt(ACTIVATIONS[fn.id].f(z), 3)))),
-        el('tr', {}, el('td', {}, 'f′(z)'), ...FUNCTIONS.map(fn => el('td', {}, fmt(ACTIVATIONS[fn.id].df(z), 3)))))));
+    if (follow) {
+      shownZ.jump(z);
+    } else {
+      shownZ.set(z);
+    }
+
+    heading.textContent = `z = ${fmt(z, 2)}`;
+    FUNCTIONS.forEach((fn, i) => {
+      values[i].f.textContent = fmt(ACTIVATIONS[fn.id].f(z), 3);
+      values[i].df.textContent = fmt(ACTIVATIONS[fn.id].df(z), 3);
+    });
+    animator.run();
   }
 
   panels.forEach(({ view }) => {
     const move = event => {
-      if (!view.zFromPixel) {
-        return;
+      if (view.zFromPixel) {
+        setZ(view.zFromPixel(pointerPosition(view.canvas, event).x), true);
       }
-
-      const { x } = pointerPosition(view.canvas, event);
-
-      z = Math.max(Z_RANGE[0], Math.min(Z_RANGE[1], view.zFromPixel(x)));
-      drawAll();
     };
 
     view.canvas.addEventListener('pointermove', move);
@@ -168,11 +202,10 @@ export default function mountActivations(figure) {
     view.canvas.addEventListener('keydown', event => {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
-        z = Math.max(Z_RANGE[0], Math.min(Z_RANGE[1], z + (event.key === 'ArrowLeft' ? -0.1 : 0.1)));
-        drawAll();
+        setZ(z + (event.key === 'ArrowLeft' ? -0.1 : 0.1), false);
       }
     });
   });
 
-  drawAll();
+  setZ(z, true);
 }

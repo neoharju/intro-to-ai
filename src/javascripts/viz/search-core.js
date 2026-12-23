@@ -12,14 +12,58 @@
 // (Dijkstra), by the heuristic (greedy best-first) or by cost + heuristic (A*). A node can be in the
 // list several times; the visited check skips the later copies. Neighbours that are already visited
 // are not added, which skips the same copies earlier and does not change the order of the search.
+//
+// The figure's grid and its speeds are here too, for its two drawings: in 2D on the page (search.js) and
+// in 3D in the worker of the 3D figures (gl/scenes/search.js).
 
 export const FREE = 0;
 export const WALL = 1;
 export const MUD = 2;
 export const MUD_COST = 5;
 
+export const COLS = 27;
+export const ROWS = 13;
+export const START = 6 * COLS + 3;
+export const GOAL = 6 * COLS + 23;
+// Nodes visited per second at each position of the figure's Speed slider.
+export const STEPS_PER_SECOND = [4, 8, 16, 32, 64, 128, 256, 512];
+
 // Up, right, down, left.
 const MOVES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+// A U-shaped wall that opens towards the start (greedy best-first walks into it) and mud over the
+// upper detour (breadth-first search ignores its cost).
+export function defaultCells() {
+  const cells = new Uint8Array(COLS * ROWS);
+  const set = (x, y, value) => { cells[y * COLS + x] = value; };
+
+  for (let y = 2; y <= 10; y++) {
+    set(16, y, WALL);
+  }
+
+  for (let x = 11; x <= 16; x++) {
+    set(x, 2, WALL);
+    set(x, 10, WALL);
+  }
+
+  for (let x = 12; x <= 20; x++) {
+    set(x, 0, MUD);
+    set(x, 1, MUD);
+  }
+
+  return cells;
+}
+
+// The English ending of an ordinal number: 1 -> "st", 12 -> "th", 23 -> "rd".
+export function ordinalSuffix(n) {
+  const tens = n % 100;
+
+  if (tens >= 11 && tens <= 13) {
+    return 'th';
+  }
+
+  return ['th', 'st', 'nd', 'rd', 'th', 'th', 'th', 'th', 'th', 'th'][n % 10];
+}
 
 // A binary heap; entries with equal keys come out in insertion order.
 class MinHeap {
@@ -140,7 +184,10 @@ export function createSearch(grid, start, goal, algorithm) {
 
   const list = createList(algorithm);
   const parent = new Int32Array(cells.length).fill(-1);
+  // The path cost of each visited node, and the lowest path cost with which each node was added to
+  // node_list (what a priority queue sorts the node by, for the figure's read-out of a cell).
   const cost = new Float64Array(cells.length).fill(Infinity);
+  const seen = new Float64Array(cells.length).fill(Infinity);
   const order = new Int32Array(cells.length).fill(-1);
   const inList = new Uint16Array(cells.length);
   let seq = 0;
@@ -150,6 +197,7 @@ export function createSearch(grid, start, goal, algorithm) {
   const add = (node, pathCost, from) => {
     list.push({ node, cost: pathCost, from, key: keyOf(node, pathCost), seq: seq++ });
     inList[node] += 1;
+    seen[node] = Math.min(seen[node], pathCost);
   };
 
   add(start, 0, -1);
@@ -251,6 +299,8 @@ export function createSearch(grid, start, goal, algorithm) {
     get listSize() { return list.size; },
     order,
     inList,
+    cost,
+    seen,
     h,
   };
 }
