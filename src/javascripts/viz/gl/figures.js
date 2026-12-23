@@ -24,26 +24,13 @@ import { createMesh, drawMesh } from './gpu';
 const BONES = 16;
 const MATERIALS = 16;
 
-const VERTEX = `
-layout(location = 0) in vec3 aPosition;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec4 aTag;
+// How a figure stands: its place, size, tilt and bones, as uniforms, and the functions that carry a point or a
+// direction of its rest pose into the scene (shared with the hair of hair.js, which grows on the same skeleton).
+export const RIG = `
 uniform vec4 uPlace;
 uniform vec4 uScale;
 uniform vec2 uTilt;
 uniform vec4 uBones[${BONES * 3}];
-uniform vec3 uComb[${BONES}];
-uniform float uShell;
-uniform vec4 uFur[${MATERIALS}];
-out vec3 vWorld;
-out vec3 vNormal;
-out vec3 vTangent;
-out vec3 vLocal;
-out vec3 vLocalNormal;
-out float vPaint;
-out float vFur;
-flat out int vMaterial;
-flat out int vMaterialB;
 
 // A point (w = 1) or a direction (w = 0) carried by bone b (a 3 x 4 matrix, row by row).
 vec3 bone(int b, vec4 v) {
@@ -68,6 +55,33 @@ vec3 orient(vec3 v) {
 
   return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z);
 }
+`;
+
+const VERTEX = `
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec4 aTag;
+#ifdef SKIN
+layout(location = 3) in vec4 aSkin;
+out vec4 vSkin;
+#endif
+#ifdef COAT
+layout(location = 4) in vec3 aFlow;
+out vec3 vFlow;
+#endif
+${RIG}
+uniform vec3 uComb[${BONES}];
+uniform float uShell;
+uniform vec4 uFur[${MATERIALS}];
+out vec3 vWorld;
+out vec3 vNormal;
+out vec3 vTangent;
+out vec3 vLocal;
+out vec3 vLocalNormal;
+out float vPaint;
+out float vFur;
+flat out int vMaterial;
+flat out int vMaterialB;
 
 void main() {
   int bones = int(aTag.x + 0.5);
@@ -91,9 +105,22 @@ void main() {
 
   // A shell of fur: pushed out along the normal by its share of the fur's length, combed the way the hair of its
   // bone lies and drooping as it goes. (A vertex without fur stays on the skin, where its triangle's fur ends.)
+#ifdef SKIN
+  vSkin = aSkin;
+#endif
+#ifdef COAT
+  vFlow = aFlow;
+#endif
+
   if (uShell > 0.0) {
     vec4 fur = mix(uFur[material], uFur[materialB], paint);
+#ifdef COAT
+    vec3 comb = aFlow - vec3(0.0, fur.z, 0.0);
+
+    fur.x *= aSkin.w;
+#else
     vec3 comb = mix(uComb[first], uComb[second], weight) - vec3(0.0, fur.z, 0.0);
+#endif
 
     vFur = max(fur.x, 0.0);
     p += (n * uShell + comb * uShell * uShell) * vFur;
@@ -131,6 +158,12 @@ in vec3 vLocal;
 in vec3 vLocalNormal;
 in float vPaint;
 in float vFur;
+#ifdef SKIN
+in vec4 vSkin;
+#endif
+#ifdef COAT
+in vec3 vFlow;
+#endif
 flat in int vMaterial;
 flat in int vMaterialB;
 uniform vec4 uColor[${MATERIALS}];
@@ -236,6 +269,8 @@ vec2 detail(vec4 d, vec3 q) {
   return vec2(0.0, 1.0);
 }
 
+//SURFACE
+
 void main() {
   vec3 n = normalize(vNormal);
   vec3 v = normalize(uCamera.xyz - vWorld);
@@ -303,7 +338,13 @@ void main() {
       detailed = mix(dA.x > 0.5 ? detail(dA, vLocal) : vec2(0.0, 1.0), dB.x > 0.5 ? detail(dB, vLocal) : vec2(0.0, 1.0), paint);
       relief = mix(dA.z, dB.z, paint);
     }
+  }
 
+#ifdef SKIN
+  dress(colour, surface, detailed, relief);
+#endif
+
+  if (relief > 0.0) {
     // The relief: the gradient of the pattern's height on the surface bends the normal.
     vec3 dpdx = dFdx(vWorld);
     vec3 dpdy = dFdy(vWorld);
@@ -348,20 +389,33 @@ void main() {
   // Light through thin leaves: their back, seen against the key light, glows a little.
   color += m.albedo * surface.w * max(dot(-n, uLightDir.xyz), 0.0) * uLightColor.rgb * uLightDir.w * 0.35;
   color += uRim * rim;
+#ifdef SKIN
+  color += finish(n, v, shadow);
+#endif
   writeColor(color, alpha);
 }
 `;
 
 // The figures of a scene share one program (and its shadow variant), compiled once: made again only when the
-// context has been lost and restored, which leaves the old program invalid.
+// context has been lost and restored, which leaves the old program invalid. A figure whose skin differs from point to
+// point has one of its own: `skin` is GLSL that defines dress(colour and roughness, surface, detail, relief), which
+// finds the skin's four numbers in vSkin, and finish(normal, view, shadow), light added at the end (what a wet eye
+// mirrors); with `coat`, the fourth number is how long the fur is, and the flow at each vertex (vFlow) is the way it
+// lies.
 const programs = new WeakMap();
 
-function sharedProgram(engine) {
-  let entry = programs.get(engine);
+function programOf(engine, skin, coat) {
+  const made = programs.get(engine) || new Map();
+  const key = `${coat ? 'coat' : ''}${skin}`;
+  let entry = made.get(key);
+
+  programs.set(engine, made);
 
   if (!entry || !engine.gl.isProgram(entry.color.program)) {
-    entry = engine.program({ vertex: VERTEX, fragment: FRAGMENT, shadow: true });
-    programs.set(engine, entry);
+    const defines = `${skin ? '#define SKIN\n' : ''}${coat ? '#define COAT\n' : ''}`;
+
+    entry = engine.program({ vertex: defines + VERTEX, fragment: defines + FRAGMENT.replace('//SURFACE', () => skin), shadow: true });
+    made.set(key, entry);
   }
 
   return entry;
@@ -370,8 +424,11 @@ function sharedProgram(engine) {
 // A figure: its mesh (with tags) and its materials. Each material is { color: linear [r, g, b], roughness, sheen,
 // glow, metalness, translucency, detail: [kind, scale, strength, extra], fur: [length, density, droop] }. Options:
 // twoSided (thin parts seen from behind), shells (layers of fur, for the materials that have it), mask (drawn into
-// the depth buffer only: a lid that keeps the water out of a boat), reflected (false: not drawn in a reflection).
-export function createFigure(engine, geometry, { twoSided = false, shells = 0, mask = false, reflected = true } = {}) {
+// the depth buffer only: a lid that keeps the water out of a boat), reflected (false: not drawn in a reflection), skin
+// and coat (a skin that differs from point to point, see above), hair (tufts that grow on it: hair.js).
+export function createFigure(engine, geometry, {
+  twoSided = false, shells = 0, mask = false, reflected = true, skin = '', coat = false, hair = null,
+} = {}) {
   const { gl } = engine;
   const place = new Float32Array([0, 0, 0, 0]);
   const scale = new Float32Array([1, 1, 1, 0]);
@@ -573,10 +630,14 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
     gpu() {
       gpu = {
         mesh: createMesh(gl, geometry),
-        program: sharedProgram(engine),
+        program: programOf(engine, skin, coat),
         shells: null,
       };
       furred = '';
+
+      if (hair) {
+        hair.gpu();
+      }
     },
     draw(pass) {
       if (!gpu || hidden || (pass === 'reflection' && !reflected) || (mask && pass !== 'color')) {
@@ -646,6 +707,10 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
 
       if (twoSided) {
         gl.enable(gl.CULL_FACE);
+      }
+
+      if (hair && pass !== 'shadow') {
+        hair.draw(pass, { place, scale, tilt, matrices, tint, flash, glow, rim });
       }
     },
   };

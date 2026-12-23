@@ -73,8 +73,9 @@ const CHUNKS = 12 * KB;
 // walking, leaping into the boat, stepping in, sitting down and rowing with their hands on the oars, stooping for the
 // cabbage; 31.8 kB) and the dead reckoning of Week 6 (rovers, the ghost of what the robot believes and the ellipse of
 // their spread, 4.6 kB), with the skinned figures (detail and fur) and shapes they share (7.5 kB), never part of a
-// first visit. Raised from 100 kB for the river's characters.
-const GL_CHUNKS = 108 * KB;
+// first visit. Raised from 100 kB for the river's characters, and from 108 kB for its wolf (his own sculpture and coat of
+// hair, matched to a photograph, wolf.js, hair.js and clay.js) and for the losing moves played out (meal.js).
+const GL_CHUNKS = 122 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised

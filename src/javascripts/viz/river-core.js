@@ -11,22 +11,17 @@ export const GOAL = 0b1111;
 
 export const side = (state, item) => ((state & BIT[item]) ? 1 : 0);
 
-// Why a state is not allowed, or null when it is: the wolf eats the goat, and the goat eats the
-// cabbage, when the two are on a bank without the farmer.
-export function problem(state) {
+// Who eats whom in a state, as pairs [eater, eaten]: the wolf the goat, and the goat the cabbage, when the two are on a
+// bank without the farmer.
+export function meals(state) {
   const farmer = side(state, 'f');
-  const goat = side(state, 'g');
-  const reasons = [];
 
-  if (goat !== farmer && side(state, 'w') === goat) {
-    reasons.push('the wolf eats the goat');
-  }
+  return [['w', 'g'], ['g', 'c']].filter(([eater, eaten]) => side(state, eater) !== farmer && side(state, eaten) !== farmer);
+}
 
-  if (goat !== farmer && side(state, 'c') === goat) {
-    reasons.push('the goat eats the cabbage');
-  }
-
-  return reasons.length ? reasons.join(' and ') : null;
+// Why a state is not allowed, or null when it is: somebody is eaten in it.
+export function problem(state) {
+  return meals(state).map(([eater, eaten]) => `the ${NAMES[eater]} eats the ${NAMES[eaten]}`).join(' and ') || null;
 }
 
 // The notation of the page: the items on the left bank, '|' for the river, the items on the right bank.
@@ -38,8 +33,13 @@ export function label(state) {
 }
 
 // The farmer rows across alone (cargo null) or with one item from the same bank. Moves into states
-// that are not allowed are listed too, with the reason, so that the interface can explain them.
+// that are not allowed are listed too, with the reason: they can be made, and they lose the game. From
+// such a state there are no moves.
 export function moves(state) {
+  if (problem(state)) {
+    return [];
+  }
+
   const farmer = side(state, 'f');
 
   return [null, 'w', 'g', 'c']

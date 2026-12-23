@@ -1,23 +1,8 @@
-import{r as X,s as J}from"./chunk-UVTULBTX.js";var $=16,G=16,Y=`
-layout(location = 0) in vec3 aPosition;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec4 aTag;
+import{r as J,s as Q}from"./chunk-76NCFRHC.js";var G=16,W=16,et=`
 uniform vec4 uPlace;
 uniform vec4 uScale;
 uniform vec2 uTilt;
-uniform vec4 uBones[${$*3}];
-uniform vec3 uComb[${$}];
-uniform float uShell;
-uniform vec4 uFur[${G}];
-out vec3 vWorld;
-out vec3 vNormal;
-out vec3 vTangent;
-out vec3 vLocal;
-out vec3 vLocalNormal;
-out float vPaint;
-out float vFur;
-flat out int vMaterial;
-flat out int vMaterialB;
+uniform vec4 uBones[${G*3}];
 
 // A point (w = 1) or a direction (w = 0) carried by bone b (a 3 x 4 matrix, row by row).
 vec3 bone(int b, vec4 v) {
@@ -42,6 +27,31 @@ vec3 orient(vec3 v) {
 
   return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z);
 }
+`,ot=`
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec4 aTag;
+#ifdef SKIN
+layout(location = 3) in vec4 aSkin;
+out vec4 vSkin;
+#endif
+#ifdef COAT
+layout(location = 4) in vec3 aFlow;
+out vec3 vFlow;
+#endif
+${et}
+uniform vec3 uComb[${G}];
+uniform float uShell;
+uniform vec4 uFur[${W}];
+out vec3 vWorld;
+out vec3 vNormal;
+out vec3 vTangent;
+out vec3 vLocal;
+out vec3 vLocalNormal;
+out float vPaint;
+out float vFur;
+flat out int vMaterial;
+flat out int vMaterialB;
 
 void main() {
   int bones = int(aTag.x + 0.5);
@@ -65,9 +75,22 @@ void main() {
 
   // A shell of fur: pushed out along the normal by its share of the fur's length, combed the way the hair of its
   // bone lies and drooping as it goes. (A vertex without fur stays on the skin, where its triangle's fur ends.)
+#ifdef SKIN
+  vSkin = aSkin;
+#endif
+#ifdef COAT
+  vFlow = aFlow;
+#endif
+
   if (uShell > 0.0) {
     vec4 fur = mix(uFur[material], uFur[materialB], paint);
+#ifdef COAT
+    vec3 comb = aFlow - vec3(0.0, fur.z, 0.0);
+
+    fur.x *= aSkin.w;
+#else
     vec3 comb = mix(uComb[first], uComb[second], weight) - vec3(0.0, fur.z, 0.0);
+#endif
 
     vFur = max(fur.x, 0.0);
     p += (n * uShell + comb * uShell * uShell) * vFur;
@@ -95,7 +118,7 @@ void main() {
   gl_Position = uViewProj * vec4(world, 1.0);
 #endif
 }
-`,Z=`
+`,nt=`
 in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vTangent;
@@ -103,12 +126,18 @@ in vec3 vLocal;
 in vec3 vLocalNormal;
 in float vPaint;
 in float vFur;
+#ifdef SKIN
+in vec4 vSkin;
+#endif
+#ifdef COAT
+in vec3 vFlow;
+#endif
 flat in int vMaterial;
 flat in int vMaterialB;
-uniform vec4 uColor[${G}];
-uniform vec4 uSurface[${G}];
-uniform vec4 uDetail[${G}];
-uniform vec4 uFur[${G}];
+uniform vec4 uColor[${W}];
+uniform vec4 uSurface[${W}];
+uniform vec4 uDetail[${W}];
+uniform vec4 uFur[${W}];
 uniform vec3 uTint;
 uniform float uFlash;
 uniform float uGlow;
@@ -208,6 +237,8 @@ vec2 detail(vec4 d, vec3 q) {
   return vec2(0.0, 1.0);
 }
 
+//SURFACE
+
 void main() {
   vec3 n = normalize(vNormal);
   vec3 v = normalize(uCamera.xyz - vWorld);
@@ -275,7 +306,13 @@ void main() {
       detailed = mix(dA.x > 0.5 ? detail(dA, vLocal) : vec2(0.0, 1.0), dB.x > 0.5 ? detail(dB, vLocal) : vec2(0.0, 1.0), paint);
       relief = mix(dA.z, dB.z, paint);
     }
+  }
 
+#ifdef SKIN
+  dress(colour, surface, detailed, relief);
+#endif
+
+  if (relief > 0.0) {
     // The relief: the gradient of the pattern's height on the surface bends the normal.
     vec3 dpdx = dFdx(vWorld);
     vec3 dpdy = dFdy(vWorld);
@@ -320,6 +357,11 @@ void main() {
   // Light through thin leaves: their back, seen against the key light, glows a little.
   color += m.albedo * surface.w * max(dot(-n, uLightDir.xyz), 0.0) * uLightColor.rgb * uLightDir.w * 0.35;
   color += uRim * rim;
+#ifdef SKIN
+  color += finish(n, v, shadow);
+#endif
   writeColor(color, alpha);
 }
-`,V=new WeakMap;function tt(f){let v=V.get(f);return(!v||!f.gl.isProgram(v.color.program))&&(v=f.program({vertex:Y,fragment:Z,shadow:!0}),V.set(f,v)),v}function rt(f,v,{twoSided:w=!1,shells:k=0,mask:M=!1,reflected:p=!0}={}){let{gl:e}=f,b=new Float32Array([0,0,0,0]),x=new Float32Array([1,1,1,0]),B=new Float32Array(2),S=Array.from({length:$},()=>({parent:0,pivot:[0,0,0],euler:null,axis:[0,1,0],angle:0,matrix:null})),i=new Float32Array($*12),n=new Float64Array($*12),t=new Float32Array($*3),s=!0,r=new Float32Array(G*4),a=new Float32Array(G*4),c=new Float32Array(G*4),h=new Float32Array(G*4),g=new Float32Array(3),m=new Float32Array(3),A=0,y=0,z=!1,P=null,I="";function R(){let o=new Float64Array(9);n.fill(0),n[0]=1,n[5]=1,n[10]=1;for(let u=1;u<$;u++){let l=S[u];if(l.matrix)o.set(l.matrix);else if(l.euler){let[d,C,N]=l.euler,[_,T,E,j,O,H]=[Math.cos(d),Math.sin(d),Math.cos(C),Math.sin(C),Math.cos(N),Math.sin(N)];o.set([O*E,O*j*T-H*_,O*j*_+H*T,H*E,H*j*T+O*_,H*j*_-O*T,-j,E*T,E*_])}else{let[d,C,N]=l.axis,_=Math.cos(l.angle),T=Math.sin(l.angle),E=1-_;o.set([_+d*d*E,d*C*E-N*T,d*N*E+C*T,C*d*E+N*T,_+C*C*E,C*N*E-d*T,N*d*E-C*T,N*C*E+d*T,_+N*N*E])}let[F,L,q]=l.pivot,W=[o[0],o[1],o[2],F-(o[0]*F+o[1]*L+o[2]*q),o[3],o[4],o[5],L-(o[3]*F+o[4]*L+o[5]*q),o[6],o[7],o[8],q-(o[6]*F+o[7]*L+o[8]*q)],D=l.parent*12,U=u*12;for(let d=0;d<3;d++){let C=n[D+d*4],N=n[D+d*4+1],_=n[D+d*4+2];for(let T=0;T<4;T++)n[U+d*4+T]=C*W[T]+N*W[4+T]+_*W[8+T]+(T===3?n[D+d*4+3]:0)}}i.set(n),s=!1}function K(){let{extra:o,indices:u}=v,l=o.length/(v.positions.length/3),F=q=>{let W=l>1?Math.round(o[q*l+1]):0,D=l>3?1-o[q*l+3]:0;return h[(W&15)*4]*(1-D)+h[(W>>4)*4]*D>0},L=[];e.bindVertexArray(null);for(let q=0;q<u.length;q+=3)(F(u[q])||F(u[q+1])||F(u[q+2]))&&L.push(u[q],u[q+1],u[q+2]);return P.shells&&(P.shells.buffers.forEach(q=>e.deleteBuffer(q)),e.deleteVertexArray(P.shells.vao)),L.length?X(e,{...v,indices:u instanceof Uint32Array?new Uint32Array(L):new Uint16Array(L)}):null}return{place(o,u,l,F){b[0]=o,b[1]=u,b[2]=l,b[3]=F},scale(o,u,l){x[0]=o,x[1]=u,x[2]=l},tilt(o,u){B[0]=o,B[1]=u},joint(o,u,l,F,L,q,W,D){S[o]={parent:0,pivot:[u,l,F],euler:null,axis:[L,q,W],angle:D,matrix:null},s=!0},angle(o,u){S[o].angle=u,s=!0},comb(o,u,l,F){t[o*3]=u,t[o*3+1]=l,t[o*3+2]=F},skeleton(o){o.forEach(([u,l,F])=>{S[u]={parent:l,pivot:F,euler:[0,0,0],axis:[0,1,0],angle:0,matrix:null}}),s=!0},pose(o,u,l=0,F=0){let L=S[o].euler;L[0]=u,L[1]=l,L[2]=F,S[o].matrix=null,s=!0},orient(o,u){let l=S[o];l.matrix=l.matrix||new Float64Array(9),l.matrix.set(u),s=!0},bone(o){return s&&R(),n.subarray(o*12,o*12+12)},material(o,{color:u,roughness:l=.6,sheen:F=0,glow:L=0,metalness:q=0,translucency:W=0,detail:D=null,fur:U=null}){let d=o*4;r[d]=u[0],r[d+1]=u[1],r[d+2]=u[2],r[d+3]=l,a[d]=F,a[d+1]=L,a[d+2]=q,a[d+3]=W,c.fill(0,d,d+4),h.fill(0,d,d+4),D&&c.set(D,d),U&&h.set(U,d)},setGlow(o,u){a[o*4+1]=u},flash(o,u=1,l=0,F=0){A=o,g[0]=u,g[1]=l,g[2]=F},glow(o){y=o},show(o){z=!o},rim:m,gpu(){P={mesh:X(e,v),program:tt(f),shells:null},I=""},draw(o){if(!P||z||o==="reflection"&&!p||M&&o!=="color")return;let u=o==="shadow"?P.program.shadow:P.program.color,l=u.uniforms;if(s&&R(),e.useProgram(u.program),e.uniform4fv(l.uPlace,b),e.uniform4fv(l.uScale,x),e.uniform2fv(l.uTilt,B),e.uniform4fv(l.uBones,i),e.uniform1f(l.uShell,0),o!=="shadow"&&(e.uniform4fv(l.uColor,r),e.uniform4fv(l.uSurface,a),e.uniform4fv(l.uDetail,c),e.uniform4fv(l.uFur,h),e.uniform3fv(l.uComb,t),e.uniform3fv(l.uTint,g),e.uniform1f(l.uFlash,A),e.uniform1f(l.uGlow,y),e.uniform3fv(l.uRim,m)),w&&e.disable(e.CULL_FACE),M&&e.colorMask(!1,!1,!1,!1),J(e,P.mesh),M&&e.colorMask(!0,!0,!0,!0),k>0&&o==="color"){let F=h.join();if(F!==I&&(I=F,P.shells=K()),P.shells){e.enable(e.SAMPLE_ALPHA_TO_COVERAGE);for(let L=1;L<=k;L++)e.uniform1f(l.uShell,L/k),J(e,P.shells);e.disable(e.SAMPLE_ALPHA_TO_COVERAGE)}}w&&e.enable(e.CULL_FACE)}}}function et(f,v=32,w=.6,k=!0){let M=[],p=[],e=[],b=f.length,x=[];for(let i=0;i<b-1;i++){let n=f[i+1][0]-f[i][0],t=f[i+1][1]-f[i][1],s=Math.hypot(n,t)||1;x.push([t/s,-n/s])}let B=(i,n,t,s)=>{let r=M.length/3;for(let a=0;a<=v;a++){let c=a/v*2*Math.PI,h=Math.cos(c),g=Math.sin(c);M.push(i*h,n,i*g),p.push(t*h,s,t*g)}return r},S=(i,n)=>{for(let t=0;t<v;t++)e.push(i+t,n+t,i+t+1,i+t+1,n+t,n+t+1)};for(let i=0;i<b-1;i++){let n=x[i],t=[i,i+1].map((a,c)=>{let h=x[c?i+1:i-1];if(!h)return n;let g=n[0]*h[0]+n[1]*h[1];if(Math.acos(Math.max(-1,Math.min(1,g)))>w)return n;let m=n[0]+h[0],A=n[1]+h[1],y=Math.hypot(m,A)||1;return[m/y,A/y]}),s=B(f[i][0],f[i][1],t[0][0],t[0][1]),r=B(f[i+1][0],f[i+1][1],t[1][0],t[1][1]);S(s,r)}return[[0,-1],[b-1,1]].forEach(([i,n])=>{let[t,s]=f[i];if(!k||t<=1e-6)return;let r=M.length/3;M.push(0,s,0),p.push(0,n,0);let a=B(t,s,0,n);for(let c=0;c<v;c++)n>0?e.push(r,a+c+1,a+c):e.push(r,a+c,a+c+1)}),Q(M,p,e)}function it(f){let v=[],w=[],k=[],M=[];f.forEach(([e,{at:b=[0,0,0],scale:x=1,turn:B=[0,0,0]}={},S=null])=>{let i=typeof x=="number"?[x,x,x]:x,n=ot(B),t=v.length/3,s=e.positions,r=e.normals;for(let a=0;a<s.length;a+=3){let c=s[a]*i[0],h=s[a+1]*i[1],g=s[a+2]*i[2];v.push(b[0]+n[0]*c+n[1]*h+n[2]*g,b[1]+n[3]*c+n[4]*h+n[5]*g,b[2]+n[6]*c+n[7]*h+n[8]*g);let m=r[a]/i[0],A=r[a+1]/i[1],y=r[a+2]/i[2],z=n[0]*m+n[1]*A+n[2]*y,P=n[3]*m+n[4]*A+n[5]*y,I=n[6]*m+n[7]*A+n[8]*y,R=Math.hypot(z,P,I)||1;w.push(z/R,P/R,I/R),S&&M.push(...S)}e.indices.forEach(a=>k.push(t+a))});let p=Q(v,w,k);return p.extra=M.length?new Float32Array(M):null,p}function lt(f,v,w=16){let k=[],M=[],p=[],e=f.length,b=t=>{let s=f[Math.max(0,t-1)],r=f[Math.min(e-1,t+1)],a=[r[0]-s[0],r[1]-s[1],r[2]-s[2]],c=Math.hypot(...a)||1;return a.map(h=>h/c)},x=(t,s)=>[t[1]*s[2]-t[2]*s[1],t[2]*s[0]-t[0]*s[2],t[0]*s[1]-t[1]*s[0]],B=t=>{let s=Math.hypot(...t)||1;return t.map(r=>r/s)},S=b(0),i=B(x(S,Math.abs(S[1])<.9?[0,1,0]:[1,0,0]));for(let t=0;t<e;t++){let s=b(t),r=x(S,s);if(Math.hypot(...r)>1e-6){let c=B(x(s,i));i=B(x(c,s))}S=s;let a=x(S,i);for(let c=0;c<=w;c++){let h=c/w*2*Math.PI,g=i[0]*Math.cos(h)+a[0]*Math.sin(h),m=i[1]*Math.cos(h)+a[1]*Math.sin(h),A=i[2]*Math.cos(h)+a[2]*Math.sin(h);k.push(f[t][0]+v[t]*g,f[t][1]+v[t]*m,f[t][2]+v[t]*A),M.push(g,m,A)}}for(let t=0;t<e-1;t++)for(let s=0;s<w;s++){let r=t*(w+1)+s,a=r+w+1;p.push(r,r+1,a,r+1,a+1,a)}return[[0,-1],[e-1,1]].forEach(([t,s])=>{let r=k.length/3,a=b(t).map(m=>m*s),c=B(x(a,Math.abs(a[1])<.9?[0,1,0]:[1,0,0])),h=x(a,c),g=5;for(let m=0;m<=g;m++){let A=m/g*(Math.PI/2);for(let y=0;y<=w;y++){let z=y/w*2*Math.PI,P=Math.cos(A),I=(c[0]*Math.cos(z)+h[0]*Math.sin(z))*P+a[0]*Math.sin(A),R=(c[1]*Math.cos(z)+h[1]*Math.sin(z))*P+a[1]*Math.sin(A),K=(c[2]*Math.cos(z)+h[2]*Math.sin(z))*P+a[2]*Math.sin(A);k.push(f[t][0]+v[t]*I,f[t][1]+v[t]*R,f[t][2]+v[t]*K),M.push(I,R,K)}}for(let m=0;m<g;m++)for(let A=0;A<w;A++){let y=r+m*(w+1)+A,z=y+w+1;s>0?p.push(y,y+1,z,y+1,z+1,z):p.push(y,z,y+1,y+1,z,z+1)}}),Q(k,M,p)}function ct(f,v,w=32,k=12){let M=[];for(let p=0;p<=k;p++){let e=-Math.PI/2+p/k*2*Math.PI;M.push([f+v*Math.cos(e),v*Math.sin(e)])}return et(M,w,3.2,!1)}function ht(f,v,w,k,M,p=12,e=10){let b=[[0,0,0]],x=[[0,1,0]],B=0,S=0;for(let r=1;r<=p;r++){let a=w*(r/p);B+=Math.cos(a)*f/p,S+=Math.sin(a)*f/p,b.push([0,B,S]),x.push([0,Math.cos(a),Math.sin(a)])}let i=(r,a)=>{let c=r/p,h=a/e*2-1,g=v*Math.sin(Math.PI*(.1+.9*c))*(1-.15*c),[,m,A]=x[r],y=-A,z=m,P=k*h*h*g+M*g*Math.sin(9*h+7*c)*c;return[h*g,b[r][1]+y*P,b[r][2]+z*P]},n=[],t=[],s=[];for(let r=0;r<=p;r++)for(let a=0;a<=e;a++){let c=i(r,a),h=i(Math.min(p,r+1),a).map((y,z)=>y-i(Math.max(0,r-1),a)[z]),g=i(r,Math.min(e,a+1)).map((y,z)=>y-i(r,Math.max(0,a-1))[z]),m=[h[1]*g[2]-h[2]*g[1],h[2]*g[0]-h[0]*g[2],h[0]*g[1]-h[1]*g[0]],A=Math.hypot(...m)||1;m=m.map(y=>y/A),m[2]<0&&(m=m.map(y=>-y)),n.push(...c),t.push(...m)}for(let r=0;r<p;r++)for(let a=0;a<e;a++){let c=r*(e+1)+a;s.push(c,c+e+1,c+1,c+1,c+e+1,c+e+2)}return{sheet:{positions:new Float32Array(n),normals:new Float32Array(t),indices:new Uint16Array(s),extra:null},spine:b}}function ot([f,v,w]){let[k,M,p,e,b,x]=[Math.cos(f),Math.sin(f),Math.cos(v),Math.sin(v),Math.cos(w),Math.sin(w)];return[b*p,b*e*M-x*k,b*e*k+x*M,x*p,x*e*M+b*k,x*e*k-b*M,-e,p*M,p*k]}function Q(f,v,w){return{positions:new Float32Array(f),normals:new Float32Array(v),indices:f.length/3>65535?new Uint32Array(w):new Uint16Array(w),extra:null}}export{rt as a,et as b,it as c,lt as d,ct as e,ht as f};
+`,Z=new WeakMap;function at(u,m,y){let F=Z.get(u)||new Map,M=`${y?"coat":""}${m}`,d=F.get(M);if(Z.set(u,F),!d||!u.gl.isProgram(d.color.program)){let v=`${m?`#define SKIN
+`:""}${y?`#define COAT
+`:""}`;d=u.program({vertex:v+ot,fragment:v+nt.replace("//SURFACE",()=>m),shadow:!0}),F.set(M,d)}return d}function ct(u,m,{twoSided:y=!1,shells:F=0,mask:M=!1,reflected:d=!0,skin:v="",coat:S=!1,hair:b=null}={}){let{gl:i}=u,P=new Float32Array([0,0,0,0]),a=new Float32Array([1,1,1,0]),l=new Float32Array(2),t=Array.from({length:G},()=>({parent:0,pivot:[0,0,0],euler:null,axis:[0,1,0],angle:0,matrix:null})),c=new Float32Array(G*12),n=new Float64Array(G*12),o=new Float32Array(G*3),r=!0,h=new Float32Array(W*4),g=new Float32Array(W*4),w=new Float32Array(W*4),A=new Float32Array(W*4),p=new Float32Array(3),k=new Float32Array(3),N=0,R=0,_=!1,B=null,X="";function Y(){let e=new Float64Array(9);n.fill(0),n[0]=1,n[5]=1,n[10]=1;for(let f=1;f<G;f++){let s=t[f];if(s.matrix)e.set(s.matrix);else if(s.euler){let[x,E,I]=s.euler,[$,L,C,K,j,H]=[Math.cos(x),Math.sin(x),Math.cos(E),Math.sin(E),Math.cos(I),Math.sin(I)];e.set([j*C,j*K*L-H*$,j*K*$+H*L,H*C,H*K*L+j*$,H*K*$-j*L,-K,C*L,C*$])}else{let[x,E,I]=s.axis,$=Math.cos(s.angle),L=Math.sin(s.angle),C=1-$;e.set([$+x*x*C,x*E*C-I*L,x*I*C+E*L,E*x*C+I*L,$+E*E*C,E*I*C-x*L,I*x*C-E*L,I*E*C+x*L,$+I*I*C])}let[z,T,q]=s.pivot,D=[e[0],e[1],e[2],z-(e[0]*z+e[1]*T+e[2]*q),e[3],e[4],e[5],T-(e[3]*z+e[4]*T+e[5]*q),e[6],e[7],e[8],q-(e[6]*z+e[7]*T+e[8]*q)],O=s.parent*12,U=f*12;for(let x=0;x<3;x++){let E=n[O+x*4],I=n[O+x*4+1],$=n[O+x*4+2];for(let L=0;L<4;L++)n[U+x*4+L]=E*D[L]+I*D[4+L]+$*D[8+L]+(L===3?n[O+x*4+3]:0)}}c.set(n),r=!1}function tt(){let{extra:e,indices:f}=m,s=e.length/(m.positions.length/3),z=q=>{let D=s>1?Math.round(e[q*s+1]):0,O=s>3?1-e[q*s+3]:0;return A[(D&15)*4]*(1-O)+A[(D>>4)*4]*O>0},T=[];i.bindVertexArray(null);for(let q=0;q<f.length;q+=3)(z(f[q])||z(f[q+1])||z(f[q+2]))&&T.push(f[q],f[q+1],f[q+2]);return B.shells&&(B.shells.buffers.forEach(q=>i.deleteBuffer(q)),i.deleteVertexArray(B.shells.vao)),T.length?J(i,{...m,indices:f instanceof Uint32Array?new Uint32Array(T):new Uint16Array(T)}):null}return{place(e,f,s,z){P[0]=e,P[1]=f,P[2]=s,P[3]=z},scale(e,f,s){a[0]=e,a[1]=f,a[2]=s},tilt(e,f){l[0]=e,l[1]=f},joint(e,f,s,z,T,q,D,O){t[e]={parent:0,pivot:[f,s,z],euler:null,axis:[T,q,D],angle:O,matrix:null},r=!0},angle(e,f){t[e].angle=f,r=!0},comb(e,f,s,z){o[e*3]=f,o[e*3+1]=s,o[e*3+2]=z},skeleton(e){e.forEach(([f,s,z])=>{t[f]={parent:s,pivot:z,euler:[0,0,0],axis:[0,1,0],angle:0,matrix:null}}),r=!0},pose(e,f,s=0,z=0){let T=t[e].euler;T[0]=f,T[1]=s,T[2]=z,t[e].matrix=null,r=!0},orient(e,f){let s=t[e];s.matrix=s.matrix||new Float64Array(9),s.matrix.set(f),r=!0},bone(e){return r&&Y(),n.subarray(e*12,e*12+12)},material(e,{color:f,roughness:s=.6,sheen:z=0,glow:T=0,metalness:q=0,translucency:D=0,detail:O=null,fur:U=null}){let x=e*4;h[x]=f[0],h[x+1]=f[1],h[x+2]=f[2],h[x+3]=s,g[x]=z,g[x+1]=T,g[x+2]=q,g[x+3]=D,w.fill(0,x,x+4),A.fill(0,x,x+4),O&&w.set(O,x),U&&A.set(U,x)},setGlow(e,f){g[e*4+1]=f},flash(e,f=1,s=0,z=0){N=e,p[0]=f,p[1]=s,p[2]=z},glow(e){R=e},show(e){_=!e},rim:k,gpu(){B={mesh:J(i,m),program:at(u,v,S),shells:null},X="",b&&b.gpu()},draw(e){if(!B||_||e==="reflection"&&!d||M&&e!=="color")return;let f=e==="shadow"?B.program.shadow:B.program.color,s=f.uniforms;if(r&&Y(),i.useProgram(f.program),i.uniform4fv(s.uPlace,P),i.uniform4fv(s.uScale,a),i.uniform2fv(s.uTilt,l),i.uniform4fv(s.uBones,c),i.uniform1f(s.uShell,0),e!=="shadow"&&(i.uniform4fv(s.uColor,h),i.uniform4fv(s.uSurface,g),i.uniform4fv(s.uDetail,w),i.uniform4fv(s.uFur,A),i.uniform3fv(s.uComb,o),i.uniform3fv(s.uTint,p),i.uniform1f(s.uFlash,N),i.uniform1f(s.uGlow,R),i.uniform3fv(s.uRim,k)),y&&i.disable(i.CULL_FACE),M&&i.colorMask(!1,!1,!1,!1),Q(i,B.mesh),M&&i.colorMask(!0,!0,!0,!0),F>0&&e==="color"){let z=A.join();if(z!==X&&(X=z,B.shells=tt()),B.shells){i.enable(i.SAMPLE_ALPHA_TO_COVERAGE);for(let T=1;T<=F;T++)i.uniform1f(s.uShell,T/F),Q(i,B.shells);i.disable(i.SAMPLE_ALPHA_TO_COVERAGE)}}y&&i.enable(i.CULL_FACE),b&&e!=="shadow"&&b.draw(e,{place:P,scale:a,tilt:l,matrices:c,tint:p,flash:N,glow:R,rim:k})}}}function rt(u,m=32,y=.6,F=!0){let M=[],d=[],v=[],S=u.length,b=[];for(let a=0;a<S-1;a++){let l=u[a+1][0]-u[a][0],t=u[a+1][1]-u[a][1],c=Math.hypot(l,t)||1;b.push([t/c,-l/c])}let i=(a,l,t,c)=>{let n=M.length/3;for(let o=0;o<=m;o++){let r=o/m*2*Math.PI,h=Math.cos(r),g=Math.sin(r);M.push(a*h,l,a*g),d.push(t*h,c,t*g)}return n},P=(a,l)=>{for(let t=0;t<m;t++)v.push(a+t,l+t,a+t+1,a+t+1,l+t,l+t+1)};for(let a=0;a<S-1;a++){let l=b[a],t=[a,a+1].map((o,r)=>{let h=b[r?a+1:a-1];if(!h)return l;let g=l[0]*h[0]+l[1]*h[1];if(Math.acos(Math.max(-1,Math.min(1,g)))>y)return l;let w=l[0]+h[0],A=l[1]+h[1],p=Math.hypot(w,A)||1;return[w/p,A/p]}),c=i(u[a][0],u[a][1],t[0][0],t[0][1]),n=i(u[a+1][0],u[a+1][1],t[1][0],t[1][1]);P(c,n)}return[[0,-1],[S-1,1]].forEach(([a,l])=>{let[t,c]=u[a];if(!F||t<=1e-6)return;let n=M.length/3;M.push(0,c,0),d.push(0,l,0);let o=i(t,c,0,l);for(let r=0;r<m;r++)l>0?v.push(n,o+r+1,o+r):v.push(n,o+r,o+r+1)}),V(M,d,v)}function ft(u){let m=[],y=[],F=[],M=[];u.forEach(([v,{at:S=[0,0,0],scale:b=1,turn:i=[0,0,0]}={},P=null])=>{let a=typeof b=="number"?[b,b,b]:b,l=st(i),t=m.length/3,c=v.positions,n=v.normals;for(let o=0;o<c.length;o+=3){let r=c[o]*a[0],h=c[o+1]*a[1],g=c[o+2]*a[2];m.push(S[0]+l[0]*r+l[1]*h+l[2]*g,S[1]+l[3]*r+l[4]*h+l[5]*g,S[2]+l[6]*r+l[7]*h+l[8]*g);let w=n[o]/a[0],A=n[o+1]/a[1],p=n[o+2]/a[2],k=l[0]*w+l[1]*A+l[2]*p,N=l[3]*w+l[4]*A+l[5]*p,R=l[6]*w+l[7]*A+l[8]*p,_=Math.hypot(k,N,R)||1;y.push(k/_,N/_,R/_),P&&M.push(...P)}v.indices.forEach(o=>F.push(t+o))});let d=V(m,y,F);return d.extra=M.length?new Float32Array(M):null,d}function ut(u,m,y=16){let F=[],M=[],d=[],v=u.length,S=t=>{let c=u[Math.max(0,t-1)],n=u[Math.min(v-1,t+1)],o=[n[0]-c[0],n[1]-c[1],n[2]-c[2]],r=Math.hypot(...o)||1;return o.map(h=>h/r)},b=(t,c)=>[t[1]*c[2]-t[2]*c[1],t[2]*c[0]-t[0]*c[2],t[0]*c[1]-t[1]*c[0]],i=t=>{let c=Math.hypot(...t)||1;return t.map(n=>n/c)},P=S(0),a=i(b(P,Math.abs(P[1])<.9?[0,1,0]:[1,0,0]));for(let t=0;t<v;t++){let c=S(t),n=b(P,c);if(Math.hypot(...n)>1e-6){let r=i(b(c,a));a=i(b(r,c))}P=c;let o=b(P,a);for(let r=0;r<=y;r++){let h=r/y*2*Math.PI,g=a[0]*Math.cos(h)+o[0]*Math.sin(h),w=a[1]*Math.cos(h)+o[1]*Math.sin(h),A=a[2]*Math.cos(h)+o[2]*Math.sin(h);F.push(u[t][0]+m[t]*g,u[t][1]+m[t]*w,u[t][2]+m[t]*A),M.push(g,w,A)}}for(let t=0;t<v-1;t++)for(let c=0;c<y;c++){let n=t*(y+1)+c,o=n+y+1;d.push(n,n+1,o,n+1,o+1,o)}return[[0,-1],[v-1,1]].forEach(([t,c])=>{let n=F.length/3,o=S(t).map(w=>w*c),r=i(b(o,Math.abs(o[1])<.9?[0,1,0]:[1,0,0])),h=b(o,r),g=5;for(let w=0;w<=g;w++){let A=w/g*(Math.PI/2);for(let p=0;p<=y;p++){let k=p/y*2*Math.PI,N=Math.cos(A),R=(r[0]*Math.cos(k)+h[0]*Math.sin(k))*N+o[0]*Math.sin(A),_=(r[1]*Math.cos(k)+h[1]*Math.sin(k))*N+o[1]*Math.sin(A),B=(r[2]*Math.cos(k)+h[2]*Math.sin(k))*N+o[2]*Math.sin(A);F.push(u[t][0]+m[t]*R,u[t][1]+m[t]*_,u[t][2]+m[t]*B),M.push(R,_,B)}}for(let w=0;w<g;w++)for(let A=0;A<y;A++){let p=n+w*(y+1)+A,k=p+y+1;c>0?d.push(p,p+1,k,p+1,k+1,k):d.push(p,k,p+1,p+1,k,k+1)}}),V(F,M,d)}function dt(u,m,y=32,F=12){let M=[];for(let d=0;d<=F;d++){let v=-Math.PI/2+d/F*2*Math.PI;M.push([u+m*Math.cos(v),m*Math.sin(v)])}return rt(M,y,3.2,!1)}function vt(u,m,y,F,M,d=12,v=10){let S=[[0,0,0]],b=[[0,1,0]],i=0,P=0;for(let n=1;n<=d;n++){let o=y*(n/d);i+=Math.cos(o)*u/d,P+=Math.sin(o)*u/d,S.push([0,i,P]),b.push([0,Math.cos(o),Math.sin(o)])}let a=(n,o)=>{let r=n/d,h=o/v*2-1,g=m*Math.sin(Math.PI*(.1+.9*r))*(1-.15*r),[,w,A]=b[n],p=-A,k=w,N=F*h*h*g+M*g*Math.sin(9*h+7*r)*r;return[h*g,S[n][1]+p*N,S[n][2]+k*N]},l=[],t=[],c=[];for(let n=0;n<=d;n++)for(let o=0;o<=v;o++){let r=a(n,o),h=a(Math.min(d,n+1),o).map((p,k)=>p-a(Math.max(0,n-1),o)[k]),g=a(n,Math.min(v,o+1)).map((p,k)=>p-a(n,Math.max(0,o-1))[k]),w=[h[1]*g[2]-h[2]*g[1],h[2]*g[0]-h[0]*g[2],h[0]*g[1]-h[1]*g[0]],A=Math.hypot(...w)||1;w=w.map(p=>p/A),w[2]<0&&(w=w.map(p=>-p)),l.push(...r),t.push(...w)}for(let n=0;n<d;n++)for(let o=0;o<v;o++){let r=n*(v+1)+o;c.push(r,r+v+1,r+1,r+1,r+v+1,r+v+2)}return{sheet:{positions:new Float32Array(l),normals:new Float32Array(t),indices:new Uint16Array(c),extra:null},spine:S}}function st([u,m,y]){let[F,M,d,v,S,b]=[Math.cos(u),Math.sin(u),Math.cos(m),Math.sin(m),Math.cos(y),Math.sin(y)];return[S*d,S*v*M-b*F,S*v*F+b*M,b*d,b*v*M+S*F,b*v*F-S*M,-v,d*M,d*F]}function V(u,m,y){return{positions:new Float32Array(u),normals:new Float32Array(m),indices:u.length/3>65535?new Uint32Array(y):new Uint16Array(y),extra:null}}export{et as a,ct as b,rt as c,ft as d,ut as e,dt as f,vt as g};

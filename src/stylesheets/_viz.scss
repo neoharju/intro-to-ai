@@ -1909,6 +1909,60 @@
   }
 }
 
+// What came of a losing move, over the top of the scene, and the ways on from it.
+.wgc-arena {
+  position: relative;
+}
+
+.wgc-verdict {
+  position: absolute;
+  top: 1.1rem;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem .9rem;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  max-width: calc(100% - 2rem);
+  padding: .55rem .7rem .55rem 1rem;
+  margin: 0 auto;
+  color: var(--ink);
+  background-color: var(--surface);
+  border: 1px solid var(--red);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 24px rgba(15, 23, 42, .16);
+  animation: vz-pop .4s cubic-bezier(.3, 1.3, .5, 1) both;
+
+  &[hidden] {
+    display: none;
+  }
+
+  p {
+    margin: 0;
+    font-size: .9375rem;
+    line-height: 1.4;
+  }
+
+  b {
+    color: var(--red);
+  }
+}
+
+// In the drawing the eater goes over to its food once the boat has left, and the food is gone.
+@media (prefers-reduced-motion: no-preference) {
+  .viz .wgc-scene.is-animated .wgc-scene__token.is-eater { transition-delay: .9s; }
+
+  .viz .wgc-scene .is-eaten > * { transition: transform .5s cubic-bezier(.5, 0, .8, .5) 1.7s, opacity .5s 1.7s; }
+}
+
+.viz .wgc-scene {
+  .wgc-token--g.is-eaten > * { transform: rotate(90deg); opacity: .5; }
+  .wgc-token--c.is-eaten > * { transform: scale(.45); opacity: .5; }
+}
+
 .viz .wgc-graph {
   .wgc-edge {
     stroke-dasharray: 1;
@@ -1930,6 +1984,25 @@
     transform-box: fill-box;
     transform-origin: center;
     animation: vz-pop .35s cubic-bezier(.3, 1.5, .5, 1) both;
+  }
+
+  // A losing move leads out of the diagram.
+  .wgc-edge.is-lost {
+    stroke: var(--red);
+    stroke-dasharray: 3 6;
+    animation: none;
+  }
+
+  .is-lost {
+    rect {
+      fill: var(--surface);
+      stroke: var(--red);
+      stroke-width: 2.5;
+      stroke-dasharray: 5 4;
+    }
+
+    circle { fill: var(--red); }
+    path { stroke: #fff; stroke-width: 2; stroke-linecap: round; }
   }
 }
 

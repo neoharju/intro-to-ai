@@ -108,8 +108,10 @@ export function createVertexArray(gl, attributes, indices = null) {
   return vao;
 }
 
-// A mesh from a geometry (geometry.js): positions at location 0, normals at 1, its `extra` attribute at 2, and
-// per-instance attributes from `instances` ({ buffer, stride, attributes: [{ location, size, offset }] }), if given.
+// A mesh from a geometry (geometry.js): positions at location 0, normals at 1, its `extra` attribute at 2, what its
+// skin is like at each vertex (`skin`, four numbers) at 3 and the way its hair lies (`flow`, a vector) at 4, if it has
+// them, and per-instance attributes from `instances` ({ buffer, stride, attributes: [{ location, size, offset }] }),
+// if given.
 export function createMesh(gl, geometry, instances = null) {
   const positions = createBuffer(gl, gl.ARRAY_BUFFER, geometry.positions);
   const normals = createBuffer(gl, gl.ARRAY_BUFFER, geometry.normals);
@@ -126,6 +128,15 @@ export function createMesh(gl, geometry, instances = null) {
     attributes.push({ buffer: extra, location: 2, size: geometry.extra.length / (geometry.positions.length / 3) });
     buffers.push(extra);
   }
+
+  [[geometry.skin, 3, 4], [geometry.flow, 4, 3]].forEach(([data, location, size]) => {
+    if (data) {
+      const buffer = createBuffer(gl, gl.ARRAY_BUFFER, data);
+
+      attributes.push({ buffer, location, size });
+      buffers.push(buffer);
+    }
+  });
 
   if (instances) {
     instances.attributes.forEach(({ location, size, offset }) => {
