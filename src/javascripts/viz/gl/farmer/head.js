@@ -105,7 +105,7 @@ const carried = mesh => {
   return { ...mesh, field: (x, y, z) => mesh.field(x - EYES[0], y - EYES[1], z - EYES[2]) };
 };
 
-// The meshes of the head, and its field; `over` are the meshes that shade it (the hat).
+// The meshes of the head, the eyes by themselves, and its field; `over` are the meshes that shade it (the hat).
 export function head(over) {
   // (The face is finer than the back of the head; they meet before the ears, on the same surface.)
   const [skull, back] = [0.0024, 0.005].map(step => carried(sculpt({ shapes: headShapes(), step, skeleton: SKELETON })));
@@ -139,13 +139,16 @@ export function head(over) {
   ];
   const cells = cellsOf([...parts, ...over], 0.0036);
 
+  const isEye = mesh => mesh.extra[1] === 3;
+
   return {
     field: skull.field,
-    meshes: parts.map(mesh => {
+    meshes: parts.filter(mesh => !isEye(mesh)).map(mesh => {
       const open = openness(mesh, cells, { reach: 14 }).map(v => Math.max(0.3, v));
 
-      return { ...mesh, open, skin: mesh.skin ?? complexion(mesh, open) };
+      return { ...mesh, open, skin: complexion(mesh, open) };
     }),
+    eyes: parts.filter(isEye),
   };
 }
 

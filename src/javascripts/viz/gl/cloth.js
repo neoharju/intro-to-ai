@@ -2,7 +2,7 @@
 // larger, cut open where it ends (clip), and then falls (drape): its threads are longer than the way they have to go
 // (`slack`), so it buckles into folds where real clothes have too much length, over a shoe, behind a knee, above a belt,
 // and it hangs from where it is held. This is position-based dynamics (Müller and others, 2007): each edge of the mesh
-// keeps its length, sharp folds are smoothed out, the body stays inside. It is done once, when the figure is made, on a
+// keeps its length, sharp folds are smoothed out, the body stays inside. It is done once, when the site is built, on a
 // mesh just fine enough for the folds, which is then made finer and smooth (refine) and turned in at its edges (hem).
 
 // The direction in which a field (sculpt.js) grows at a point (a unit vector), and how fast.

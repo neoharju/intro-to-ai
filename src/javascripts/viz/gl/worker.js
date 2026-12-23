@@ -6,7 +6,8 @@
 // The same module runs on the page in a browser whose workers cannot draw (host.js imports it and calls
 // createRuntime): then the figures are drawn on the page's own thread, with the same code.
 //
-// The scene of each figure is a module of its own (scenes/*.js), loaded when its figure is built. Messages:
+// The scene of each figure is a module of its own (scenes/*.js), loaded when its figure is built. A scene that needs
+// more than its code (the river: its models) exports load(), and gets what comes of it when it is made. Messages:
 //
 //   to here:   create { id, canvas, scene, width, height, ratio, colors, dark, still, font, init, debug },
 //              resize { id, width, height, ratio }, visible { id, visible }, theme { id, colors, dark },
@@ -121,10 +122,12 @@ export function createRuntime(post) {
     atlas = atlas || createAtlas(message.font);
 
     try {
-      const [module, glyphs] = await Promise.all([SCENES[message.scene](), atlas]);
+      // (A scene may have something to load of its own: its models.)
+      const scene = SCENES[message.scene]().then(async module => [module, module.load ? await module.load() : null]);
+      const [[module, loaded], glyphs] = await Promise.all([scene, atlas]);
 
       if (engines.get(id) === engine) {
-        engine.start(module, glyphs, message.init);
+        await engine.start(module, glyphs, message.init, loaded);
         schedule();
       }
     } catch (error) {

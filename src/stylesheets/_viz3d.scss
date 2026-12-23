@@ -1,8 +1,26 @@
 // The 3D figures (src/javascripts/viz/gl/): a canvas that a worker draws into, inside the figure's stage. The scene's
 // floor and background are the colour of the stage (environment.js), so the canvas fades in over an empty stage of
-// the same colour when its first frame is ready.
+// the same colour when its first frame is ready; or, for a scene that takes a moment to start, over a picture of that
+// frame.
 .vz-gl {
   overflow: hidden;
+
+  &.is-waiting {
+    display: grid;
+  }
+
+  &.is-waiting > &__still,
+  &.is-waiting > &__canvas {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  &__still {
+    display: block;
+    width: 100%;
+    border-radius: .625rem;
+    object-fit: cover;
+  }
 
   &__canvas {
     display: block;

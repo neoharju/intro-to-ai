@@ -152,13 +152,14 @@ export function createMesh(gl, geometry, instances = null) {
   };
 }
 
-export function drawMesh(gl, mesh, instances = 0) {
+// Draws a mesh, or so many copies of it; or only its first `count` indices.
+export function drawMesh(gl, mesh, instances = 0, count = mesh.count) {
   gl.bindVertexArray(mesh.vao);
 
   if (instances) {
-    gl.drawElementsInstanced(gl.TRIANGLES, mesh.count, mesh.type, 0, instances);
+    gl.drawElementsInstanced(gl.TRIANGLES, count, mesh.type, 0, instances);
   } else {
-    gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
+    gl.drawElements(gl.TRIANGLES, count, mesh.type, 0);
   }
 }
 

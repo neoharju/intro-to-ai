@@ -10,6 +10,10 @@
 // (worker.js imported here, on a new canvas); where the page has no WebGL 2 either, or a shader does not compile,
 // the figure draws its 2D picture instead (options.onFallback).
 //
+// A scene that takes a moment to start (options.still) starts, and loads what it needs, only when the reader is within two
+// screens of it, and has a picture of its first frame (javascripts/stills/, made by scripts/stills.mjs) in its place until
+// it is there; then it fades in over the picture. What the reader does meanwhile waits in the queue.
+//
 // Everything ends with the page view: the worker is terminated, and the observers and listeners are removed.
 import { onPageEnd, pageSignal } from '../../page';
 
@@ -27,6 +31,9 @@ function setting(key) {
   }
 }
 
+// Below this width (CSS pixels) a scene's still picture is the narrow one.
+const NARROW = 520;
+
 // Off in production: introai-gl-debug = 1 in localStorage records the worker's frame times (window.IntroAI.gl);
 // introai-gl-mode = page draws on the page's thread instead of the worker, to compare the two.
 const DEBUG = setting('introai-gl-debug') === '1';
@@ -43,7 +50,7 @@ function current() {
   }
 
   const signal = pageSignal();
-  const state = { signal, figures: new Map(), worker: null, page: null, debug: new Map() };
+  const state = { signal, figures: new Map(), worker: null, broken: false, page: null, debug: new Map() };
 
   view = state;
   onPageEnd(() => {
@@ -110,9 +117,10 @@ function workerOf(state) {
 
     worker.onmessage = event => deliver(state, event.data);
     // The worker did not start (an old browser without module workers, or the file is missing): its figures
-    // move to the page.
+    // move to the page, and those that start later start there.
     worker.onerror = event => {
       event.preventDefault();
+      state.broken = true;
       state.figures.forEach(figure => {
         if (figure.mode === 'worker') {
           figure.onPage();
@@ -143,7 +151,7 @@ function fontUrl() {
   return link ? link.href : '';
 }
 
-// Builds a 3D figure in `stage` (a .vz-stage): options are { scene, label, aspect, minHeight, maxHeight, init,
+// Builds a 3D figure in `stage` (a .vz-stage): options are { scene, label, aspect, minHeight, maxHeight, init, still,
 // colors, dark, onMessage, onFallback }. Returns { send(message), theme(colors, dark) }.
 export function attach(stage, options) {
   const state = current();
@@ -155,6 +163,7 @@ export function attach(stage, options) {
   let colors = options.colors;
   let dark = options.dark;
   let queue = [];
+  let still = null;
 
   const figure = {
     id,
@@ -166,6 +175,26 @@ export function attach(stage, options) {
   };
 
   state.figures.set(id, figure);
+
+  // The picture of the first frame: of this theme, and of a narrow or a wide scene.
+  function picture() {
+    const place = `../stills/${options.still}-${dark ? 'dark' : 'light'}${size.width < NARROW ? '-narrow' : ''}.webp`;
+    const { href } = new URL(place, BASE);
+
+    still.style.height = `${size.height}px`;
+
+    if (still.src !== href) {
+      still.src = href;
+    }
+  }
+
+  function clear() {
+    if (still) {
+      still.remove();
+      stage.classList.remove('is-waiting');
+      still = null;
+    }
+  }
 
   function makeCanvas() {
     const next = document.createElement('canvas');
@@ -198,6 +227,11 @@ export function attach(stage, options) {
 
     canvas.style.height = `${height}px`;
     size = { width, height };
+
+    if (still) {
+      picture();
+    }
+
     figure.post({ type: 'resize', id, width, height, ratio: Math.min(2, window.devicePixelRatio || 1) });
   }
 
@@ -264,6 +298,7 @@ export function attach(stage, options) {
     figure.mode = 'flat';
     figure.post = () => {};
     stop();
+    clear();
     canvas.remove();
     state.figures.delete(id);
     options.onFallback();
@@ -272,6 +307,8 @@ export function attach(stage, options) {
   function receive(message) {
     if (message.type === 'ready') {
       canvas.classList.add('is-ready');
+      // (Once the canvas has faded in: _viz3d.scss.)
+      setTimeout(clear, 700);
     } else if (message.type === 'scene') {
       options.onMessage(message.message);
     } else if (message.type === 'fail') {
@@ -333,8 +370,11 @@ export function attach(stage, options) {
       event.preventDefault();
 
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1);
+      const rect = target.getBoundingClientRect();
 
-      figure.post({ type: 'input', id, kind: 'wheel', delta, t: event.timeStamp });
+      figure.post({
+        type: 'input', id, kind: 'wheel', delta, x: event.clientX - rect.left, y: event.clientY - rect.top, t: event.timeStamp,
+      });
     }, { ...on, passive: false });
 
     target.addEventListener('keydown', event => {
@@ -351,13 +391,38 @@ export function attach(stage, options) {
     }
   }
 
+  if (options.still) {
+    still = document.createElement('img');
+    still.className = 'vz-gl__still';
+    still.alt = '';
+    still.loading = 'lazy';
+    stage.classList.add('is-waiting');
+    stage.append(still);
+  }
+
   figure.post = queued;
   makeCanvas();
 
-  if (!ON_PAGE && typeof Worker === 'function' && canvas.transferControlToOffscreen) {
-    inWorker();
+  const start = () => {
+    if (!ON_PAGE && !state.broken && typeof Worker === 'function' && canvas.transferControlToOffscreen) {
+      inWorker();
+    } else {
+      onPage(false);
+    }
+  };
+
+  if (still && 'IntersectionObserver' in window) {
+    const near = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        near.disconnect();
+        start();
+      }
+    }, { rootMargin: '200% 0px' });
+
+    near.observe(stage);
+    onPageEnd(() => near.disconnect());
   } else {
-    onPage(false);
+    start();
   }
 
   if ('ResizeObserver' in window) {
@@ -393,6 +458,11 @@ export function attach(stage, options) {
     theme(nextColors, nextDark) {
       colors = nextColors;
       dark = nextDark;
+
+      if (still) {
+        picture();
+      }
+
       figure.post({ type: 'theme', id, colors, dark });
     },
   };
