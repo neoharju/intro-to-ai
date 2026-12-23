@@ -157,7 +157,7 @@ export const WOLF = {
       // Tawny legs, a dark stripe down the front of each foreleg, cream paws.
       ...sides(P(C([0.076, 0.42, 0.27], [0.076, 0, 0.3], [0.07, 0.07]), { material: 10, soft: 0.05, ragged: 0.015 }), [5, 6], [7, 8]),
       ...sides(P(C([0.09, 0.42, -0.3], [0.08, 0, -0.4], [0.07, 0.07]), { material: 10, soft: 0.05, ragged: 0.015 }), [9, 10, 13], [11, 12, 14]),
-      ...sides(P(C([0.076, 0.36, 0.305], [0.076, 0.15, 0.31], [0.014, 0.012]), { material: 11, soft: 0.006, ragged: 0.004 }), [5], [7]),
+      ...sides(P(C([0.076, 0.37, 0.3], [0.076, 0.16, 0.308], [0.024, 0.02]), { material: 11, soft: 0.012, ragged: 0.004 }), [5], [7]),
       ...sides(P(E([0.075, 0.03, 0.318], [0.04, 0.035, 0.05]), { material: 9, soft: 0.015 }), [6], [8]),
       ...sides(P(E([0.08, 0.03, -0.386], [0.04, 0.035, 0.05]), { material: 9, soft: 0.015 }), [13], [14]),
       // The face: short fur, longer towards the neck; cream round the mouth and on the cheeks, a darker bridge to
