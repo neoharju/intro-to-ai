@@ -9,11 +9,12 @@
 // The river is a simulation on the GPU: the height of its surface is a wave equation integrated on a grid of 64 x 96
 // half floats, two textures in turn (one step a 60th of a second), carried downstream by the current. The boat
 // pushes a wake into it as it rows, the oars dip, the pieces splash as they hop in and out, now and then a fish leaps
-// out of the water and dives back in, and the waves reflect from the banks. The water's surface is displaced by that
-// height and lit with its slope, over waves of finer detail, and the water lilies ride it, tilting with the waves
-// that pass under them. The banks are covered in thousands of blades of grass and reeds, instanced, swaying in the
-// wind, with stones along the water's edge, cattails, bushes and flowers; the front of the diorama is cut away to
-// show the water's depth and the sand of its bed.
+// out of the water and dives back in, and the waves reflect from the banks; where the water is disturbed it leaves
+// foam, which drifts downstream and fades. The water's surface is displaced by that height and lit with its slope,
+// over waves of finer detail, and the water lilies ride it, tilting with the waves that pass under them. The banks
+// are covered in thousands of blades of grass and reeds, instanced, swaying in the wind, with stones along the
+// water's edge, cattails, bushes and flowers; the front of the diorama is cut away to show the water's depth and the
+// sand of its bed. At night (the dark theme) fireflies blink over it, and by day pollen drifts in the light.
 //
 // The puzzle itself stays on the page (river-core.js, the code of the 2D figure); the scene is told each new state.
 // A tap on a piece on the farmer's bank, or on the boat, asks the page to make that move.
@@ -25,7 +26,7 @@ import { BOAT, CABBAGE, FARMER, FISH, GOAT, WOLF, lilyMesh, riverside } from '..
 import { createFigure } from '../figures';
 import { grid, quad, roundedBox } from '../geometry';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from '../gpu';
-import { linearRgb } from '../math';
+import { linearRgb, srgbRgb } from '../math';
 import { FULLSCREEN, HEADER } from '../shaders';
 
 const HALF_W = 0.95;
@@ -67,6 +68,7 @@ const SOURCES = 6;
 const WAVE_HEIGHT = 0.35;
 const BLADES = 2300;
 const REEDS = 240;
+const FLIES = 28;
 // A fish's leap, in seconds.
 const LEAP = 0.8;
 // The water lilies: x, z, radius, turn, and whether a flower sits on the pad; upstream, clear of the boat and its
@@ -594,6 +596,46 @@ void main() {
 }
 `;
 
+// Fireflies (or by day, pollen): points that wander about their homes, facing the camera, and blink.
+const FLY_VERTEX = `
+layout(location = 0) in vec3 aPosition;
+layout(location = 3) in vec4 aFly;
+uniform float uTime;
+uniform float uSize;
+uniform float uBlink;
+out vec2 vCorner;
+out float vGlow;
+
+void main() {
+  float t = uTime * 0.3 + aFly.w * 6.2831853;
+  vec3 centre = vec3(aFly.x + 0.22 * sin(t * 1.3) + 0.08 * sin(t * 3.1 + 1.0), aFly.z + 0.05 * sin(t * 2.3),
+    aFly.y + 0.22 * cos(t * 1.1) + 0.08 * cos(t * 2.7));
+  vec3 right = vec3(uView[0][0], uView[1][0], uView[2][0]);
+  vec3 up = vec3(uView[0][1], uView[1][1], uView[2][1]);
+
+  vGlow = mix(0.8, 0.15 + 0.85 * pow(max(0.0, sin(uTime * (1.1 + aFly.w * 0.8) + aFly.w * 40.0)), 4.0), uBlink);
+  vCorner = aPosition.xz;
+  gl_Position = uViewProj * vec4(centre + (right * aPosition.x + up * aPosition.z) * uSize, 1.0);
+}
+`;
+
+// Premultiplied: a glow that adds light (alpha 0) or a mote that covers what is behind it (alpha 1).
+const FLY_FRAGMENT = `
+in vec2 vCorner;
+in float vGlow;
+uniform vec4 uColor;
+
+void main() {
+  float a = exp(-dot(vCorner, vCorner) * 5.0) * vGlow;
+
+  if (a < 0.01) {
+    discard;
+  }
+
+  writeColor(uColor.rgb * a, a * uColor.a);
+}
+`;
+
 // --- The scene -------------------------------------------------------------------------------------------------------
 
 const easeInOut = t => t * t * (3 - 2 * t);
@@ -622,7 +664,9 @@ export default function createRiverScene(engine, init) {
   const waterGeometry = grid(64);
   const tags = engine.text.batch(32);
   const ground = engine.text.batch(24);
-  const tagDraw = { world: true, right: new Float32Array([1, 0, 0]), up: new Float32Array([0, 1, 0]), halo: new Float32Array(4), haloWidth: 0.16 };
+  // The tags over the characters are flat on the screen, a size in pixels that reads on a phone as on a desk.
+  const tagDraw = { world: false, screenWidth: 1, screenHeight: 1, halo: new Float32Array(4), haloWidth: 0.2 };
+  const tagColor = Object.fromEntries([...ITEMS, 'ink'].map(key => [key, new Float32Array(3)]));
   const groundDraw = { world: true, right: new Float32Array([1, 0, 0]), up: new Float32Array([0, 0, -1]), halo: new Float32Array(4), haloWidth: 0 };
   const river = new Float32Array([HALF_W + 0.07, HALF_L, LEVEL, 0]);
   const sources = new Float32Array(SOURCES * 4);
@@ -630,6 +674,7 @@ export default function createRiverScene(engine, init) {
   const blades = new Float32Array(BLADES * 2 * 8);
   const reeds = new Float32Array(REEDS * 2 * 8);
   const lilies = new Float32Array(LILIES.flat());
+  const flies = new Float32Array(FLIES * 4);
   const random = seeded(23);
   // The fish's leap: when it started, from where and which way.
   const leap = { start: -10, x: 0, z: 0, heading: 0, splashed: true };
@@ -733,6 +778,14 @@ export default function createRiverScene(engine, init) {
         }
       }
     }
+
+    // The fireflies' homes: over both banks and the river, a little above the grass.
+    for (let i = 0; i < FLIES; i++) {
+      flies[i * 4] = (random() - 0.5) * 2 * (BANK_X + BANK_HX - 0.3);
+      flies[i * 4 + 1] = (random() - 0.5) * 2 * (HALF_L - 0.25);
+      flies[i * 4 + 2] = 0.14 + random() * 0.42;
+      flies[i * 4 + 3] = random();
+    }
   }());
 
   // Bare patches under the eight places where the characters stand.
@@ -779,8 +832,10 @@ export default function createRiverScene(engine, init) {
     }
 
     linearRgb(colors.red, c.red);
-    linearRgb(dark ? colors.surface : colors.surface2, tagDraw.halo);
+    srgbRgb(dark ? colors.surface : colors.surface2, tagDraw.halo);
     tagDraw.halo[3] = 0.92;
+    ITEMS.forEach(item => srgbRgb(colour(item, '#888888'), tagColor[item]));
+    srgbRgb(dark ? colors.text : colors.ink, tagColor.ink);
     c.ink = lin(dark ? colors.text : colors.ink);
     c.item = Object.fromEntries(ITEMS.map(item => [item, lin(colour(item, '#888888'))]));
     c.warm = lin(colors.yellow);
@@ -804,10 +859,11 @@ export default function createRiverScene(engine, init) {
     figures.g.material(6, { color: lin('#e0b24a'), roughness: 0.28, metalness: 1 });
     figures.g.material(7, { color: lin('#e3a19a'), roughness: 0.6 });
 
-    figures.c.material(0, { color: mixed(lin('#cfe3a2'), c.item.c, 0.15), roughness: 0.55, translucency: 0.15 });
-    figures.c.material(1, { color: mixed(lin('#7fb069'), c.item.c, 0.2), roughness: 0.5, translucency: 0.3 });
-    figures.c.material(2, { color: mixed(lin('#3f7d3a'), c.item.c, 0.2), roughness: 0.55, translucency: 0.3 });
-    figures.c.material(3, { color: lin('#dcebbd'), roughness: 0.55 });
+    // The cabbage in natural greens (a tenth of the palette's), matte, a little light coming through its leaves.
+    figures.c.material(0, { color: mixed(lin('#c9df98'), c.item.c, 0.1), roughness: 0.7, translucency: 0.15 });
+    figures.c.material(1, { color: mixed(lin('#78a95c'), c.item.c, 0.1), roughness: 0.8, translucency: 0.3 });
+    figures.c.material(2, { color: mixed(lin('#3d7434'), c.item.c, 0.1), roughness: 0.8, translucency: 0.3 });
+    figures.c.material(3, { color: lin('#d6e6b4'), roughness: 0.7 });
 
     figures.f.material(0, { color: lin(dark ? '#d9a17c' : '#eab18a'), roughness: 0.6, sheen: 0.15 });
     figures.f.material(1, { color: c.item.f, roughness: 0.75, sheen: 0.3 });
@@ -856,6 +912,9 @@ export default function createRiverScene(engine, init) {
     const rim = dark ? [0.05, 0.08, 0.16] : [0, 0, 0];
 
     [...Object.values(figures), boat, fish, scenery].forEach(figure => figure.rim.set(rim));
+    // Thin leaves are seen edge-on so often that a rim light turns them pale: none on the cabbage.
+    figures.c.rim.fill(0);
+    writeGround();
     engine.fog = dark ? 0.02 : 0;
     changed = true;
   }
@@ -1007,7 +1066,6 @@ export default function createRiverScene(engine, init) {
 
     pose(boatY);
     swim();
-    writeLabels();
     lights();
   }
 
@@ -1125,21 +1183,34 @@ export default function createRiverScene(engine, init) {
     }
   }
 
-  function writeLabels() {
+  // Over each character its letter (as in the states of the diagram) and its name under it, in pixels; on a phone's
+  // narrow scene, where the names would crowd the characters, the letter alone.
+  function writeTags() {
+    const ratio = engine.ratio;
+    const named = engine.width >= 520;
+
     tags.clear();
-    ground.clear();
 
     for (let k = 0; k < ITEMS.length; k++) {
       const item = ITEMS[k];
       const p = at[item];
+      const y = p[1] + TOP[item] + 0.05;
 
-      // Its letter (as in the states of the diagram), and its name under it.
-      tags.text(item, p[0], p[1] + TOP[item] + 0.21, p[2], 0.19, c.item[item], 0.5, -0.36, 1);
-      tags.text(NAMES[item], p[0], p[1] + TOP[item] + 0.075, p[2], 0.095, c.ink, 0.5, -0.36, 0.85);
+      tags.text(item, p[0], y, p[2], 17 * ratio, tagColor[item], 0.5, named ? 0.95 : 0.2, 1);
+
+      if (named) {
+        tags.text(NAMES[item], p[0], y, p[2], 11 * ratio, tagColor.ink, 0.5, 0.15, 0.9);
+      }
     }
+  }
 
-    ground.text('left bank', -BANK_X - 0.05, 0.004, HALF_L - 0.24, 0.16, c.ink, 0.5, -0.36, engine.dark ? 0.65 : 0.5);
-    ground.text('right bank', BANK_X + 0.05, 0.004, HALF_L - 0.24, 0.16, c.ink, 0.5, -0.36, engine.dark ? 0.65 : 0.5);
+  // The banks' names, on the grass at the front.
+  function writeGround() {
+    const alpha = engine.dark ? 0.65 : 0.5;
+
+    ground.clear();
+    ground.text('left bank', -BANK_X - 0.05, 0.004, HALF_L - 0.24, 0.16, c.ink, 0.5, -0.36, alpha);
+    ground.text('right bank', BANK_X + 0.05, 0.004, HALF_L - 0.24, 0.16, c.ink, 0.5, -0.36, alpha);
   }
 
   // How far along a ray (origin o, unit direction d) it enters a sphere, or Infinity.
@@ -1340,6 +1411,12 @@ export default function createRiverScene(engine, init) {
           program: engine.program({ vertex: LILY_VERTEX, fragment: LILY_FRAGMENT, samplers: { uWaves: 4 } }),
         },
         side: { mesh: createMesh(gl, quad()), program: engine.program({ vertex: SIDE_VERTEX, fragment: SIDE_FRAGMENT }) },
+        flies: {
+          mesh: createMesh(gl, quad(), {
+            buffer: createBuffer(gl, gl.ARRAY_BUFFER, flies), stride: 16, attributes: [{ location: 3, size: 4, offset: 0 }],
+          }),
+          program: engine.program({ vertex: FLY_VERTEX, fragment: FLY_FRAGMENT }),
+        },
         // A texture of zero height, for the water where there is no simulation.
         flat: createTexture(gl, { width: 1, height: 1, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(4) }),
       };
@@ -1530,12 +1607,34 @@ export default function createRiverScene(engine, init) {
       drawMesh(gl, gpu.side.mesh);
       gl.enable(gl.CULL_FACE);
 
+      // The fireflies at night, adding light (and blooming); pollen by day.
+      const fly = gpu.flies.program.color;
+      const dark = engine.dark;
+
+      gl.useProgram(fly.program);
+      gl.uniform1f(fly.uniforms.uTime, engine.still ? 0 : time);
+      gl.uniform1f(fly.uniforms.uSize, dark ? 0.04 : 0.018);
+      gl.uniform1f(fly.uniforms.uBlink, dark && !engine.still ? 1 : 0);
+      gl.uniform4f(fly.uniforms.uColor, dark ? 2.2 : 1, dark ? 2.6 : 0.98, dark ? 0.7 : 0.9, dark ? 0 : 0.75);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.disable(gl.CULL_FACE);
+      drawMesh(gl, gpu.flies.mesh, FLIES);
+      gl.enable(gl.CULL_FACE);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+
       const a = engine.camera.azimuth;
 
-      tagDraw.right[0] = Math.cos(a); tagDraw.right[2] = -Math.sin(a);
       groundDraw.right[0] = Math.cos(a); groundDraw.right[2] = -Math.sin(a);
       groundDraw.up[0] = -Math.sin(a); groundDraw.up[2] = -Math.cos(a);
       ground.draw(groundDraw);
+    },
+    overlay(width, height) {
+      writeTags();
+      tagDraw.screenWidth = width;
+      tagDraw.screenHeight = height;
       tags.draw(tagDraw);
     },
     resize() {

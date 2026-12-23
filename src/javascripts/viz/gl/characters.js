@@ -85,33 +85,33 @@ export const GOAT = {
   },
 };
 
-// The cabbage: a pale heart wrapped in leaves, the inner ones curling over it and the outer ones larger and opening
-// out, each with a pale midrib. Joint 1 is the ring of outer leaves (they shiver). Materials: 0 heart, 1 inner leaves,
-// 2 outer leaves, 3 midribs and stalk.
+// The cabbage: a round, pale heart wrapped in leaves, the inner ones curling over it and the outer ones larger,
+// cupped round it and opening a little at the top, each with a pale midrib. Joint 1 is the ring of outer leaves (they
+// shiver). Materials: 0 heart, 1 inner leaves, 2 outer leaves, 3 midribs and stalk.
 export const CABBAGE = {
   joints: { leaves: [0, 0.03, 0, 0, 1, 0] },
   mesh() {
     const parts = [
-      [ball, { at: [0, 0.13, 0], scale: [0.075, 0.072, 0.075] }, [0, 0]],
+      [ball, { at: [0, 0.112, 0], scale: [0.084, 0.08, 0.084] }, [0, 0]],
       [tube([[0, 0.03, 0], [0, 0.0, 0]], [0.034, 0.03]), {}, [0, 3]],
     ];
-    const inner = leaf(0.15, 0.09, -0.9, -0.35, 0.05);
-    const outer = leaf(0.2, 0.125, 1.25, -0.42, 0.09);
+    const inner = leaf(0.15, 0.1, -0.75, -0.3, 0.04);
+    const outer = leaf(0.17, 0.13, 0.55, -0.45, 0.08);
 
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * 2 * Math.PI + 0.35;
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * 2 * Math.PI + 0.3;
 
-      parts.push([inner.sheet, { at: [Math.sin(a) * 0.055, 0.04, Math.cos(a) * 0.055], turn: [0, a, 0] }, [0, 1]]);
+      parts.push([inner.sheet, { at: [Math.sin(a) * 0.07, 0.035, Math.cos(a) * 0.07], turn: [0, a, 0] }, [0, 1]]);
     }
 
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * 2 * Math.PI;
-      const at = [Math.sin(a) * 0.075, 0.02, Math.cos(a) * 0.075];
+      const at = [Math.sin(a) * 0.088, 0.012, Math.cos(a) * 0.088];
+      const rib = outer.spine.slice(0, 10);
 
       parts.push(
-        [outer.sheet, { at, turn: [0, a, 0] }, [1, 2]],
-        [tube(outer.spine.slice(0, 10).map(([x, y, z]) => [x, y, z + 0.004]), outer.spine.slice(0, 10).map((p, i) => 0.006 * (1 - i / 11)), 6),
-          { at, turn: [0, a, 0] }, [1, 3]],
+        [outer.sheet, { at, turn: [0.12, a, 0] }, [1, 2]],
+        [tube(rib.map(([x, y, z]) => [x, y, z + 0.004]), rib.map((p, i) => 0.006 * (1 - i / 11)), 6), { at, turn: [0.12, a, 0] }, [1, 3]],
       );
     }
 
