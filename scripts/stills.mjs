@@ -1,7 +1,8 @@
 // The pictures that stand in for a 3D scene while it starts (src/javascripts/viz/gl/host.js): its first frame, by day and by
 // night, wide and narrow, in javascripts/stills/.
 //
-//   npm run stills          draws them again from the built site, once a change of the scene is final
+//   npm run stills          draws them again from the built site, once a change of the scene is final (and then runs
+//                           sync.mjs: the service worker's version changes with them)
 //
 // Each is taken from the scene itself on its page, in Chromium (Playwright, a dev dependency; CHROMIUM_PATH=... uses another
 // one), which needs a GPU: without WebGL 2 there is no scene, and the script says so.
