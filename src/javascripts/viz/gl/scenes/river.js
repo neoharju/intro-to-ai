@@ -24,9 +24,9 @@
 // through a fine grid of it, each cell's brightness the ratio of its area before and after, Evan Wallace's method),
 // and shadowed by the boat; the water absorbs red first, so the bed turns green and dark with depth, and Fresnel's
 // law weighs the reflection against what is seen through. The banks are a heightfield of meadow, mud and pebbles at
-// the waterline, with thousands of blades of grass and reeds swaying in the wind, stones, cattails, bushes,
-// flowers, trees, and water lilies riding the waves; at night (the dark theme) fireflies blink over the river, and
-// by day pollen drifts. The ground fades into the page at its edges.
+// the waterline, with thousands of blades of grass and reeds swaying in the wind, stones, cattails, flowers, oaks
+// and bushes (foliage.js), and water lilies riding the waves; at night (the dark theme) fireflies blink over the
+// river, and by day pollen drifts. The ground fades into the page at its edges.
 //
 // The puzzle itself stays on the page (river-core.js, the code of the 2D figure); the scene is told each new state.
 // A tap on a character on the farmer's bank, or on the boat, asks the page to make that move.
@@ -37,13 +37,14 @@
 // has been eaten).
 import { GOAL, ITEMS, meals, moves, side } from '../../river-core';
 import { CABBAGE } from '../cabbage';
-import { BOAT, FISH, HULL, OAR, ROWING, lilyMesh, oarlock, riverside, trees } from '../characters';
+import { BOAT, FISH, HULL, OAR, ROWING, lilyMesh, oarlock, riverside } from '../characters';
 import { FARMER } from '../farmer';
 import { createFigure } from '../figures';
 import { GOAT } from '../goat';
 import { BITES, planMeal } from '../meal';
 import { ankleOf, bow, jump, legTo, pace, reach, stride } from '../motion';
 import { quad } from '../geometry';
+import { createGrove } from '../foliage';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from '../gpu';
 import { linearRgb, srgbRgb } from '../math';
 import { FRAME, FULLSCREEN, HEADER } from '../shaders';
@@ -357,8 +358,8 @@ const SCENERY = (function layout() {
       }
     });
 
-    bushes.push([s * 2.85, ground(s * 2.85, -1.05), -1.05, 0.2], [s * 1.9, ground(s * 1.9, -1.55), -1.55, 0.15],
-      [s * 3.1, ground(s * 3.1, 1.4), 1.4, 0.18]);
+    bushes.push([s * 3.2, ground(s * 3.2, -1.2), -1.2, 0.3], [s * 2.15, ground(s * 2.15, -2.05), -2.05, 0.24],
+      [s * 3.15, ground(s * 3.15, 1.35), 1.35, 0.27]);
 
     for (let k = 0, tries = 0; k < 26 && tries < 900; tries++) {
       const x = s * (W + 0.35 + random() * 1.9);
@@ -372,9 +373,11 @@ const SCENERY = (function layout() {
     }
   }
 
-  const grove = [[-2.95, -1.75, 2.1, 0.08, 0.5], [-1.85, -2.55, 1.75, 0.06, 2.1], [-3.75, -0.35, 1.95, 0.1, 4.4],
-    [2.8, -1.95, 2.3, 0.07, 3.2], [3.55, -0.55, 1.85, 0.09, 1.3], [1.95, -2.85, 1.6, 0.05, 5.2]]
-    .map(([x, z, height, lean, turn]) => [x, ground(x, z), z, height, lean, turn]);
+  // The trees, oaks of four to seven metres: [x, z, height, lean, turn]. Those at the back stand in the mist into which
+  // the ground fades (the last number: how deep).
+  const grove = [[-3.4, -2.1, 2.9, 0.08, 0.5], [-1.95, -3.1, 2.0, 0.06, 2.1], [-4.2, -0.3, 2.5, 0.1, 4.4],
+    [3.05, -2.2, 3.1, 0.07, 3.2], [4.1, -0.6, 2.5, 0.09, 1.3], [2.0, -3.3, 1.9, 0.05, 5.2]]
+    .map(([x, z, height, lean, turn]) => [x, ground(x, z), z, height, lean, turn, 1 - smoothstep(0, FADE_FAR, z - Z0)]);
 
   return { stones, cattails, bushes, flowers, grove };
 }());
@@ -436,7 +439,8 @@ float noise(vec2 p) {
 }
 `;
 
-// The ground's height from its heightmap (unit 8), the water's domain, and the fade of the ground into the page.
+// The ground's height from its heightmap (unit 8) and how much of the sky's light the trees and bushes let through to
+// it (the map's second channel), the water's domain, and the fade of the ground into the page.
 const GROUND = `
 uniform sampler2D uGround;
 
@@ -448,6 +452,10 @@ float ground(vec2 p) {
   return texture(uGround, uv).r;
 }
 
+float sheltered(vec2 p) {
+  return texture(uGround, (p - vec2(${f(X0)}, ${f(Z0)})) / vec2(${f(X1 - X0)}, ${f(Z1 - Z0)})).g;
+}
+
 vec2 waterUv(vec2 p) {
   return vec2((p.x + ${f(SX)}) / ${f(2 * SX)}, (p.y - ${f(Z0)}) / ${f(Z1 - Z0)});
 }
@@ -456,6 +464,17 @@ float edgeFade(vec2 p) {
   float d = min(min(p.x - ${f(X0)}, ${f(X1)} - p.x), ${f(Z1)} - p.y);
 
   return smoothstep(0.0, ${f(FADE)}, d) * smoothstep(0.0, ${f(FADE_FAR)}, p.y - ${f(Z0)});
+}
+`;
+
+// The sun on the meadow. The shadow map ends within the shadows of the trees; beyond it the shade is where the way to
+// the sun leads through a crown.
+const MEADOW = `
+float meadowSun(vec3 world, vec3 n) {
+  vec2 c = abs((uLightViewProj * vec4(world, 1.0)).xy);
+  float shade = smoothstep(0.62, 0.95, sheltered(world.xz + uLightDir.xz * 1.5));
+
+  return mix(shadowAt(world, n), shade, smoothstep(0.8, 0.98, max(c.x, c.y)));
 }
 `;
 
@@ -488,7 +507,7 @@ uniform vec3 uSand;
 uniform vec3 uStone;
 uniform vec4 uWorn[12];
 ${NOISE}
-${GROUND}
+${GROUND}${MEADOW}
 void main() {
   vec3 n = normalize(vNormal);
   vec3 v = normalize(uCamera.xyz - vWorld);
@@ -521,8 +540,8 @@ void main() {
   m.roughness = mix(0.93, 0.32, wet);
   m.metalness = 0.0;
   m.emissive = vec3(0.0);
-  m.ao = 1.0;
-  writeColor(mix(uFog.rgb, shade(m, vWorld, n, v, shadowAt(vWorld, n)), edgeFade(p)), 1.0);
+  m.ao = sheltered(p);
+  writeColor(mix(uFog.rgb, shade(m, vWorld, n, v, meadowSun(vWorld, n)), edgeFade(p)), 1.0);
 }
 `;
 
@@ -569,7 +588,7 @@ flat in float vShade;
 uniform vec3 uBase;
 uniform vec3 uTip;
 uniform vec3 uDry;
-${GROUND}
+${GROUND}${MEADOW}
 void main() {
   vec3 n = normalize(vNormal);
 
@@ -585,9 +604,9 @@ void main() {
   m.roughness = 0.6;
   m.metalness = 0.0;
   m.emissive = vec3(0.0);
-  m.ao = mix(0.5, 1.0, vHeight);
+  m.ao = mix(0.5, 1.0, vHeight) * sheltered(vWorld.xz);
 
-  float shadow = shadowAt(vWorld, n);
+  float shadow = meadowSun(vWorld, n);
   vec3 color = shade(m, vWorld, n, v, shadow);
 
   // Light through the blade towards its tip.
@@ -1012,7 +1031,15 @@ export default function createRiverScene(engine, init) {
   const oars = [createFigure(engine, oarMesh), createFigure(engine, oarMesh)];
   const fish = createFigure(engine, FISH.mesh());
   const scenery = createFigure(engine, riverside(SCENERY), { twoSided: true });
-  const grove = createFigure(engine, trees(SCENERY.grove), { shells: 5 });
+  const grove = createGrove(engine, { trees: SCENERY.grove, bushes: SCENERY.bushes });
+  // The heightmap's data: at each point of the grid the ground's height and the light that the trees and bushes let through.
+  const land = new Float32Array(HEIGHTS.length * 2);
+
+  HEIGHTS.forEach((height, k) => {
+    land[k * 2] = height;
+    land[k * 2 + 1] = grove.shelter(X0 + ((X1 - X0) * (k % (GX + 1))) / GX, Z0 + ((Z1 - Z0) * Math.floor(k / (GX + 1))) / GZ);
+  });
+
   const all = [...Object.values(figures), farmer, boat, lid, ...oars, fish, scenery, grove];
   const tags = engine.text.batch(56);
   const tagDraw = { world: false, screenWidth: 1, screenHeight: 1, halo: new Float32Array(4), haloWidth: 0.2 };
@@ -1198,24 +1225,17 @@ export default function createRiverScene(engine, init) {
     fish.material(2, { color: lin('#d27a40'), roughness: 0.5, translucency: 0.5 });
     fish.material(3, { color: lin('#101012'), roughness: 0.1 });
 
-    // The riverside: stones (glossy where wet), reeds and cattails, foliage, flowers.
+    // The riverside: stones (glossy where wet), reeds and cattails, flowers.
     const stem = mixed(c.grass, lin('#557a2a'), 0.5);
 
     scenery.material(0, { color: lin(dark ? '#77777a' : '#a4a29d'), roughness: 0.85, detail: [8, 30, 0.002, 0] });
     scenery.material(1, { color: lin(dark ? '#565b62' : '#7c7f84'), roughness: 0.3, detail: [8, 30, 0.0015, 0] });
     scenery.material(2, { color: stem, roughness: 0.6, translucency: 0.4 });
     scenery.material(3, { color: lin(dark ? '#5b3a22' : '#6e4426'), roughness: 0.9, sheen: 0.4 });
-    scenery.material(4, { color: mixed(c.grass, lin('#2f5a24'), 0.55).map(v => v * 0.8), roughness: 0.75, sheen: 0.35, translucency: 0.5 });
-    scenery.material(5, { color: mixed(c.grass, lin('#6f9a35'), 0.5), roughness: 0.75, sheen: 0.35, translucency: 0.5 });
-    scenery.material(6, { color: lin(dark ? '#d9d6e6' : '#ffffff'), roughness: 0.5, translucency: 0.5 });
-    scenery.material(7, { color: lin('#f2c230'), roughness: 0.45, glow: dark ? 0.08 : 0 });
+    scenery.material(4, { color: lin(dark ? '#d9d6e6' : '#ffffff'), roughness: 0.5, translucency: 0.5 });
+    scenery.material(5, { color: lin('#f2c230'), roughness: 0.45, glow: dark ? 0.08 : 0 });
 
-    // The trees: rough bark, and foliage in clumps of leaves (fur, coarse and short).
-    grove.material(0, { color: lin(dark ? '#3a3029' : '#5b4a3c'), roughness: 0.9, detail: [6, 14, 0.002, 0] });
-    grove.material(1, { color: mixed(c.grass, lin('#2c5222'), 0.6).map(v => v * 0.85), roughness: 0.8, sheen: 0.3, translucency: 0.6,
-      detail: [1, 9, 0.0015, 0], fur: [0.07, 10, 0.1] });
-    grove.material(2, { color: mixed(c.grass, lin('#5d8a30'), 0.5), roughness: 0.8, sheen: 0.3, translucency: 0.6,
-      detail: [1, 9, 0.0015, 0], fur: [0.07, 10, 0.1] });
+    grove.dress(dark);
 
     const rim = dark ? [0.05, 0.08, 0.16] : [0, 0, 0];
 
@@ -2372,7 +2392,7 @@ export default function createRiverScene(engine, init) {
       gl.activeTexture(gl.TEXTURE15);
 
       const groundMap = createTexture(gl, {
-        width: GX + 1, height: GZ + 1, internalFormat: gl.R16F, format: gl.RED, type: gl.FLOAT, data: HEIGHTS,
+        width: GX + 1, height: GZ + 1, internalFormat: gl.RG16F, format: gl.RG, type: gl.FLOAT, data: land,
       });
       const instanced = (buffer, stride, attributes) => ({ buffer, stride, attributes });
       const bladeAttributes = [{ location: 3, size: 4, offset: 0 }, { location: 4, size: 4, offset: 16 }];
