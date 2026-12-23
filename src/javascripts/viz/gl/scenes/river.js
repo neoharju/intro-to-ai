@@ -2286,7 +2286,7 @@ export default function createRiverScene(engine, init) {
         gl.bindTexture(gl.TEXTURE_2D, caustics ? caustics.texture : gpu.even);
         gl.activeTexture(gl.TEXTURE4);
         gl.bindTexture(gl.TEXTURE_2D, sim ? sim.textures[sim.current] : gpu.flat);
-        water[1] = 1;
+        water[1] = engine.reflected ? 1 : 0;
         water[2] = caustics ? 1 : 0;
         gl.uniform4fv(u.uWater, water);
         gl.uniform1f(u.uHasWaves, sim ? 1 : 0);
