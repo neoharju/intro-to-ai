@@ -20,10 +20,10 @@ package = false
 # are found and removed from PyPI within days.
 exclude-newer = "14 days"
 
-# PyTorch (Week 5): on Linux, the default build brings the CUDA libraries, about 3 GB to download. This
-# folder takes the CPU-only build instead (about 200 MB), which is all the exercises need. macOS and Windows
-# get theirs from PyPI. torchvision (Week 6) must come from the same place as torch: the Linux build on PyPI
-# does not load with the CPU-only torch.
+# PyTorch and torchvision (from Week 4): on Linux, the default build of PyTorch brings the CUDA libraries,
+# about 3 GB to download. This folder takes the CPU-only build instead (about 200 MB), which is all the
+# exercises need. macOS and Windows get theirs from PyPI. torchvision must come from the same place as torch:
+# the Linux build on PyPI does not load with the CPU-only torch.
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
