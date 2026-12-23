@@ -43,7 +43,8 @@ const TIE = 1e-6;
 // Up, right, down, left (y grows downwards).
 const MOVES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
-const state = (cell, timer) => cell * (DARK + 1) + timer;
+// The index of the state (cell, timer) in the table of values.
+export const state = (cell, timer) => cell * (DARK + 1) + timer;
 
 // One move from (cell, timer): the next cell and timer, the points it earns, and whether the race is over.
 // game = { finish, bonus, open }; with open = false, the finish is closed like a wall (plans that never finish).
@@ -67,8 +68,8 @@ export function move(game, cell, timer, action) {
   return { cell: next, timer: Math.max(0, timer - 1), reward: 0, done: false };
 }
 
-// r(s, a) + γ V(s′) for each of the four moves.
-function moveValues(game, values, cell, timer) {
+// r(s, a) + γ V(s′) for each of the four moves (up, right, down, left).
+export function moveValues(game, values, cell, timer) {
   return MOVES.map((m, action) => {
     const next = move(game, cell, timer, action);
 
@@ -131,7 +132,8 @@ export function episode(game, values) {
 
 // Everything the figure shows for one pair of point values: the greedy episode, the value of the best plan
 // from the start, and the plans to compare it with, both from the start: the race alone (the best plan when
-// the bonus is worth nothing) and never finishing (the best plan when the finish is closed).
+// the bonus is worth nothing) and never finishing (the best plan when the finish is closed); and the game and
+// the values of its plan, for the values that the figure shows in each cell.
 export function solve(finish, bonus) {
   const game = { finish, bonus, open: true };
   const { values, sweeps } = plan(game);
@@ -145,5 +147,14 @@ export function solve(finish, bonus) {
     value: values[start],
     race: plan({ finish, bonus: 0, open: true }).values[start],
     loop: plan({ finish, bonus, open: false }).values[start],
+    game,
+    values,
   };
+}
+
+// The race that we meant: the shortest way from the start to the finish (the plan when only finishing pays).
+export function intendedRoute() {
+  const game = { finish: 1, bonus: 0, open: true };
+
+  return episode(game, plan(game).values).map(step => step.cell);
 }
