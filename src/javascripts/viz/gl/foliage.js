@@ -1,20 +1,20 @@
-// Trees and bushes, grown rather than drawn. A plant begins with the places of its clumps of leaves: great masses over
-// a dome, a handful of clumps on each. From the stem the limbs grow towards the clumps, step by step, each step towards
-// all the clumps that are nearer to it than to any other (space colonization: Runions, Lane and Prusinkiewicz), so that
-// they divide, bend and thin out as a tree's do and every clump hangs on a twig; how thick a limb is follows from the
-// twigs it carries (da Vinci's rule). The clumps are made of sprays: small cards, bent back like the leaves round the
-// end of a twig, each with a rosette of lobed leaves cut out of it. The rosettes are painted once, on the GPU, into an
-// atlas: not a picture of leaves but what the light needs to know of them (how each leaf is tilted, how light it is,
-// where it ends).
+// Trees and bushes, grown rather than drawn. A plant begins with the places of its clumps of leaves: great masses
+// over a dome, a handful of clumps on each. From the stem the limbs grow towards the clumps, step by step, each step
+// towards all the clumps that are nearer to it than to any other (space colonization: Runions, Lane and
+// Prusinkiewicz), so that they divide, bend and thin out as a tree's do and every clump hangs on a twig; how thick a
+// limb is follows from the twigs it carries (da Vinci's rule). The clumps are made of sprays: small cards, twice as
+// long as they are wide, arched, twisted and hanging a little, each with a leafy twig cut out of it. The twigs are
+// painted once, on the GPU, into an atlas: not a picture of leaves but what the light needs to know of them (how each
+// leaf is tilted, how light it is, where it ends).
 //
-// What makes it look like a tree is the light. How much of the sky a spray sees past the masses round it, and which way
-// out of the crown that is, are worked out once, when the plant is grown: the depth of a crown is dark. The sun comes
-// through the shadow map, so that clumps shade one another, and it shines through a leaf that stands against it, more
-// yellow than what the leaf gives back.
+// What makes it look like a tree is the light. How much of the sky a spray sees past the masses round it, and which
+// way out of the crown that is, are worked out once, when the plant is grown: the depth of a crown is dark. The sun
+// comes through the shadow map, so that clumps shade one another, and it shines through a leaf that stands against
+// it, more yellow than what the leaf gives back.
 //
-// Every plant is one of a few models of height 1, turned, leaning and set in its place. A model's sprays are stored in
-// a random order, so that a part of them, each a little wider, is the same crown: from afar, in the shadow map and in
-// the water's reflection fewer are drawn.
+// Every plant is one of a few models of height 1, turned, leaning and set in its place. A model's sprays are stored
+// in a random order, so that a part of them, each a little wider, is the same crown: from afar, in the shadow map and
+// in the water's reflection fewer are drawn.
 import { createRandom } from '../random';
 import { add, mul } from './clay';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from './gpu';
@@ -32,11 +32,12 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const apart = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 
-// The atlas: four rosettes, two of an oak's lobed leaves and two of a shrub's plain ones, from the outermost leaves,
-// which lie lowest, to the innermost. A leaf is a shape given by how wide it is along its length: an oak's widest past
-// the middle, in rounded lobes that point forward; a shrub's an oval. Red and green are the leaf's tilt (it is folded
-// along its midrib and curls down at its tip), blue how light it is (it shades the leaves under it, its veins are
-// paler), alpha how far inside its edge a point lies (a half at the edge).
+// The atlas: eight twigs, four with an oak's lobed leaves and four with a shrub's plain ones. From a stem that
+// wanders a little ten shoots go out by turns to either side, and one ends it; each has a dozen leaves, the ones
+// towards its tip over the ones before. A leaf is a shape given by how wide it is along its length: an oak's widest
+// past the middle, in rounded lobes that point forward; a shrub's an oval. Red and green are the leaf's tilt (it is
+// folded along its midrib and curls down at its tip), blue how light it is (it shades the leaves under it, its veins
+// are paler; 0 is wood), alpha how far inside its edge a point lies (a half at the edge).
 const PAINT = `${HEADER}
 in vec2 vUv;
 out vec4 outColor;
@@ -45,41 +46,74 @@ float hash(float n) {
   return fract(sin(n * 12.9898 + 4.1) * 43758.5453);
 }
 
+vec2 heading(float a) {
+  return vec2(sin(a), cos(a));
+}
+
+// How far p is from a stalk from a to b.
+float stalk(vec2 p, vec2 a, vec2 b) {
+  return length(p - a - (b - a) * clamp(dot(p - a, b - a) / dot(b - a, b - a), 0.0, 1.0));
+}
+
 void main() {
-  vec2 cell = floor(vUv * 2.0);
-  vec2 p = fract(vUv * 2.0) * 2.0 - 1.0;
+  vec2 cell = floor(vUv * vec2(4.0, 2.0));
+  vec2 p = (fract(vUv * vec2(4.0, 2.0)) - vec2(0.5, 0.0)) * vec2(1.1, 2.0);
   bool oak = cell.y < 0.5;
+  float id = cell.x * 137.0 + cell.y * 571.0;
 
   outColor = vec4(0.5, 0.5, 0.5, 0.0);
 
-  for (int i = 0; i < 26; i++) {
-    float up = float(i) / 26.0;
-    float k = float(i) + cell.x * 40.0 + cell.y * 80.0;
-    float a = float(i) * 2.39996 + (hash(k) - 0.5) * 1.3;
-    float size = (oak ? 0.4 : 0.34) * (0.75 + 0.4 * hash(k + 0.31));
-    vec2 q = p - vec2(cos(a), sin(a)) * (0.95 - size) * sqrt(1.0 - up) * (0.7 + 0.3 * hash(k + 0.77));
+  for (int i = 0; i < 132; i++) {
+    float j = float(i % 11);
+    float layer = float(i / 11);
+    float side = mod(j, 2.0) * 2.0 - 1.0;
+    float h = id + j * 7.0;
+    // The shoot: it leaves the stem at its root; the last one goes on where the stem ends.
+    float at = 0.12 + 0.126 * j;
+    vec2 root = vec2(0.07 * sin(at * 2.3 + id), at);
+    float a = j > 9.5 ? 0.3 * (hash(h) - 0.5) : side * (1.0 - 0.045 * j + 0.4 * (hash(h) - 0.5));
+    float reach = 0.35 - 0.15 * hash(h + 1.3);
+    float t = (layer + 1.0) / 12.0;
 
-    a += (hash(k + 0.53) - 0.5) * 2.0;
+    if (layer == 6.0) {
+      // Its wood, over half of the leaves and under the others.
+      float d = min(stalk(p, root, root + heading(a) * reach) - 0.007, stalk(p, root, vec2(0.07 * sin((at - 0.126) * 2.3 + id), at - 0.126)) - 0.013 + 0.0008 * j);
+      float cover = clamp(0.5 - d * 60.0, 0.0, 1.0);
 
-    vec2 along = vec2(cos(a), sin(a));
-    vec2 aside = vec2(-along.y, along.x);
+      outColor = mix(outColor, vec4(0.5, 0.5, 0.0, max(outColor.a, cover)), step(0.5, cover));
+    }
+
+    float k = id + float(i) * 3.1;
+    float size = (oak ? 0.2 : 0.18) * (0.75 + 0.45 * hash(k));
+    vec2 q = p - root - heading(a) * reach * pow(t, 0.8);
+
+    if (dot(q, q) > size * size * 1.3) {
+      continue;
+    }
+
+    a += (mod(layer, 2.0) * 2.0 - 1.0) * (0.95 - 0.6 * t) + (hash(k + 0.53) - 0.5) * 1.1;
+
+    vec2 along = heading(a);
+    vec2 aside = vec2(along.y, -along.x);
     float y = dot(q, along) / size;
     float x = dot(q, aside) / size;
-    float side = abs(x);
-    float s = clamp(y - (oak ? 0.35 : 0.1) * side, 0.0, 1.0);
+    float across = abs(x);
+    float s = clamp(y - (oak ? 0.35 : 0.1) * across, 0.0, 1.0);
     float wide = 0.3 * pow(max(sin(3.14159 * pow(s, oak ? 1.35 : 0.85)), 0.0), 0.8);
 
-    wide *= oak ? 1.0 - 0.4 * (0.5 + 0.5 * cos(27.0 * s + 0.75)) * smoothstep(1.0, 0.8, s) : 0.9;
+    wide *= oak ? 1.0 - 0.4 * (0.5 + 0.5 * cos(27.0 * s + 0.75)) * smoothstep(1.0, 0.8, s) : 0.95;
 
-    float inside = min(max(wide, y < 0.3 ? 0.014 : -1.0) - side, min(y + 0.12, 1.0 - y)) * size;
-    float cover = clamp(0.5 + inside * 26.0, 0.0, 1.0);
+    float inside = min(max(wide, y < 0.3 ? 0.02 : -1.0) - across, min(y + 0.12, 1.0 - y)) * size;
+    float cover = clamp(0.5 + inside * 45.0, 0.0, 1.0);
 
-    outColor.b *= 1.0 - 0.45 * smoothstep(-0.09, 0.0, inside);
+    outColor.b = mix(outColor.b, min(outColor.b, 0.2), 0.65 * smoothstep(-0.05, 0.0, inside));
 
     if (cover > 0.0) {
-      vec2 tilt = along * (0.6 * y - 0.01) + aside * sign(x) * 0.25 + (vec2(hash(k + 0.41), hash(k + 0.67)) - 0.5) * 1.7;
-      float vein = abs(fract((y - 0.55 * side) * 5.0) - 0.5);
-      float tone = (0.5 + 0.5 * hash(k + 0.87)) * (0.7 + 0.3 * up) + 0.14 * smoothstep(0.018, 0.004, side) + 0.05 * smoothstep(0.42, 0.5, vein);
+      vec2 own = vec2(hash(k + 0.41), hash(k + 0.67)) - 0.5;
+      vec2 shoot = vec2(hash(h + 0.2), hash(h + 0.8)) - 0.5;
+      vec2 tilt = along * (0.6 * y - 0.01) + aside * sign(x) * 0.25 + own * 1.8 + shoot * 0.9;
+      float vein = abs(fract((y - 0.55 * across) * 5.0) - 0.5);
+      float tone = (0.34 + 0.86 * hash(k + 0.87)) * (0.58 + 0.42 * t) + 0.14 * smoothstep(0.03, 0.006, across) + 0.05 * smoothstep(0.42, 0.5, vein);
 
       outColor.rgb = mix(outColor.rgb, vec3(clamp(tilt, -1.0, 1.0) * 0.5 + 0.5, tone), smoothstep(0.35, 0.6, cover));
       outColor.a = cover < 0.5 ? max(outColor.a, cover) : cover;
@@ -127,9 +161,9 @@ void writeMisty(vec3 color, float alpha, vec3 world) {
 }
 `;
 
-// A spray: where it grows and its size; the way it faces and its turn; the way out of the crown and how much of the sky
-// it sees; its rosette, its tone, how young its leaves are, its moment in the wind. It turns a little to whoever looks
-// (in the shadow map, to the sun), so that hardly one shows its edge, and flutters.
+// A spray: where it grows and its length; the way it grows and its roll about that; the way out of the crown and how
+// much of the sky it sees; its twig in the atlas, its tone, how young its leaves are, its moment in the wind. It
+// turns a little to whoever looks (in the shadow map, to the sun), so that hardly one shows its edge, and flutters.
 const LEAF_VERTEX = `
 layout(location = 0) in vec3 aPosition;
 layout(location = 3) in vec4 aPlace;
@@ -142,36 +176,45 @@ out vec3 vWorld;
 out vec3 vRest;
 out vec2 vUv;
 out vec2 vAt;
-flat out vec3 vAcross;
-flat out vec3 vAlong;
-flat out vec3 vFace;
+out vec3 vAcross;
+out vec3 vAlong;
+out vec3 vFace;
 flat out vec4 vOpen;
 flat out vec4 vKind;
 
 void main() {
-  float size = aPlace.w * uPlace.w * uWide.x * clamp(10.0 - 10.0 * float(gl_InstanceID) * uWide.y, 0.0, 1.0);
+  float y = aPosition.y;
+  float whole = aPlace.w * uPlace.w * uWide.x;
+  float size = whole * clamp(10.0 - 10.0 * float(gl_InstanceID) * uWide.y, 0.0, 1.0);
   vec3 rest = placed(aPlace.xyz);
-  vec3 face = normalize(turned(aFace.xyz));
-  vec3 across = normalize(abs(face.y) < 0.9 ? vec3(face.z, 0.0, -face.x) : vec3(0.0, -face.z, face.y));
-
-  across = across * cos(aFace.w) + cross(face, across) * sin(aFace.w);
+  vec3 along = normalize(turned(aFace.xyz));
+  vec3 across = normalize(cross(along, abs(along.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vec3 aside = cross(across, along);
+  float roll = aFace.w + (y - 0.5) * (aKind.w - 0.5) * 1.6;
+  vec3 face = aside * cos(roll) + across * sin(roll);
 #ifdef SHADOW
-  face = normalize(face + uLightDir.xyz * 0.5);
+  vec3 eye = uLightDir.xyz;
 #else
-  face = normalize(face + normalize(uCamera.xyz - rest) * 0.5);
+  vec3 eye = normalize(uCamera.xyz - rest);
 #endif
+
+  eye = normalize(eye - along * dot(eye, along));
+  // (One that shows its edge all the same would be a line: it shrinks to nothing, towards the foot of its stem.)
+  size *= smoothstep(0.04, 0.2, abs(dot(aside * cos(aFace.w) + across * sin(aFace.w), eye)));
+  face = normalize(face + eye * dot(face, eye));
+  across = cross(along, face);
   vFace = face;
-  vAcross = normalize(across - face * dot(across, face));
-  vAlong = cross(face, vAcross);
+  vAcross = across;
+  vAlong = along;
   vOpen = vec4(normalize(turned(aOpen.xyz)), aOpen.w);
   vKind = aKind;
-  vAt = aPosition.xy;
-  vUv = (vec2(mod(aKind.x, 2.0), floor(aKind.x * 0.5)) + vAt * 0.5 + 0.5) * 0.5;
-  vRest = rest + (vAcross * vAt.x + vAlong * vAt.y + face * (aPosition.z - 0.5) * 0.45) * size;
+  vAt = vec2(aPosition.x, y * 2.0 - 1.0);
+  vUv = (vec2(mod(aKind.x, 4.0), floor(aKind.x * 0.25)) + vec2(aPosition.x * 0.5 + 0.5, 0.02 + 0.96 * y)) * vec2(0.25, 0.5);
+  vRest = rest - along * whole * 0.5 + size * (along * y + across * aPosition.x * 0.25 + face * aPosition.z * 0.14 - vec3(0.0, 0.12 * y * y, 0.0));
 #ifdef SHADOW
   gl_Position = uLightViewProj * vec4(vRest, 1.0);
 #else
-  vWorld = vRest + swayed(aPlace.xyz) + face * size * 0.12 * sin(wind() * (2.2 + aKind.w) + aKind.w * 40.0) * vAt.x;
+  vWorld = vRest + swayed(aPlace.xyz) + face * size * 0.05 * sin(wind() * (2.2 + aKind.w) + aKind.w * 40.0) * (y + aPosition.x * 0.5);
   gl_Position = uViewProj * vec4(vWorld, 1.0);
 #endif
 }
@@ -198,22 +241,23 @@ void main() {
 }
 `;
 
-// A leaf in the light: the sun on it or through it, the sky past the masses round it (deep in the crown a little light
-// is left that has come through leaves), the shine of its wax, and by night the rim light. The sun is looked up in the
-// shadow map four times, a little towards the light, past the point's own spray; beyond the map's edge what the spray
-// sees of the sky has to do. uHard is 1 where the target has no samples to dither the edges with.
+// A leaf in the light: the sun on it or through it, the sky past the masses round it (deep in the crown a little
+// light is left that has come through leaves), the shine of its wax, and by night the rim light. The sun is looked up
+// in the shadow map four times, a little towards the light, past the point's own spray; beyond the map's edge what
+// the spray sees of the sky has to do. uHard is 1 where the target has no samples to dither the edges with.
 const LEAF_FRAGMENT = `
 in vec3 vWorld;
 in vec3 vRest;
 in vec2 vUv;
 in vec2 vAt;
-flat in vec3 vAcross;
-flat in vec3 vAlong;
-flat in vec3 vFace;
+in vec3 vAcross;
+in vec3 vAlong;
+in vec3 vFace;
 flat in vec4 vOpen;
 flat in vec4 vKind;
 uniform vec3 uLeaf;
 uniform vec3 uYoung;
+uniform vec3 uBark;
 uniform vec3 uRim;
 uniform float uHard;
 ${CUT}${MIST}
@@ -233,7 +277,7 @@ float sunAt(vec3 p, float seen) {
 }
 
 void main() {
-  vec4 spray = texture(uSprays, vUv, -0.6);
+  vec4 spray = texture(uSprays, vUv, -0.9);
   float alpha = cut(spray.a, vUv);
 
   if (alpha < mix(0.1, 0.5, uHard)) {
@@ -244,21 +288,31 @@ void main() {
   vec3 l = uLightDir.xyz;
   vec3 open = vOpen.xyz;
   float seen = vOpen.w;
-  // The side of the leaf that is seen; the spray bends back towards its border.
-  vec2 tilt = (spray.rg * 2.0 - 1.0) * 1.3 + vAt * 0.35;
+  // The side of the leaf that is seen; the spray bends back towards its sides and its end.
+  vec2 tilt = (spray.rg * 2.0 - 1.0) * 1.3 + vec2(0.2, 0.45) * vAt;
   vec3 n = normalize(vAcross * tilt.x + vAlong * tilt.y + vFace * 0.8);
 
   n *= dot(n, v) < 0.0 ? -1.0 : 1.0;
 
-  vec3 albedo = mix(uLeaf, uYoung, vKind.z) * spray.b * vKind.y;
+  vec3 albedo = mix(uBark * 0.6, mix(uLeaf, uYoung, vKind.z) * spray.b * vKind.y, smoothstep(0.02, 0.15, spray.b));
   float facing = dot(n, l);
   float form = smoothstep(-0.7, 0.5, dot(open, l));
   vec3 sun = uLightColor.rgb * uLightDir.w * sunAt(vRest, seen);
-  vec3 color = sun * mix(0.17, 0.55, form) * albedo * (facing > 0.0 ? vec3(facing) : vec3(1.0, 0.94, 0.23) * -facing);
+  vec3 color = sun * mix(0.22, 0.7, form) * albedo * (facing > 0.0 ? vec3(facing) : vec3(1.0, 0.94, 0.23) * -facing);
 
-  color += irradiance(normalize(open + n * 0.7)) * albedo * 0.22 * pow(vec3(0.13 + 0.87 * seen), vec3(0.88, 0.96, 1.0));
-  color += sun * form * max(facing, 0.0) * D_GGX(max(dot(n, normalize(l + v)), 0.0), 0.24) * 0.025;
-  color += irradiance(reflect(-v, n)) * seen * (0.0045 + 0.056 * pow(1.0 - max(dot(n, v), 0.0), 5.0));
+  color += irradiance(normalize(open + n * 0.7)) * albedo * 0.235 * pow(vec3(0.21 + 0.79 * seen), vec3(0.76, 0.9, 0.6));
+  color += sun * form * max(facing, 0.0) * D_GGX(max(dot(n, normalize(l + v)), 0.0), 0.24) * 0.03;
+  color += irradiance(reflect(-v, n)) * seen * (0.002 + 0.03 * pow(1.0 - max(dot(n, v), 0.0), 5.0));
+  // The point lights, as the shared shader has them.
+  for (int i = 0; i < int(uFloor.w); i++) {
+    vec4 lamp = uPoint[2 * i];
+    vec3 to = lamp.xyz - vWorld;
+    float d2 = dot(to, to);
+    float window = max(1.0 - (d2 * d2) / (lamp.w * lamp.w * lamp.w * lamp.w), 0.0);
+
+    color += albedo / PI * uPoint[2 * i + 1].rgb * (0.5 + 0.5 * dot(n, to) / sqrt(d2)) * window * window / (d2 + 1.0);
+  }
+
   color += uRim * pow(1.0 - max(dot(open, v), 0.0), 2.0) * seen * 0.5 * max(n.y + 0.4, 0.0);
   writeMisty(color, mix(alpha, 1.0, uHard), vWorld);
 }
@@ -286,10 +340,10 @@ void main() {
 }
 `;
 
-// Bark: long narrow plates (the cells of points strewn round the limb), between furrows that wander and are deep in one
-// place and shallow in another, with finer cracks across them, and a little moss on what faces up. (Finer than the
-// pixels all this is only its mean.) vBark: how far round the limb in plates, how far along it, how many plates go
-// round it, and how much of the sky it sees.
+// Bark: long narrow plates (the cells of points strewn round the limb), between furrows that wander and are deep in
+// one place and shallow in another, with finer cracks across them, and a little moss on what faces up. (Finer than
+// the pixels all this is only its mean.) vBark: how far round the limb in plates, how far along it, how many plates
+// go round it, and how much of the sky it sees.
 const BARK_FRAGMENT = `
 in vec3 vWorld;
 in vec3 vNormal;
@@ -357,17 +411,18 @@ void main() {
 }
 `;
 
-// The two shapes, for a height of 1. The dome: the height of its middle, how far it reaches up, down and to the sides,
-// and how hollow it is beneath, round the stem. Its masses (how many, how large), the clumps on each and their size,
-// the sprays of a clump and their size; how many more there are along the twigs and within; how much light the masses
-// keep out. The wood: how far a step goes, how thick a twig is and how slowly limbs thicken. The first of its two rosettes.
+// The two shapes, for a height of 1. The dome over which the masses lie: the height of its middle, how far it reaches
+// up, down and to the sides, and how hollow it is beneath, round the stem. The masses (how many, how large), the
+// clumps on each and their size, the sprays of a clump and their length; how many more there are along the twigs and
+// within; how much light the masses keep out. The wood: how far a step goes, how thick a twig is and how slowly limbs
+// thicken. The first of its four twigs in the atlas.
 const TREE = {
-  middle: 0.4, up: 0.6, down: 0.22, wide: 0.55, hollow: 0.06, masses: 64, mass: 0.115, clumps: 7, clump: 0.042, sprays: 18, spray: 0.0195,
-  core: 1500, dense: 6.8, step: 0.028, twig: 0.00092, taper: 1.95, kinds: 0,
+  middle: 0.34, up: 0.535, down: 0.05, wide: 0.44, hollow: 0.02, masses: 100, mass: 0.09, clumps: 5, clump: 0.042, sprays: 18, spray: 0.05,
+  core: 1500, dense: 6.2, step: 0.028, twig: 0.00092, taper: 1.95, kinds: 0,
 };
 const BUSH = {
-  middle: 0.26, up: 0.7, down: 0.27, wide: 0.82, hollow: 0, masses: 24, mass: 0.17, clumps: 5, clump: 0.095, sprays: 13, spray: 0.068,
-  core: 130, dense: 4.5, step: 0.06, twig: 0.004, taper: 2.2, kinds: 2,
+  middle: 0.17, up: 0.63, down: 0.11, wide: 0.64, hollow: 0, masses: 44, mass: 0.16, clumps: 5, clump: 0.085, sprays: 12, spray: 0.115,
+  core: 420, dense: 4.5, step: 0.05, twig: 0.0028, taper: 2.5, kinds: 4,
 };
 
 // Points kept apart: of a few candidates at a time the one furthest from all that are there already.
@@ -405,18 +460,18 @@ function grow(shape, seed) {
   };
   const blend = (...pairs) => unit(pairs.reduce((sum, [d, k]) => add(sum, mul(d, k)), [0, 0, 0]));
   const above = [0, 1, 0];
-  // How far the dome reaches in a direction: round above, square below, and uneven.
+  // How far the dome reaches in a direction: round above, almost flat below, and uneven but at its top.
   const reach = ([x, y, z]) => {
-    const p = y > 0 ? 2 : 4;
+    const p = y > 0 ? 2.25 : 5;
 
-    return (0.95 + 0.12 * noise(x * 1.7 + seed, y * 1.7, z * 1.7)) * ((Math.hypot(x, z) / wide) ** p + (Math.abs(y) / (y > 0 ? up : down)) ** p) ** (-1 / p);
+    return (1 + 0.13 * (1 - y * y) * noise(x * 1.7 + seed, y * 1.7, z * 1.7)) * ((Math.hypot(x, z) / wide) ** p + (Math.abs(y) / (y > 0 ? up : down)) ** p) ** (-1 / p);
   };
 
   // The masses: three of four at the border of the dome, the others within; and the clumps on their outer sides.
   const masses = spread(shape.masses, 20, k => {
-    const out = around();
+    const out = k ? around() : above;
     const size = shape.mass * (0.75 + 0.5 * random());
-    const [x, y, z] = mul(out, Math.max(0, reach(out) - size) * (k % 4 ? 1 : 0.5));
+    const [x, y, z] = mul(out, reach(out) * (k % 4 ? 1 : 0.5));
 
     return { at: [x, middle + y + (y < 0 ? shape.hollow * (1 - (x * x + z * z) / wide ** 2) : 0), z], out, size };
   });
@@ -459,20 +514,26 @@ function grow(shape, seed) {
 
   // The sprays of the clumps, lighter outside and above.
   const sprays = [];
-  const spray = (at, size, face, way, seen, tone, young) => sprays.push([...at, shape.spray * size, ...face, random() * 6.283,
-    ...way, Math.max(0.03, seen), shape.kinds + random.int(2), tone, young, random()]);
+  const spray = (at, size, along, face, way, seen, tone, young) => {
+    const aside = unit(cross(along, Math.abs(along[1]) < 0.95 ? above : [1, 0, 0]));
+
+    sprays.push([...at, shape.spray * size, ...along, Math.atan2(dot(face, aside), dot(face, cross(aside, along))),
+      ...way, Math.max(0.03, seen), shape.kinds + random.int(4), tone, young, random()]);
+  };
 
   clumps.forEach(({ at, out, size }) => {
     for (let k = 0; k < shape.sprays; k++) {
       const d = blend([around(), 1], [out, 0.45], [above, 0.4]);
       const shallow = random();
       const [x, y, z] = add(mul(d, 2), mul(at, 40));
-      const r = size * (0.35 + 0.75 * Math.sqrt(shallow)) * (random() < 0.2 ? 1.25 : 1) * (1 + 0.4 * noise(x, y, z));
+      const r = size * (0.2 + 0.85 * Math.sqrt(shallow)) * (1 + 0.2 * noise(x, y, z));
       const place = add(at, mul([d[0], d[1] * 0.7, d[2]], r));
       const { seen, way } = light(place);
+      const lit = seen * (0.55 + 0.45 * Math.min(1, Math.max(0, 0.6 + 0.7 * d[1]))) * (0.5 + 0.5 * shallow);
 
-      spray(place, 0.75 + 0.5 * random(), blend([d, 0.7], [above, 0.45], [around(), 0.5]), blend([way, 0.7], [d, 0.8]),
-        seen * (0.55 + 0.45 * Math.min(1, Math.max(0, 0.6 + 0.7 * d[1]))) * (0.5 + 0.5 * shallow), 1.25 + 0.2 * random(), random() ** 2);
+      // (The outermost point outwards, so that their stems begin among the others.)
+      spray(place, 0.75 + 0.5 * random(), blend([d, 0.15 + 0.85 * shallow ** 2], [around(), 1]),
+        blend([d, 0.7], [above, 0.45], [around(), 0.5]), blend([way, 0.7], [d, 0.8]), lit, 1.25 + 0.2 * random(), random() ** 2);
     }
   });
 
@@ -488,7 +549,7 @@ function grow(shape, seed) {
 
     for (let b = 0; b < 6; b++) {
       for (let i = 1, last = 12 - (b % 3); i <= 8; i++) {
-        const steep = b ? 0.7 + 0.5 * ((b * 0.37) % 1) - 0.075 * i : 1.45;
+        const steep = b ? 1.05 + 0.4 * ((b * 0.37) % 1) - 0.115 * i : 1.45;
         const run = [Math.cos(b * 2.4 + seed) * Math.cos(steep), Math.sin(steep), Math.sin(b * 2.4 + seed) * Math.cos(steep)];
 
         last = node(add(nodes[last].at, mul(blend([run, 1], [around(), 0.25]), step)), last);
@@ -538,7 +599,7 @@ function grow(shape, seed) {
     }
   }
 
-  // Half of the other sprays grow along the twigs and hide them; half, larger, lie further in, in the dark, and close
+  // Half of the other sprays grow from the twigs and hide them; half, larger, lie further in, in the dark, and close
   // the crown.
   const twigs = nodes.filter(({ at, r }) => r < shape.twig * 6 && at[1] > clump * 2);
 
@@ -546,10 +607,11 @@ function grow(shape, seed) {
     const { at } = twigs[random.int(twigs.length)];
     const deep = k % 2;
     const from = add(at, [0, -middle, 0]);
-    const place = add(add([0, middle, 0], mul(from, deep ? 0.55 + 0.35 * random() : 1)), mul(around(), shape.spray));
+    const along = blend([unit(from), 0.3], [around(), 1]);
+    const place = deep ? add([0, middle, 0], mul(from, 0.55 + 0.35 * random())) : add(at, mul(along, shape.spray * 0.5));
     const { seen, way } = light(place);
 
-    spray(place, deep ? 2.1 : 1.3, blend([unit(from), 0.8], [around(), 1]), way, seen * (deep ? 0.6 : 0.8), 1.15, 0);
+    spray(place, deep ? 1.8 : 1.2, along, blend([unit(from), 0.8], [around(), 1]), way, seen * (deep ? 0.6 : 0.8), 1.15, 0);
   }
 
   for (let i = sprays.length - 1; i > 0; i--) {
@@ -562,7 +624,7 @@ function grow(shape, seed) {
 }
 
 // The mesh of the wood: a tube along each limb, from the one that carries it to its thinnest twig, thicker where it
-// leaves it; the trunk spreads at its foot into roots.
+// leaves it; the trunk spreads at its foot into roots, and a little at its head, where it divides.
 function wood(nodes, light) {
   const positions = [];
   const normals = [];
@@ -583,7 +645,7 @@ function wood(nodes, light) {
     let across = null;
 
     for (let one = first, r = 0; one; one = one.next) {
-      r = Math.max(one.r, r * 0.86);
+      r = Math.max(one.r, r * (below || one.at[1] > 0.18 ? 0.86 : 0.99));
       limb.push({ at: one.at, r });
     }
 
@@ -597,7 +659,8 @@ function wood(nodes, light) {
       across = unit(add(across, mul(t, -dot(across, t))));
 
       const aside = cross(t, across);
-      const foot = below ? 0 : Math.exp(-Math.max(0, p[1]) / 0.03);
+      const foot = below ? 0 : Math.exp(-Math.max(0, p[1]) / 0.042);
+      const head = below ? 0 : Math.exp(-(((p[1] - 0.18) / 0.05) ** 2));
       const thick = below ? Math.min(below.r, r * (1 + 0.7 * Math.exp(-Math.sqrt(apart(p, below.at)) / (0.9 * below.r)))) : r;
       const { seen } = light(p);
 
@@ -606,9 +669,9 @@ function wood(nodes, light) {
       for (let s = 0; s <= sides; s++) {
         const a = (s / sides) * 2 * Math.PI;
         const out = add(mul(across, Math.cos(a)), mul(aside, Math.sin(a)));
-        const roots = foot * (0.75 + 0.35 * Math.cos(3 * a + 1) + 0.3 * Math.cos(5 * a + 2));
+        const roots = foot * (0.85 + (0.35 * Math.cos(3 * a + 1) + 0.3 * Math.cos(5 * a + 2)) * foot);
 
-        positions.push(...add(p, mul(out, thick * (1 + roots + 0.12 * noise(out[0] * 1.6, p[1] * 14, out[2] * 1.6 + first.r * 900)))));
+        positions.push(...add(p, mul(out, thick * (1 + roots + 0.2 * head + 0.12 * noise(out[0] * 1.6, p[1] * 14, out[2] * 1.6 + first.r * 900)))));
         normals.push(...unit(add(out, [0, foot * 0.6, 0])));
         extra.push((s / sides) * plates, run, plates, seen * (1 - 0.6 * foot));
 
@@ -627,25 +690,25 @@ function wood(nodes, light) {
   };
 }
 
-// A spray's card: a square whose middle stands out.
+// A spray's card: two squares, one behind the other, that arch where they meet.
 const CARD = {
-  positions: new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0, 0, 0, 1]), normals: new Float32Array(15),
-  indices: new Uint16Array([0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4]), extra: null,
+  positions: new Float32Array([-1, 0, 0, 1, 0, 0, -1, 0.5, 1, 1, 0.5, 1, -1, 1, 0, 1, 1, 0]), normals: new Float32Array(18),
+  indices: new Uint16Array([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4]), extra: null,
 };
 
-// The trees and bushes of a scene: trees [x, y, z, height, lean, turn, mist], bushes [x, y, z, size, mist] (how far the
-// mist into which the ground fades has them: 0 to 1).
+// The trees and bushes of a scene: trees [x, y, z, height, lean, turn, mist], bushes [x, y, z, size, mist] (how far
+// the mist into which the ground fades has them: 0 to 1).
 export function createGrove(engine, { trees, bushes }) {
   const { gl } = engine;
   const models = [];
   const plant = (shape, i, place, turn, wide, lean, mist = 0) => {
-    const seed = shape.kinds * 4 + 3 + (i % 2);
+    const seed = shape.kinds * 2 + 3 + (i % 2);
     const model = models.find(one => one.seed === seed) || models[models.push({ seed, ...grow(shape, seed) }) - 1];
 
     return { model, place, turn: [Math.cos(turn) * wide, Math.sin(turn) * wide, lean, mist], bushy: shape === BUSH };
   };
   const plants = [
-    ...trees.map(([x, y, z, height, lean, turn, mist], i) => plant(TREE, i, [x, y, z, height], turn, 0.96 + 0.1 * ((i * 0.37) % 1), lean, mist)),
+    ...trees.map(([x, y, z, height, lean, turn, mist], i) => plant(TREE, i, [x, y, z, height], turn, 0.93 + 0.1 * ((i * 0.37) % 1), lean, mist)),
     ...bushes.map(([x, y, z, size, mist], i) => plant(BUSH, i, [x, y, z, size * 1.3], i * 2.4, 0.85 + 0.35 * ((i * 0.41) % 1), 0, mist)),
   ];
   const colors = {};
@@ -672,6 +735,13 @@ export function createGrove(engine, { trees, bushes }) {
     gl.deleteProgram(program);
     gl.generateMipmap(gl.TEXTURE_2D);
 
+    // (A spray seen askew stays sharp where the driver can filter along the slant.)
+    const slant = gl.getExtension('EXT_texture_filter_anisotropic');
+
+    if (slant) {
+      gl.texParameterf(gl.TEXTURE_2D, slant.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    }
+
     return atlas;
   }
 
@@ -681,11 +751,11 @@ export function createGrove(engine, { trees, bushes }) {
     shelter: (x, z) => plants.reduce((light, { place, bushy }) => {
       const d = ((x - place[0]) ** 2 + (z - place[2]) ** 2) / place[3] ** 2;
 
-      return light * (1 - (bushy ? 0.75 * Math.exp(-d / 0.55) : 0.5 * Math.exp(-d / 0.16) + 0.3 * Math.exp(-d / 0.008)));
+      return light * (1 - (bushy ? 0.75 * Math.exp(-d / 0.55) : 0.5 * Math.exp(-d / 0.16) + 0.42 * Math.exp(-d / 0.012)));
     }, 1),
     // The colours of the leaves (old and young), of the bushes' and of the bark; by night cooler.
     dress(dark) {
-      Object.entries({ leaf: '#6e873e', young: '#a9bc58', shrub: '#64893f', shoot: '#a3bf5c', bark: '#857b6e' }).forEach(([key, hex]) => {
+      Object.entries({ leaf: '#778d4e', young: '#b4c262', shrub: '#64893f', shoot: '#a3bf5c', bark: '#857b6e' }).forEach(([key, hex]) => {
         colors[key] = linearRgb(hex, []).map((v, i) => v * (dark ? [0.36, 0.52, 0.62][i] : 1));
       });
     },
