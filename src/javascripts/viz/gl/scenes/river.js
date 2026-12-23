@@ -1127,30 +1127,41 @@ export default function createRiverScene(engine, init) {
     c.ink = lin(dark ? colors.text : colors.ink);
     c.item = Object.fromEntries(ITEMS.map(item => [item, lin(colour(item, '#888888'))]));
 
-    // The wolf: grey fur, paler beneath, a dark saddle; long guard hairs, combed back.
-    const fur = mixed(lin('#77736d'), lin(colour('w', '#64748b')), 0.15).map(v => v * (dark ? 0.9 : 1));
+    // The wolf: grizzled grey fur, cream beneath, a dark saddle, tawny legs; long on the back, the neck and the tail
+    // (and combed back), short on the face and the legs.
+    const fur = mixed(lin('#7a766f'), lin(colour('w', '#64748b')), 0.12).map(v => v * (dark ? 0.9 : 1));
+    const cream = mixed(fur, lin('#ece3d2'), 0.62);
+    const tawny = mixed(fur, lin('#b08a5c'), 0.45);
+    const sooty = mixed(fur, lin('#2f2b27'), 0.6);
+    const long = (color, length) => ({ color, roughness: 0.85, sheen: 0.35, detail: [1, 60, 0.001, 0], fur: [length, 125, 0.25] });
+    const short = color => ({ color, roughness: 0.8, sheen: 0.3, detail: [1, 110, 0.0006, 0], fur: [0.008, 170, 0.05] });
 
-    figures.w.material(0, { color: fur, roughness: 0.85, sheen: 0.4, detail: [1, 70, 0.001, 0], fur: [0.028, 95, 0.5] });
-    figures.w.material(1, { color: mixed(fur, lin('#e8e0d2'), 0.55), roughness: 0.85, sheen: 0.35, detail: [1, 70, 0.001, 0], fur: [0.022, 95, 0.4] });
-    figures.w.material(2, { color: lin('#17171b'), roughness: 0.25 });
-    figures.w.material(3, { color: lin('#d9961a'), roughness: 0.1, glow: dark ? 0.25 : 0.04 });
-    figures.w.material(4, { color: mixed(fur, lin('#3b3631'), 0.55), roughness: 0.85, sheen: 0.4, detail: [1, 70, 0.001, 0], fur: [0.032, 95, 0.5] });
+    figures.w.material(0, long(fur, 0.034));
+    figures.w.material(1, long(cream, 0.036));
+    figures.w.material(2, { color: lin('#141416'), roughness: 0.28 });
+    figures.w.material(3, { color: lin('#d9961a'), roughness: 0.08, glow: dark ? 0.25 : 0.04 });
+    figures.w.material(4, long(sooty, 0.036));
+    figures.w.material(5, { ...short(lin('#cdb9a5')), fur: [0.006, 170, 0] });
+    figures.w.material(6, { color: lin('#2a2725'), roughness: 0.4 });
+    figures.w.material(8, short(fur));
+    figures.w.material(9, short(cream));
+    figures.w.material(10, short(tawny));
+    figures.w.material(11, short(sooty));
 
-    figures.w.material(5, { color: lin('#a98479'), roughness: 0.7, sheen: 0.2 });
-
-    // The goat, a Toggenburg: a brown coat, short and sleek, white legs, belly, muzzle and stripes down its face, a dark
-    // stripe along its back and a dark beard, ridged horns, a collar in its colour and a brass bell.
+    // The goat, a Toggenburg: a short brown coat with the breed's white, a dark beard, gold eyes with their bar of a
+    // pupil, ridged horns, a collar in its colour and a brass bell.
     const coat = lin('#8c5d3c').map(v => v * (dark ? 0.85 : 1));
     const white = lin(dark ? '#d8d2c6' : '#f1ebe0');
 
-    figures.g.material(0, { color: coat, roughness: 0.75, sheen: 0.35, detail: [1, 90, 0.0007, 0], fur: [0.009, 150, 0.4] });
-    figures.g.material(1, { color: white, roughness: 0.8, sheen: 0.3, detail: [1, 90, 0.0007, 0], fur: [0.009, 150, 0.4] });
+    figures.g.material(0, { color: coat, roughness: 0.7, sheen: 0.35, detail: [1, 110, 0.0006, 0], fur: [0.0065, 170, 0.15] });
+    figures.g.material(1, { color: white, roughness: 0.75, sheen: 0.3, detail: [1, 110, 0.0006, 0], fur: [0.0065, 170, 0.15] });
     figures.g.material(2, { color: lin('#26201b'), roughness: 0.35 });
-    figures.g.material(3, { color: lin('#c99a32'), roughness: 0.1, glow: dark ? 0.2 : 0.03 });
+    figures.g.material(3, { color: lin('#c99a32'), roughness: 0.08, glow: dark ? 0.2 : 0.03 });
     figures.g.material(4, { color: lin('#9b8b70'), roughness: 0.45, detail: [7, 45, 0.0012, 0.93] });
     figures.g.material(5, { color: c.item.g, roughness: 0.55, sheen: 0.15, detail: [6, 40, 0.0008, 0] });
     figures.g.material(6, { color: lin('#d9a944'), roughness: 0.25, metalness: 1 });
-    figures.g.material(7, { color: lin('#3e2c20'), roughness: 0.85, sheen: 0.3, detail: [1, 90, 0.0008, 0], fur: [0.045, 110, 1.4] });
+    figures.g.material(7, { color: lin('#3e2c20'), roughness: 0.85, sheen: 0.3, detail: [10, 120, 0.0008, 0], fur: [0.012, 140, 0.6] });
+    figures.g.material(8, { color: lin('#0c0c0e'), roughness: 0.1 });
 
     // The cabbage, in natural greens (a tenth of the palette's), matte, a little light through its leaves.
     figures.c.material(0, { color: mixed(lin('#c9df98'), c.item.c, 0.1), roughness: 0.7, translucency: 0.15 });
@@ -1158,17 +1169,20 @@ export default function createRiverScene(engine, init) {
     figures.c.material(2, { color: mixed(lin('#3d7434'), c.item.c, 0.1), roughness: 0.8, translucency: 0.3 });
     figures.c.material(3, { color: lin('#d6e6b4'), roughness: 0.7 });
 
-    // The farmer: skin, a checked shirt in his colour, denim, leather boots, a straw hat, a brown beard.
-    [farmer].forEach(figure => {
-      figure.material(0, { color: lin(dark ? '#c99272' : '#dba27f'), roughness: 0.55, sheen: 0.12, detail: [9, 60, 0.0003, 0] });
-      figure.material(1, { color: c.item.f, roughness: 0.8, sheen: 0.25, detail: [3, 16, 0.0005, 0.6] });
-      figure.material(2, { color: lin(dark ? '#3c5482' : '#34507e'), roughness: 0.85, sheen: 0.2, detail: [4, 110, 0.0004, 0] });
-      figure.material(3, { color: lin('#4a3424'), roughness: 0.5, detail: [6, 30, 0.001, 0] });
-      figure.material(4, { color: lin('#dcbc72'), roughness: 0.8, sheen: 0.25, detail: [5, 70, 0.0008, 0] });
-      figure.material(5, { color: lin('#7e2a1c'), roughness: 0.6 });
-      figure.material(6, { color: lin('#1e1814'), roughness: 0.4 });
-      figure.material(7, { color: lin('#5a3e2a'), roughness: 0.9, sheen: 0.3, detail: [1, 90, 0.0008, 0] });
-    });
+    // The farmer: skin, a checked shirt in his colour, denim, leather boots, a straw hat with a band, dark soles and
+    // pupils, brown hair and beard, the whites and grey-blue irises of his eyes, metal buttons, lips.
+    farmer.material(0, { color: lin(dark ? '#c99272' : '#d9a07d'), roughness: 0.5, sheen: 0.12, detail: [9, 60, 0.0003, 0] });
+    farmer.material(1, { color: c.item.f, roughness: 0.8, sheen: 0.25, detail: [3, 16, 0.0005, 0.6] });
+    farmer.material(2, { color: lin(dark ? '#3c5482' : '#34507e'), roughness: 0.85, sheen: 0.2, detail: [4, 110, 0.0004, 0] });
+    farmer.material(3, { color: lin('#5a3d27'), roughness: 0.45, detail: [6, 30, 0.001, 0] });
+    farmer.material(4, { color: lin('#dcbc72'), roughness: 0.8, sheen: 0.25, detail: [5, 70, 0.0008, 0] });
+    farmer.material(5, { color: lin('#7e2a1c'), roughness: 0.6 });
+    farmer.material(6, { color: lin('#1e1814'), roughness: 0.5 });
+    farmer.material(7, { color: lin('#5a3e2a'), roughness: 0.85, sheen: 0.3, detail: [10, 150, 0.0009, 0] });
+    farmer.material(8, { color: lin('#ebe6dc'), roughness: 0.12 });
+    farmer.material(9, { color: lin('#4e6b7b'), roughness: 0.1 });
+    farmer.material(10, { color: lin('#b9b1a3'), roughness: 0.3, metalness: 1 });
+    farmer.material(11, { color: lin(dark ? '#a86452' : '#b56f5e'), roughness: 0.45, sheen: 0.1 });
 
     // The boat: painted planks outside, bare wood inside, dark trim, iron oarlocks; the oars of ash.
     boat.material(0, { color: lin(colour('boat', dark ? '#d98a12' : '#9a4a12')), roughness: 0.42, detail: [2, 14, 0.0005, 0] });
@@ -1227,6 +1241,14 @@ export default function createRiverScene(engine, init) {
     figures.w.skeleton(WOLF.skeleton);
     figures.g.skeleton(GOAT.skeleton);
     farmer.skeleton(FARMER.skeleton);
+
+    // The way the fur lies: back along the body and the neck, down the legs and the tail (and the goat's beard).
+    const comb = (figure, list) => list.forEach(([bones, x, y, z]) => bones.forEach(j => figure.comb(j, x, y, z)));
+
+    comb(figures.w, [[[1], 0, -0.3, -1.1], [[2], 0, -0.35, -0.9], [[3], 0, -0.5, -0.6], [[4], 0, -0.7, -0.6],
+      [[5, 6, 7, 8, 9, 10, 11, 12, 13, 14], 0, -0.9, 0]]);
+    comb(figures.g, [[[1], 0, -0.2, -0.8], [[2], 0, -0.4, -0.7], [[3], 0, -1, 0.1], [[4], 0, 0.3, -0.6],
+      [[5, 6, 7, 8, 9, 10, 11, 12, 13, 14], 0, -0.8, 0]]);
     set(figures.c, CABBAGE.joints, ['leaves']);
     set(fish, FISH.joints, ['tail']);
   }
@@ -1688,7 +1710,7 @@ export default function createRiverScene(engine, init) {
       farmer.pose(2, (0.3 - 0.55 * finish) * row + 0.05 * (1 - row), 0, 0);
       farmer.pose(3, -0.1 * row, 0.25 * Math.sin(t * 0.4) * (1 - row), 0);
       [[4, 5, 1], [6, 7, -1]].forEach(([upper, lower, side]) => {
-        farmer.pose(upper, (-1.0 + 0.65 * finish) * row - 0.35 * (1 - row), 0, -0.12 * side * row);
+        farmer.pose(upper, (-1.0 + 0.65 * finish) * row - 0.35 * (1 - row), 0, -0.3 * side);
         farmer.pose(lower, (-0.15 - 1.35 * finish) * row - 1.0 * (1 - row), 0, 0);
       });
       // Thighs along the thwart, shins down to the floorboards and the feet braced forward.
@@ -1710,7 +1732,7 @@ export default function createRiverScene(engine, init) {
       [[4, 5, 1], [6, 7, -1]].forEach(([upper, lower, side]) => {
         const swing = 0.32 * s * side + idle * side;
 
-        farmer.pose(upper, joy ? -2.7 * joy : swing * (1 - hold) - 0.55 * hold, 0, (joy ? -0.25 : 0.06) * side);
+        farmer.pose(upper, joy ? -2.7 * joy : swing * (1 - hold) - 0.55 * hold, 0, (joy ? 0 : -0.3) * side);
         farmer.pose(lower, joy ? -0.2 : (-0.18 - 0.12 * Math.max(0, -swing)) * (1 - hold) - 1.25 * hold, 0, 0);
       });
     }
