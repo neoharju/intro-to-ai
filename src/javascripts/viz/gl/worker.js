@@ -21,6 +21,8 @@ const SCENES = {
   qlearning: () => import('./scenes/qlearning'),
   boids: () => import('./scenes/boids'),
   mlp: () => import('./scenes/mlp'),
+  logreg: () => import('./scenes/logreg'),
+  collapse: () => import('./scenes/collapse'),
 };
 
 export function createRuntime(post) {

@@ -1,74 +1,29 @@
+// The figure of Week 7 on model collapse. In 3D (viz/gl/scenes/collapse.js) the model of every generation is a ridge,
+// the generations receding in depth from the newest in front back to the original distribution, run and drawn in the
+// worker of the 3D figures; this module keeps the controls and the read-outs. Where WebGL 2 is missing, the same figure
+// is drawn in 2D on the page (draw() below).
+import { CATEGORIES, REAL_SHARES, SAMPLE_SIZES, createRun } from './collapse-core';
 import {
-  COLORS, button, createCanvas, createLoop, el, fmt, frame, legend, lineChart, playButton, slider, stat,
+  COLORS, button, createCanvas, createLoop, el, fmt, frame, legend, lineChart, mixHex, playButton, slider, stat,
 } from './lib';
+import { mountScene, proxyLoop, remoteLoop } from './gl/mount';
 
-const CATEGORIES = 20;
-const SAMPLE_SIZES = [25, 50, 100, 200, 500, 1000];
-const REAL_SHARES = [0, 0.05, 0.1, 0.25, 0.5];
-const MAX_GENERATIONS = 200;
-
-// A long-tailed distribution over 20 categories (Zipf-like, p_k proportional to 1 / k^1.2).
-function original() {
-  const weights = Array.from({ length: CATEGORIES }, (v, k) => 1 / (k + 1) ** 1.2);
-  const total = weights.reduce((a, b) => a + b, 0);
-
-  return weights.map(w => w / total);
-}
-
-// Adds n samples drawn from the distribution dist to counts.
-function sample(dist, n, counts, random) {
-  const cumulative = [];
-  let sum = 0;
-
-  dist.forEach(p => {
-    sum += p;
-    cumulative.push(sum);
-  });
-
-  for (let i = 0; i < n; i++) {
-    const r = random() * sum;
-    let k = cumulative.findIndex(c => r < c);
-
-    if (k < 0) {
-      k = dist.length - 1;
-    }
-
-    counts[k] += 1;
-  }
-}
-
-// One generation: draw n samples and fit the next model to them, here simply the observed frequencies
-// (the maximum-likelihood estimate). The samples come from the current model, except for a share of
-// fresh real data drawn from the original distribution. Without real data, a category that gets no
-// samples has probability 0 from then on.
-export function nextGeneration(model, n, random = Math.random, real = null, share = 0) {
-  const fresh = real ? Math.round(n * share) : 0;
-  const counts = new Array(model.length).fill(0);
-
-  sample(model, n - fresh, counts, random);
-  sample(real || model, fresh, counts, random);
-
-  return counts.map(c => c / n);
-}
+const LABEL = 'The model of each generation as a ridge, the newest in front and the earlier ones receding behind it, back to '
+  + 'the original distribution: across are the 20 categories, from the most common on the left to the rarest on the right, '
+  + 'and the height of a ridge over a category is the probability that its model gives it. The outline at the front is the '
+  + 'original distribution. Point at a ridge, or tap it, for its numbers. Drag, or use the arrow keys, to turn the view; + '
+  + 'and − zoom, 0 resets.';
 
 export default function mountCollapse(figure) {
   const { body } = frame(figure, 'Training on generated data, generation after generation');
-  const truth = original();
-  let model = truth.slice();
-  let generation = 0;
-  let sizeIndex = 2;
-  let shareIndex = 0;
-  let history;
+  // The 2D drawing's own run; in 3D the scene runs its copy and sends its numbers.
+  const run = createRun();
+  const history = { xs: [], ys: [] };
+  let scene = null;
+  let view = null;
 
-  const stage = el('div', { class: 'vz-stage', style: 'background:var(--surface)' });
-  const view = createCanvas(stage, {
-    aspect: 0.36,
-    minHeight: 170,
-    maxHeight: 260,
-    label: 'Column chart of the probability of each of 20 categories in the current model, with the original distribution as outlines.',
-    onResize: () => draw(),
-  });
-
+  const stage = el('div', { class: 'vz-stage' });
+  const key = el('div');
   const stats = { generation: stat('Generation'), alive: stat('Categories left'), distance: stat('Total variation distance') };
   const chart = lineChart(null, {
     series: [{ name: 'categories left', color: COLORS.violet }],
@@ -80,41 +35,25 @@ export default function mountCollapse(figure) {
     integer: true,
     label: 'Line chart of the number of categories that still have a positive probability, by generation.',
   });
+  const loop = proxyLoop();
 
-  // A run ends after MAX_GENERATIONS, or earlier when one category has all the probability and no real
-  // data comes in, because then nothing can change any more.
-  const finished = () => generation >= MAX_GENERATIONS || (REAL_SHARES[shareIndex] === 0 && model.includes(1));
-
-  const loop = createLoop(figure, (() => {
-    let budget = 0;
-
-    return dt => {
-      budget += dt / 1000 * 6;
-
-      while (budget >= 1 && !finished()) {
-        budget -= 1;
-        step();
-      }
-
+  // New settings start a new run (and a played run goes on from the start).
+  function restart() {
+    if (scene) {
+      scene.send({ type: 'config', size: run.sizeIndex, share: run.shareIndex });
+    } else {
+      run.reset();
       draw();
-      return !finished();
-    };
-  })());
-
-  // Run after the end of a run starts a new one (it used to do nothing).
-  loop.onChange(running => {
-    if (running && finished()) {
-      reset();
     }
-  });
+  }
 
   const sizeControl = slider({
     label: 'Samples per generation',
     min: 0,
     max: SAMPLE_SIZES.length - 1,
-    value: sizeIndex,
+    value: run.sizeIndex,
     format: i => String(SAMPLE_SIZES[i]),
-    onInput: i => { sizeIndex = i; reset(); },
+    onInput: i => { run.sizeIndex = i; restart(); },
     width: '8rem',
   });
 
@@ -122,44 +61,113 @@ export default function mountCollapse(figure) {
     label: 'Fresh real data',
     min: 0,
     max: REAL_SHARES.length - 1,
-    value: shareIndex,
+    value: run.shareIndex,
     format: i => `${Math.round(REAL_SHARES[i] * 100)} %`,
-    onInput: i => { shareIndex = i; reset(); },
+    onInput: i => { run.shareIndex = i; restart(); },
     width: '7rem',
   });
 
   body.append(
     el('div', { class: 'vz-controls' }, sizeControl.node, shareControl.node),
     stage,
-    legend([
-      { color: COLORS.blue, label: 'Current model' },
-      { style: `background:var(--surface);box-shadow:inset 0 0 0 1.5px ${COLORS.ink}`, label: 'Original data' },
-    ]),
+    key,
     el('div', { class: 'vz-controls' },
       el('div', { class: 'vz-group' },
-        button('Next generation', () => { loop.stop(); step(); draw(); }, { primary: true }),
+        button('Next generation', () => {
+          loop.stop();
+
+          if (scene) {
+            scene.send({ type: 'step' });
+          } else {
+            run.step();
+            draw();
+          }
+        }, { primary: true }),
         playButton(loop, { play: 'Run', pause: 'Pause' }),
-        button('Reset', () => { loop.stop(); reset(); }))),
+        button('Reset', () => {
+          loop.stop();
+
+          if (scene) {
+            scene.send({ type: 'reset' });
+          } else {
+            run.reset();
+            draw();
+          }
+        }))),
     el('div', { class: 'vz-stats' }, Object.values(stats).map(s => s.node)),
     chart.node
   );
 
-  function step() {
-    model = nextGeneration(model, SAMPLE_SIZES[sizeIndex], Math.random, truth, REAL_SHARES[shareIndex]);
-    generation += 1;
-    history.xs.push(generation);
-    history.ys.push(model.filter(p => p > 0).length);
+  function describe(generation, alive, distance) {
+    stats.generation.set(String(generation));
+    stats.alive.set(`${alive} of ${CATEGORIES}`);
+    stats.distance.set(fmt(distance, 3));
+    chart.setData(history.xs, [history.ys]);
   }
 
-  function reset() {
-    model = truth.slice();
-    generation = 0;
-    history = { xs: [0], ys: [CATEGORIES] };
+  // --- 3D ------------------------------------------------------------------------------------------------------------
+
+  function receive(message) {
+    if (message.type === 'running') {
+      remote.sync(message.running);
+      return;
+    }
+
+    if (message.type !== 'state') {
+      return;
+    }
+
+    if (message.cleared) {
+      history.xs.length = 0;
+      history.ys.length = 0;
+    }
+
+    message.xs.forEach((x, i) => {
+      history.xs.push(x);
+      history.ys.push(message.ys[i]);
+    });
+    describe(message.generation, message.alive, message.distance);
+  }
+
+  // --- 2D (no WebGL 2) -----------------------------------------------------------------------------------------------
+
+  function flat() {
+    scene = null;
+    stage.replaceChildren();
+    stage.style.background = 'var(--surface)';
+    key.replaceChildren(legend([
+      { color: COLORS.blue, label: 'Current model' },
+      { style: () => `background:var(--surface);box-shadow:inset 0 0 0 1.5px ${COLORS.ink}`, label: 'Original data' },
+    ]));
+    view = createCanvas(stage, {
+      aspect: 0.36,
+      minHeight: 170,
+      maxHeight: 260,
+      label: 'Column chart of the probability of each of 20 categories in the current model, with the original distribution as outlines.',
+      onResize: () => draw(),
+    });
+
+    const flatLoop = createLoop(figure, dt => {
+      const going = run.advance(dt);
+
+      draw();
+      return going;
+    });
+
+    // Run after the end of a run starts a new one.
+    flatLoop.onChange(running => {
+      if (running && run.finished()) {
+        run.reset();
+        draw();
+      }
+    });
+    loop.use(flatLoop);
     draw();
   }
 
   function draw() {
     const { ctx, width, height } = view;
+    const { model, truth } = run;
 
     if (width) {
       const pad = { left: 30, right: 6, top: 10, bottom: 20 };
@@ -205,16 +213,43 @@ export default function mountCollapse(figure) {
       });
     }
 
-    const alive = model.filter(p => p > 0).length;
-    const distance = 0.5 * model.reduce((sum, p, k) => sum + Math.abs(p - truth[k]), 0);
-
-    stats.generation.set(String(generation));
-    stats.alive.set(`${alive} of ${CATEGORIES}`);
-    stats.distance.set(fmt(distance, 3));
-    chart.setData(history.xs, [history.ys]);
+    history.xs = run.history.xs;
+    history.ys = run.history.ys;
+    describe(run.generation, run.alive(), run.distance());
   }
 
-  reset();
+  // --- Start ---------------------------------------------------------------------------------------------------------
+
+  scene = mountScene(stage, {
+    scene: 'collapse',
+    label: LABEL,
+    aspect: 0.6,
+    minHeight: 260,
+    maxHeight: 500,
+    init: { config: { size: run.sizeIndex, share: run.shareIndex }, running: false },
+    onMessage: receive,
+    onFallback: flat,
+  });
+
+  const remote = scene ? remoteLoop(scene.send) : null;
+
+  if (scene) {
+    key.replaceChildren(
+      legend([
+        { color: COLORS.blue, label: 'Current model (the ridge in front)' },
+        { style: () => `background:linear-gradient(90deg, ${mixHex(COLORS.blue, COLORS.surface3, 0.85)}, ${mixHex(COLORS.blue, COLORS.surface3, 0.45)})`, label: 'Earlier generations, the oldest at the back' },
+        { style: () => `background:var(--surface);box-shadow:inset 0 0 0 1.5px ${COLORS.ink}`, label: 'Original data' },
+      ]),
+      el('p', { class: 'vz-note' }, 'Drag to turn the ridges (Ctrl + scroll or a pinch zooms). Point at a ridge, or tap it, for '
+        + 'the probability it gives a category.')
+    );
+    loop.use(remote);
+    history.xs.push(0);
+    history.ys.push(CATEGORIES);
+    describe(0, CATEGORIES, 0);
+  } else {
+    flat();
+  }
 }
 
 function roundTop(ctx, x, y, w, h, r) {

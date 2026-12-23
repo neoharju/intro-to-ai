@@ -1,85 +1,40 @@
+// The figure of Week 3 on logistic regression and the decision threshold. In 3D (viz/gl/scenes/logreg.js) the model's
+// predicted probability is a surface over the plane of the two features, cut by a plane of glass at the threshold,
+// trained and drawn in the worker of the 3D figures; this module keeps the controls and the read-outs. Where WebGL 2 is
+// missing, the same figure is drawn in 2D on the page (draw() below).
+import { X_RANGE, Y_RANGE, createModel, evaluate, lossAndGradient, sigmoid } from './logreg-core';
 import {
-  CLASS_COLORS, COLORS, button, createCanvas, createLoop, createRandom, el, fmt, frame, legend,
-  lineChart, marker, playButton, pointerPosition, rgbOf, segmented, select, slider, stat,
+  CLASS_COLORS, COLORS, button, createCanvas, createLoop, el, fmt, frame, legend, lineChart, marker, playButton,
+  pointerPosition, rgbOf, segmented, select, slider, stat, withAlpha,
 } from './lib';
+import { mountScene, proxyLoop, remoteLoop } from './gl/mount';
 
-const X_RANGE = [-1, 1];
-const Y_RANGE = [-0.6, 0.6];
-const ITERATIONS_PER_FRAME = 2;
-
-const sigmoid = z => 1 / (1 + Math.exp(-z));
-
-function makeData(seed) {
-  const random = createRandom(seed);
-  const points = [];
-  const centres = [[-0.32, -0.18], [0.3, 0.22]];
-
-  for (let label = 0; label < 2; label++) {
-    for (let i = 0; i < 36; i++) {
-      points.push({
-        x: Math.max(-0.97, Math.min(0.97, centres[label][0] + 0.3 * random.normal())),
-        y: Math.max(-0.57, Math.min(0.57, centres[label][1] + 0.22 * random.normal())),
-        label,
-      });
-    }
-  }
-
-  return points;
-}
-
-// Mean log-loss (cross-entropy) and its gradient for p = sigmoid(w1 x + w2 y + w0).
-export function lossAndGradient(points, w) {
-  let loss = 0;
-  const grad = [0, 0, 0];
-
-  points.forEach(({ x, y, label }) => {
-    const p = sigmoid(w[0] * x + w[1] * y + w[2]);
-    const e = p - label;
-
-    // log(1 + exp(-z)) terms, written to avoid log(0).
-    const z = w[0] * x + w[1] * y + w[2];
-
-    loss += label ? Math.log1p(Math.exp(-z)) : Math.log1p(Math.exp(z));
-    grad[0] += e * x;
-    grad[1] += e * y;
-    grad[2] += e;
-  });
-
-  const n = points.length || 1;
-
-  return { loss: loss / n, grad: grad.map(g => g / n) };
-}
+const LABEL = 'The model\'s predicted probability of class 1 as a surface over the plane of the two features: its height is p, '
+  + 'from 0 to 1, coloured blue towards class 0 and orange towards class 1. The points sit on the surface at their predicted '
+  + 'p, class 0 as spheres and class 1 as cubes. A plane of glass at the height of the threshold t cuts the surface along '
+  + 'the decision line; points on the wrong side of it are ringed. Click or tap the surface to add a point. Drag, or use '
+  + 'the arrow keys, to turn the view; + and − zoom, 0 resets.';
 
 export default function mountLogisticRegression(figure) {
   const { body } = frame(figure, 'Logistic regression and the decision threshold');
+  // The 2D drawing's own model; in 3D the scene trains its copy and sends its numbers.
+  const model = createModel(3);
+  const history = { xs: [], ys: [] };
+  const scores = { correct: 0, positives: 0 };
   let seed = 3;
-  let points = makeData(seed);
-  let w = [0, 0, 0];
-  let rate = 1;
   let threshold = 0.5;
   let addLabel = 1;
-  let iterations = 0;
-  let history = { xs: [], ys: [] };
+  let scene = null;
+  let view = null;
 
-  const stage = el('div', { class: 'vz-stage vz-stage--draw' });
-  const view = createCanvas(stage, {
-    aspect: (Y_RANGE[1] - Y_RANGE[0]) / (X_RANGE[1] - X_RANGE[0]),
-    // Large enough bounds that the scale stays the same in x and y (distances look right).
-    minHeight: 120,
-    maxHeight: 560,
-    label: 'Two classes of points in the plane, shaded by the predicted probability of class 1, with the decision line for the chosen threshold.',
-    onResize: () => draw(),
-  });
-
-  const loop = createLoop(figure, () => {
-    for (let i = 0; i < ITERATIONS_PER_FRAME; i++) {
-      step();
+  const stage = el('div', { class: 'vz-stage' });
+  const key = el('div');
+  const loop = proxyLoop();
+  const send = message => {
+    if (scene) {
+      scene.send(message);
     }
-
-    draw();
-
-    return iterations < 5000;
-  });
+  };
 
   const thresholdControl = slider({
     label: 'Threshold t',
@@ -88,7 +43,15 @@ export default function mountLogisticRegression(figure) {
     step: 0.05,
     value: threshold,
     format: v => fmt(v, 2),
-    onInput: v => { threshold = v; draw(); },
+    onInput: v => {
+      threshold = v;
+
+      if (scene) {
+        scene.send({ type: 'threshold', value: v });
+      } else {
+        draw();
+      }
+    },
     width: '8rem',
   });
 
@@ -112,47 +75,133 @@ export default function mountLogisticRegression(figure) {
 
   body.append(
     stage,
-    legend([
-      { color: CLASS_COLORS[0], label: 'Class 0 (circles)' },
-      { color: CLASS_COLORS[1], label: 'Class 1 (squares)' },
-      { style: `background:linear-gradient(90deg, ${CLASS_COLORS[0]}66, ${COLORS.neutral}, ${CLASS_COLORS[1]}66)`, label: 'Shading: predicted p from 0 to 1' },
-      { color: COLORS.ink, label: 'Decision line: p = t' },
-    ]),
+    key,
     el('div', { class: 'vz-controls' },
       el('div', { class: 'vz-group' },
         playButton(loop, { play: 'Train', pause: 'Pause' }),
-        button('1 step', () => { loop.stop(); step(); draw(); }, { ariaLabel: 'One gradient descent step' }),
-        button('Reset weights', () => { loop.stop(); resetWeights(); })),
+        button('1 step', () => {
+          loop.stop();
+
+          if (scene) {
+            scene.send({ type: 'step' });
+          } else {
+            model.step();
+            draw();
+          }
+        }, { ariaLabel: 'One gradient descent step' }),
+        button('Reset weights', () => {
+          loop.stop();
+
+          if (scene) {
+            scene.send({ type: 'reset' });
+          } else {
+            model.resetWeights();
+            draw();
+          }
+        })),
       el('label', { class: 'vz-group' }, el('span', { class: 'vz-label' }, 'Learning rate'),
-        select([0.1, 0.3, 1, 3].map(v => ({ value: String(v), label: String(v) })), String(rate), v => { rate = Number(v); }, 'Learning rate')),
+        select([0.1, 0.3, 1, 3].map(v => ({ value: String(v), label: String(v) })), String(model.rate), v => {
+          model.rate = Number(v);
+          send({ type: 'rate', rate: model.rate });
+        }, 'Learning rate')),
       thresholdControl.node),
     el('div', { class: 'vz-controls' },
       el('span', { class: 'vz-label' }, 'Click to add'),
-      segmented([{ value: 0, label: 'Class 0' }, { value: 1, label: 'Class 1' }], addLabel, v => { addLabel = v; }, 'Class of new points').node,
-      button('New data', () => { loop.stop(); seed += 1; points = makeData(seed); resetWeights(); })),
+      segmented([{ value: 0, label: 'Class 0' }, { value: 1, label: 'Class 1' }], addLabel, v => {
+        addLabel = v;
+        send({ type: 'label', value: v });
+      }, 'Class of new points').node,
+      button('New data', () => {
+        loop.stop();
+        seed += 1;
+
+        if (scene) {
+          scene.send({ type: 'data', seed });
+        } else {
+          model.newData(seed);
+          draw();
+        }
+      })),
     el('div', { class: 'vz-stats' }, Object.values(stats).map(s => s.node)),
     formula,
     chart.node
   );
 
-  function step() {
-    const { loss, grad } = lossAndGradient(points, w);
+  // The read-outs, from the 3D scene's numbers or the 2D drawing's own.
+  function describe(iterations, loss, w, correct, positives, count) {
+    const logit = Math.log(threshold / (1 - threshold));
 
-    if (iterations === 0) {
-      history.xs.push(0);
-      history.ys.push(loss);
-    }
+    stats.iterations.set(String(iterations));
+    stats.loss.set(fmt(loss, 3));
+    stats.accuracy.set(`${fmt((100 * correct) / count, 0)}%`);
+    stats.positives.set(`${positives} of ${count}`);
 
-    w = w.map((v, i) => v - rate * grad[i]);
-    iterations += 1;
-    history.xs.push(iterations);
-    history.ys.push(lossAndGradient(points, w).loss);
+    formula.textContent = `p = σ(w₁x₁ + w₂x₂ + w₀) with w₁ = ${fmt(w[0], 2)}, w₂ = ${fmt(w[1], 2)}, w₀ = ${fmt(w[2], 2)}. `
+      + `Decision line: w₁x₁ + w₂x₂ + w₀ = log(t / (1 − t)) = ${fmt(logit, 2)}. Ringed points are misclassified at t = ${fmt(threshold, 2)}.`;
+
+    chart.setData(history.xs, [history.ys]);
   }
 
-  function resetWeights() {
-    w = [0, 0, 0];
-    iterations = 0;
-    history = { xs: [], ys: [] };
+  // --- 3D ------------------------------------------------------------------------------------------------------------
+
+  function receive(message) {
+    if (message.type === 'running') {
+      remote.sync(message.running);
+      return;
+    }
+
+    if (message.type !== 'state') {
+      return;
+    }
+
+    if (message.cleared) {
+      history.xs.length = 0;
+      history.ys.length = 0;
+    }
+
+    message.xs.forEach((x, i) => {
+      history.xs.push(x);
+      history.ys.push(message.ys[i]);
+    });
+    describe(message.iterations, message.loss, message.w, message.correct, message.positives, message.count);
+  }
+
+  // --- 2D (no WebGL 2) -----------------------------------------------------------------------------------------------
+
+  // The probability shading is computed on a coarse grid and scaled up.
+  const shade = document.createElement('canvas');
+
+  function flat() {
+    scene = null;
+    stage.replaceChildren();
+    stage.classList.add('vz-stage--draw');
+    key.replaceChildren(legend([
+      { color: CLASS_COLORS[0], label: 'Class 0 (circles)' },
+      { color: CLASS_COLORS[1], label: 'Class 1 (squares)' },
+      { style: () => `background:linear-gradient(90deg, ${CLASS_COLORS[0]}66, ${COLORS.neutral}, ${CLASS_COLORS[1]}66)`, label: 'Shading: predicted p from 0 to 1' },
+      { color: COLORS.ink, label: 'Decision line: p = t' },
+    ]));
+    view = createCanvas(stage, {
+      aspect: (Y_RANGE[1] - Y_RANGE[0]) / (X_RANGE[1] - X_RANGE[0]),
+      // Large enough bounds that the scale stays the same in x and y (distances look right).
+      minHeight: 120,
+      maxHeight: 560,
+      label: 'Two classes of points in the plane, shaded by the predicted probability of class 1, with the decision line for the chosen threshold.',
+      onResize: () => draw(),
+    });
+    view.canvas.addEventListener('pointerdown', event => {
+      const { x, y } = pointerPosition(view.canvas, event);
+
+      if (model.add(dx(x), dy(y), addLabel)) {
+        draw();
+      }
+    });
+    loop.use(createLoop(figure, dt => {
+      const going = model.advance(dt);
+
+      draw();
+      return going;
+    }));
     draw();
   }
 
@@ -162,13 +211,11 @@ export default function mountLogisticRegression(figure) {
   const dx = px => X_RANGE[0] + (px / view.width) * (X_RANGE[1] - X_RANGE[0]);
   const dy = py => Y_RANGE[0] + (1 - py / view.height) * (Y_RANGE[1] - Y_RANGE[0]);
 
-  // The probability shading is computed on a coarse grid and scaled up.
-  const shade = document.createElement('canvas');
-  const shadeCtx = shade.getContext('2d');
-
   function drawShading(ctx, width, height) {
     const cols = Math.ceil(width / 6);
     const rows = Math.ceil(height / 6);
+    const shadeCtx = shade.getContext('2d');
+    const { w } = model;
 
     shade.width = cols;
     shade.height = rows;
@@ -203,6 +250,7 @@ export default function mountLogisticRegression(figure) {
 
   function draw() {
     const { ctx, width, height } = view;
+    const { points, w } = model;
 
     if (!width) {
       return;
@@ -238,20 +286,12 @@ export default function mountLogisticRegression(figure) {
       }
     }
 
-    let correct = 0;
-    let predictedPositive = 0;
-
     points.forEach(point => {
-      const p = sigmoid(a * point.x + b * point.y + c);
-      const predicted = p >= threshold ? 1 : 0;
+      const predicted = sigmoid(a * point.x + b * point.y + c) >= threshold ? 1 : 0;
       const px = sx(point.x);
       const py = sy(point.y);
 
-      predictedPositive += predicted;
-
-      if (predicted === point.label) {
-        correct += 1;
-      } else {
+      if (predicted !== point.label) {
         ctx.strokeStyle = COLORS.ink;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -262,25 +302,43 @@ export default function mountLogisticRegression(figure) {
       marker(ctx, point.label, px, py, 4.5, CLASS_COLORS[point.label]);
     });
 
-    const { loss } = lossAndGradient(points, w);
-
-    stats.iterations.set(String(iterations));
-    stats.loss.set(fmt(loss, 3));
-    stats.accuracy.set(`${fmt((100 * correct) / points.length, 0)}%`);
-    stats.positives.set(`${predictedPositive} of ${points.length}`);
-
-    formula.textContent = `p = σ(w₁x₁ + w₂x₂ + w₀) with w₁ = ${fmt(a, 2)}, w₂ = ${fmt(b, 2)}, w₀ = ${fmt(c, 2)}. `
-      + `Decision line: w₁x₁ + w₂x₂ + w₀ = log(t / (1 − t)) = ${fmt(logit, 2)}. Ringed points are misclassified at t = ${fmt(threshold, 2)}.`;
-
-    chart.setData(history.xs, [history.ys]);
+    evaluate(points, w, threshold, scores);
+    history.xs = model.history.xs;
+    history.ys = model.history.ys;
+    describe(model.iterations, lossAndGradient(points, w), w, scores.correct, scores.positives, points.length);
   }
 
-  view.canvas.addEventListener('pointerdown', event => {
-    const { x, y } = pointerPosition(view.canvas, event);
+  // --- Start ---------------------------------------------------------------------------------------------------------
 
-    points.push({ x: dx(x), y: dy(y), label: addLabel });
-    draw();
+  scene = mountScene(stage, {
+    scene: 'logreg',
+    label: LABEL,
+    aspect: 0.62,
+    minHeight: 260,
+    maxHeight: 520,
+    init: { seed, rate: model.rate, threshold, label: addLabel, running: false },
+    onMessage: receive,
+    onFallback: flat,
   });
 
-  draw();
+  const remote = scene ? remoteLoop(scene.send) : null;
+
+  if (scene) {
+    key.replaceChildren(
+      legend([
+        { color: CLASS_COLORS[0], label: 'Class 0 (spheres)' },
+        { color: CLASS_COLORS[1], label: 'Class 1 (cubes)' },
+        { style: () => `background:linear-gradient(90deg, ${CLASS_COLORS[0]}, ${COLORS.neutral}, ${CLASS_COLORS[1]})`, label: 'Predicted p (the height)' },
+        { style: () => `background:${withAlpha(COLORS.faint, 0.22)};box-shadow:inset 0 0 0 1.5px ${COLORS.muted}`, label: 'Threshold t (the glass)' },
+        { color: COLORS.ink, label: 'Decision line: p = t' },
+      ]),
+      el('p', { class: 'vz-note' }, 'Drag to turn the surface (Ctrl + scroll or a pinch zooms); click or tap it to add a point. '
+        + 'Points above the glass are predicted class 1, those below it class 0.')
+    );
+    loop.use(remote);
+    evaluate(model.points, model.w, threshold, scores);
+    describe(0, lossAndGradient(model.points, model.w), model.w, scores.correct, scores.positives, model.points.length);
+  } else {
+    flat();
+  }
 }
