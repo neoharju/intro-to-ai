@@ -2,6 +2,7 @@
 //
 //   HEADER    the version and precisions;
 //   FRAME     the block of uniforms that the engine fills once a frame (camera, lights, studio, shadows);
+//   SKY       the studio's diffuse light on a surface (part of LIGHTING; for vertex shaders that light what they make);
 //   LIGHTING  the material model and the lights: a GGX specular lobe on a soft diffuse, lit by a key light with
 //             soft shadows (PCSS), up to four point lights and a studio environment of spherical Gaussians;
 //   OUTPUT    how a colour is written into the HDR target.
@@ -47,6 +48,15 @@ layout(std140) uniform Frame {
                       // (world units), w: unused
   vec4 uSH[9];        // the studio's diffuse light as nine spherical harmonics (environment.js), ready to sum
 };
+`;
+
+// The irradiance of the studio on a surface of normal n, from its spherical harmonics.
+export const SKY = `
+vec3 irradiance(vec3 n) {
+  return max(uSH[0].rgb + uSH[1].rgb * n.y + uSH[2].rgb * n.z + uSH[3].rgb * n.x + uSH[4].rgb * (n.x * n.y)
+    + uSH[5].rgb * (n.y * n.z) + uSH[6].rgb * (3.0 * n.z * n.z - 1.0) + uSH[7].rgb * (n.x * n.z)
+    + uSH[8].rgb * (n.x * n.x - n.y * n.y), vec3(0.0));
+}
 `;
 
 export const LIGHTING = `
@@ -95,13 +105,7 @@ vec2 envBRDF(float roughness, float NoV) {
 // How much of the studio a surface mirrors: a skin may lower it where something stands in the way of the reflection.
 float mirrored = 1.0;
 
-// The irradiance of the studio on a surface of normal n, from its spherical harmonics.
-vec3 irradiance(vec3 n) {
-  return max(uSH[0].rgb + uSH[1].rgb * n.y + uSH[2].rgb * n.z + uSH[3].rgb * n.x + uSH[4].rgb * (n.x * n.y)
-    + uSH[5].rgb * (n.y * n.z) + uSH[6].rgb * (3.0 * n.z * n.z - 1.0) + uSH[7].rgb * (n.x * n.z)
-    + uSH[8].rgb * (n.x * n.x - n.y * n.y), vec3(0.0));
-}
-
+${SKY}
 // The integral of a lobe times a normalized Gaussian of sharpness s2 around r.
 vec3 sgFiltered(vec4 lobe, vec3 amplitude, vec3 r, float s2) {
   float m = length(lobe.w * lobe.xyz + s2 * r);

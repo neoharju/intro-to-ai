@@ -1,10 +1,10 @@
-// The boat of the river crossing, its oars, the fish and the riverside, as articulated figures (figures.js); the farmer, the
-// wolf, the goat and the cabbage have modules of their own. The boat is a parametric surface, the rest are meshes of smooth
+// The boat of the river crossing, its oars, the fish and the water lilies, as articulated figures (figures.js); the farmer, the
+// wolf, the goat, the cabbage and what stands on the banks have modules of their own. The boat is a parametric surface, the rest are meshes of smooth
 // parts (ellipsoids, swept tubes, shapes turned on a lathe) tagged with the bone that moves them and their material. They are
 // modelled in metres, to the proportions of the real things (a rowing boat of 3.4 m), and the scene scales them all alike.
 // The bones and materials are listed with each, for the scene that animates and colours them.
 import { ball } from './clay';
-import { roundedBox, sphere } from './geometry';
+import { roundedBox } from './geometry';
 import { lathe, leaf, merge, torus, tube } from './shapes';
 
 // The rowing boat: double-ended (a peapod, so that it can be rowed either way), 3.4 m long and 1.1 m in the beam,
@@ -312,55 +312,6 @@ export const FISH = {
   },
 };
 
-
-// The riverside's scenery as one static mesh, in the scene's units: stones, cattails with their leaves and small
-// flowers, each given as a list of placements on the ground. Stones: [x, y, z, sx, sy, sz, yaw, wet]; cattails: [x, y, z,
-// height, lean, turn]; flowers: [x, y, z, height, kind (0 a daisy, 1 a buttercup)]. Materials: 0 stone, 1 wet stone,
-// 2 stems and leaves, 3 cattails' heads, 4 white petals, 5 yellow petals and hearts. (The trees and bushes: foliage.js.)
-export function riverside({ stones = [], cattails = [], flowers = [] }) {
-  const pebble = sphere(1, 14, 9);
-  const petal = sphere(1, 6, 4);
-  const parts = [];
-
-  stones.forEach(([x, y, z, sx, sy, sz, yaw, wet]) => {
-    parts.push([pebble, { at: [x, y, z], scale: [sx, sy, sz], turn: [0.25 * Math.sin(yaw * 3), yaw, 0.2 * Math.cos(yaw * 5)] }, [0, wet ? 1 : 0]]);
-  });
-
-  cattails.forEach(([x, y, z, height, lean, turn]) => {
-    const dx = Math.sin(turn) * lean;
-    const dz = Math.cos(turn) * lean;
-    const point = t => [x + dx * t * t, y + height * t, z + dz * t * t];
-
-    parts.push(
-      [tube([point(0), point(0.45), point(0.8), point(1.08)], [0.004, 0.0035, 0.003, 0.001], 6), {}, [0, 2]],
-      [tube([point(0.76), point(0.95)], [0.0095, 0.0095], 8), {}, [0, 3]],
-    );
-
-    for (let k = 0; k < 2; k++) {
-      const yaw = turn + (k ? 2.2 : -1.9);
-      const blade = leaf(height * (0.75 + 0.15 * k), 0.011, 0.75, -0.3, 0, 7, 2).sheet;
-
-      parts.push([blade, { at: [x, y, z], turn: [0, yaw, 0] }, [0, 2]]);
-    }
-  });
-
-  flowers.forEach(([x, y, z, height, kind]) => {
-    parts.push([tube([[x, y, z], [x, y + height, z]], [0.0022, 0.0018], 4), {}, [0, 2]]);
-
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * 2 * Math.PI;
-
-      parts.push([petal, {
-        at: [x + Math.sin(a) * 0.009, y + height + 0.002, z + Math.cos(a) * 0.009], scale: [0.0072, 0.002, 0.0044],
-        turn: [0, a - Math.PI / 2, 0],
-      }, [0, kind ? 5 : 4]]);
-    }
-
-    parts.push([petal, { at: [x, y + height + 0.003, z], scale: [0.0048, 0.003, 0.0048] }, [0, kind ? 3 : 5]]);
-  });
-
-  return merge(parts);
-}
 
 // A water lily's pad, of radius 1: a disc with a notch, its rim turned up a little; and the flower that may sit on
 // it, two rings of petals round a golden heart. extra = [part, 0]: 0 the pad, 1 a petal, 2 the heart.

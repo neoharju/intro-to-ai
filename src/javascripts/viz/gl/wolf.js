@@ -16,7 +16,7 @@
 // left hind leg (hip, stifle) and 13 its hock, 11-12 and 14 the right one, 15 the tail. Materials: 0 coat, 2 the nose,
 // 3 eyes, 6 claws, 7 the inside of the mouth, 8 tongue, 9 teeth, 10 the rims of the lids and the lips, 11 the lids'
 // skin, which grows hair as the coat does.
-import { ALMOND, C, E, after, ball, clamp, cone, cut, details, ease, eyeball, eyelids, lerp as mix, pair } from './clay';
+import { ALMOND, C, E, ball, clamp, cone, cut, details, ease, eyeball, eyelids, lerp as mix, pair } from './clay';
 import { createFigure } from './figures';
 import { along, createHair, dye, groom } from './hair';
 import { linearRgb } from './math';

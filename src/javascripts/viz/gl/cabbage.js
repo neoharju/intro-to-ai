@@ -19,7 +19,6 @@ import { concat, noise } from './sculpt';
 import { lathe } from './shapes';
 import { BELOW, PIECE, createVenation } from './venation';
 
-const TAU = 2 * Math.PI;
 // The head: its middle, its radius (without the wrapper leaves) and how it is stretched.
 const HEAD = [0, 0.131, 0];
 const RADIUS = 0.117;

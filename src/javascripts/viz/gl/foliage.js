@@ -16,7 +16,7 @@
 // in a random order, so that a part of them, each a little wider, is the same crown: from afar, in the shadow map and
 // in the water's reflection fewer are drawn.
 import { createRandom } from '../random';
-import { add, mul } from './clay';
+import { add, cross, dot, mul, unit } from './clay';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from './gpu';
 import { linearRgb } from './math';
 import { noise } from './sculpt';
@@ -27,9 +27,6 @@ const ATLAS = 1024;
 const UNIT = 11;
 const FLOATS = 16;
 
-const unit = a => mul(a, 1 / (Math.hypot(...a) || 1));
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const apart = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 
 // The atlas: eight twigs, four with an oak's lobed leaves and four with a shrub's plain ones. From a stem that
