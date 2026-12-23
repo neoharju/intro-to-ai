@@ -28,7 +28,7 @@
 // Messages from the figure: state { state, quick }, refuse { cargo }, palette { palette }.
 // To the figure: take { cargo } (a tap; cargo null for the farmer alone).
 import { GOAL, ITEMS, moves, side } from '../../river-core';
-import { BOAT, CABBAGE, FARMER, FARMER_SEATED, FISH, GOAT, HULL, OAR, ROWING, WOLF, lilyMesh, oarlock, riverside, trees } from '../characters';
+import { BOAT, CABBAGE, FARMER, FISH, GOAT, HULL, OAR, ROWING, WOLF, lilyMesh, oarlock, riverside, trees } from '../characters';
 import { createFigure } from '../figures';
 import { quad } from '../geometry';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from '../gpu';
@@ -72,7 +72,7 @@ const SEAT_F = ROWING.seat * M;
 const SEAT_C = ROWING.cargo * M;
 const DECK = HULL.floor * M;
 // Where the four wait on a bank (|x| and z, mirrored on the right bank), and where they step into the boat.
-const SLOT = { f: [2.05, 0.05], w: [1.86, -0.42], g: [1.86, 1.06], c: [2.0, 0.6] };
+const SLOT = { f: [2.05, 0.05], w: [1.86, -0.42], g: [1.86, 1.06], c: [2.12, 0.42] };
 const EMBARK = W + 0.1;
 // The sizes of the characters: those modelled in metres at M, the cabbage (modelled 0.34 across) at 0.42 m.
 const SIZE = { f: M, w: M, g: M, c: (0.42 / 0.34) * M };
@@ -88,6 +88,8 @@ const QUICK = { hop: 0.17, row: 0.26 };
 const FLASH = 1.0;
 const HOP = 1.4;
 const SQUASH = 0.2;
+// Seated on the thwart, how much lower than standing the farmer's figure is (his hips 0.39 m above his feet).
+const SIT = FARMER.hips - 0.39;
 const STRIDE = { f: 0.32, w: 0.3, g: 0.27 };
 const BLADES = 11000;
 const REEDS = 900;
@@ -957,12 +959,11 @@ const clamp01 = t => Math.min(1, Math.max(0, t));
 export default function createRiverScene(engine, init) {
   const { gl } = engine;
   const figures = {
-    w: createFigure(engine, WOLF.mesh(), { shells: 8 }),
-    g: createFigure(engine, GOAT.mesh(), { shells: 7 }),
+    w: createFigure(engine, WOLF.mesh(), { shells: 7 }),
+    g: createFigure(engine, GOAT.mesh(), { shells: 3 }),
     c: createFigure(engine, CABBAGE.mesh(), { twoSided: true }),
   };
   const farmer = createFigure(engine, FARMER.mesh());
-  const seated = createFigure(engine, FARMER_SEATED.mesh());
   const boat = createFigure(engine, BOAT.mesh());
   const lid = createFigure(engine, BOAT.lid(), { mask: true });
   const oarMesh = OAR.mesh();
@@ -970,7 +971,7 @@ export default function createRiverScene(engine, init) {
   const fish = createFigure(engine, FISH.mesh());
   const scenery = createFigure(engine, riverside(SCENERY), { twoSided: true });
   const grove = createFigure(engine, trees(SCENERY.grove), { shells: 5 });
-  const all = [...Object.values(figures), farmer, seated, boat, lid, ...oars, fish, scenery, grove];
+  const all = [...Object.values(figures), farmer, boat, lid, ...oars, fish, scenery, grove];
   const tags = engine.text.batch(56);
   const tagDraw = { world: false, screenWidth: 1, screenHeight: 1, halo: new Float32Array(4), haloWidth: 0.2 };
   const tagColor = Object.fromEntries([...ITEMS, 'ink'].map(key => [key, new Float32Array(3)]));
@@ -1135,17 +1136,21 @@ export default function createRiverScene(engine, init) {
     figures.w.material(3, { color: lin('#d9961a'), roughness: 0.1, glow: dark ? 0.25 : 0.04 });
     figures.w.material(4, { color: mixed(fur, lin('#3b3631'), 0.55), roughness: 0.85, sheen: 0.4, detail: [1, 70, 0.001, 0], fur: [0.032, 95, 0.5] });
 
-    // The goat: a cream coat and a long beard, ridged horns, a collar in its colour and a brass bell.
-    const coat = lin(dark ? '#cfc8b8' : '#efe9dc').map(v => v * (dark ? 0.85 : 1));
+    figures.w.material(5, { color: lin('#a98479'), roughness: 0.7, sheen: 0.2 });
 
-    figures.g.material(0, { color: coat, roughness: 0.85, sheen: 0.35, detail: [1, 80, 0.0008, 0], fur: [0.02, 100, 0.5] });
-    figures.g.material(1, { color: mixed(coat, lin('#9a8f7a'), 0.4), roughness: 0.9, sheen: 0.3, detail: [1, 80, 0.0008, 0], fur: [0.05, 90, 1.2] });
-    figures.g.material(2, { color: lin('#2a2420'), roughness: 0.35 });
-    figures.g.material(3, { color: lin('#d4a535'), roughness: 0.1, glow: dark ? 0.2 : 0.03 });
-    figures.g.material(4, { color: lin('#a8977a'), roughness: 0.45, detail: [7, 45, 0.0012, 0.93] });
+    // The goat, a Toggenburg: a brown coat, short and sleek, white legs, belly, muzzle and stripes down its face, a dark
+    // stripe along its back and a dark beard, ridged horns, a collar in its colour and a brass bell.
+    const coat = lin('#8c5d3c').map(v => v * (dark ? 0.85 : 1));
+    const white = lin(dark ? '#d8d2c6' : '#f1ebe0');
+
+    figures.g.material(0, { color: coat, roughness: 0.75, sheen: 0.35, detail: [1, 90, 0.0007, 0], fur: [0.009, 150, 0.4] });
+    figures.g.material(1, { color: white, roughness: 0.8, sheen: 0.3, detail: [1, 90, 0.0007, 0], fur: [0.009, 150, 0.4] });
+    figures.g.material(2, { color: lin('#26201b'), roughness: 0.35 });
+    figures.g.material(3, { color: lin('#c99a32'), roughness: 0.1, glow: dark ? 0.2 : 0.03 });
+    figures.g.material(4, { color: lin('#9b8b70'), roughness: 0.45, detail: [7, 45, 0.0012, 0.93] });
     figures.g.material(5, { color: c.item.g, roughness: 0.55, sheen: 0.15, detail: [6, 40, 0.0008, 0] });
     figures.g.material(6, { color: lin('#d9a944'), roughness: 0.25, metalness: 1 });
-    figures.g.material(7, { color: lin('#d9a29a'), roughness: 0.6 });
+    figures.g.material(7, { color: lin('#3e2c20'), roughness: 0.85, sheen: 0.3, detail: [1, 90, 0.0008, 0], fur: [0.045, 110, 1.4] });
 
     // The cabbage, in natural greens (a tenth of the palette's), matte, a little light through its leaves.
     figures.c.material(0, { color: mixed(lin('#c9df98'), c.item.c, 0.1), roughness: 0.7, translucency: 0.15 });
@@ -1154,7 +1159,7 @@ export default function createRiverScene(engine, init) {
     figures.c.material(3, { color: lin('#d6e6b4'), roughness: 0.7 });
 
     // The farmer: skin, a checked shirt in his colour, denim, leather boots, a straw hat, a brown beard.
-    [farmer, seated].forEach(figure => {
+    [farmer].forEach(figure => {
       figure.material(0, { color: lin(dark ? '#c99272' : '#dba27f'), roughness: 0.55, sheen: 0.12, detail: [9, 60, 0.0003, 0] });
       figure.material(1, { color: c.item.f, roughness: 0.8, sheen: 0.25, detail: [3, 16, 0.0005, 0.6] });
       figure.material(2, { color: lin(dark ? '#3c5482' : '#34507e'), roughness: 0.85, sheen: 0.2, detail: [4, 110, 0.0004, 0] });
@@ -1219,11 +1224,10 @@ export default function createRiverScene(engine, init) {
       figure.joint(k + 1, px, py, pz, ax, ay, az, 0);
     });
 
-    set(figures.w, WOLF.joints, ['head', 'tail', 'jaw', 'lf', 'rf', 'lh', 'rh']);
-    set(figures.g, GOAT.joints, ['head', 'tail', 'jaw', 'lf', 'rf', 'lh', 'rh']);
+    figures.w.skeleton(WOLF.skeleton);
+    figures.g.skeleton(GOAT.skeleton);
+    farmer.skeleton(FARMER.skeleton);
     set(figures.c, CABBAGE.joints, ['leaves']);
-    set(farmer, FARMER.joints, ['head', 'left', 'right', 'leftLeg', 'rightLeg']);
-    set(seated, FARMER_SEATED.joints, ['head', 'left', 'right']);
     set(fish, FISH.joints, ['tail']);
   }
 
@@ -1373,15 +1377,15 @@ export default function createRiverScene(engine, init) {
     return out;
   }
 
-  // Where the cabbage rides in the farmer's arms: in front of his chest.
+  // Where the cabbage rides in the farmer's arms: in his hands, before his chest.
   function carryPoint(out) {
     const p = pose.f;
     const fx = Math.sin(p.yaw);
     const fz = Math.cos(p.yaw);
 
-    out[0] = p.x + fx * 0.11;
-    out[1] = p.y + 0.42;
-    out[2] = p.z + fz * 0.11;
+    out[0] = p.x + fx * 0.3 * M;
+    out[1] = p.y + 0.92 * M;
+    out[2] = p.z + fz * 0.3 * M;
 
     return out;
   }
@@ -1602,7 +1606,7 @@ export default function createRiverScene(engine, init) {
     return age < 1 ? (1 - age) * (0.5 + 0.5 * Math.cos(age * 20)) * 0.6 : 0;
   }
 
-  // The figures in their poses: idle life, walking, carrying, rowing, a lunge, joy.
+  // The figures in their poses: idle life, walking, carrying, sitting and rowing, a lunge, joy.
   function posed() {
     const t = engine.still ? 0 : time;
     const joy = hops ? Math.min(1, (time - hops.start) / 0.3) * (1 - Math.max(0, (time - hops.start - HOP + 0.4) / 0.4)) : 0;
@@ -1612,71 +1616,107 @@ export default function createRiverScene(engine, init) {
       const item = ITEMS[k];
       const p = pose[item];
       const since = time - p.landed;
-      const squash = since < SQUASH && since >= 0 ? Math.sin((Math.PI * since) / SQUASH) * 0.12 : 0;
+      const squash = since < SQUASH && since >= 0 ? Math.sin((Math.PI * since) / SQUASH) * 0.1 : 0;
       const size = SIZE[item];
-      const figure = item === 'f' ? (p.seated ? seated : farmer) : figures[item];
-      const bob = p.walking * 0.012 * Math.abs(Math.sin((p.stride / (STRIDE[item] || 0.3)) * Math.PI));
+      const figure = item === 'f' ? farmer : figures[item];
+      const phase = (p.stride / (STRIDE[item] || 0.3)) * 2 * Math.PI;
+      const bob = p.walking * (item === 'f' ? 0.011 : 0.006) * (1 - Math.abs(Math.sin(phase)));
+      // Seated, the farmer's hips are on the thwart and his feet on the floorboards: his figure stands lower.
+      const sink = item === 'f' && p.seated ? -SIT * M : 0;
 
-      if (item === 'f') {
-        farmer.show(!p.seated);
-        seated.show(p.seated);
-      }
-
-      figure.place(p.x, p.y + bob, p.z, p.yaw);
+      figure.place(p.x, p.y + bob + sink, p.z, p.yaw);
       figure.scale(size * (1 + squash * 0.5), size * (1 - squash), size * (1 + squash * 0.5));
       figure.glow(hovered === item ? (engine.dark ? 0.2 : 0.08) : 0);
       figure.flash(flashTint(item), c.red[0], c.red[1], c.red[2]);
     }
 
-    // The legs: a walk (the diagonal pairs in turn), folded a little in a hop; standing still otherwise.
+    // The wolf and the goat: a four-beat walk (left hind, left fore, right hind, right fore), each leg swinging from
+    // shoulder or hip and folding as it swings forward; folded for a leap; still and square when they stand.
     ['w', 'g'].forEach(item => {
       const p = pose[item];
       const figure = figures[item];
       const phase = (p.stride / STRIDE[item]) * 2 * Math.PI;
-      const swing = 0.45 * p.walking;
-      const tuck = 0.5 * p.leap;
+      const w = p.walking;
+      const leap = p.leap + joy;
+      const leg = (upper, lower, offset, fore) => {
+        const a = phase + offset * 2 * Math.PI;
+        const lift = Math.max(0, Math.cos(a)) * w;
 
-      figure.angle(4, swing * Math.sin(phase + Math.PI / 2) + tuck);
-      figure.angle(5, swing * Math.sin(phase + 1.5 * Math.PI) + tuck);
-      figure.angle(6, swing * Math.sin(phase) - tuck);
-      figure.angle(7, swing * Math.sin(phase + Math.PI) - tuck);
+        figure.pose(upper, -0.34 * Math.sin(a) * w + (fore ? -0.65 : 0.45) * leap, 0, 0);
+        figure.pose(lower, (fore ? 0.95 : 0.6) * lift + (fore ? 1.25 : 0.45) * leap, 0, 0);
+      };
+
+      leg(9, 10, 0, false);
+      leg(5, 6, 0.25, true);
+      leg(11, 12, 0.5, false);
+      leg(7, 8, 0.75, true);
     });
 
-    // The wolf pants and wags (fast when happy), looks about, and snaps when it lunges.
-    figures.w.angle(1, 0.06 * Math.sin(t * 0.7) - 0.18 * lunging('w'));
-    figures.w.angle(2, Math.sin(t * (joy ? 15 : 4.5)) * (joy ? 0.5 : 0.25));
-    figures.w.angle(3, 0.07 + 0.04 * Math.sin(t * 7) + 0.45 * lunging('w'));
+    // The wolf pants, its tail wagging (fast when happy), looks about, and lowers its head and snaps when it lunges.
+    const wolfLunge = lunging('w');
 
-    // The goat chews and flicks its tail, and lowers its head to butt when it lunges.
-    figures.g.angle(1, 0.05 * Math.sin(t * 0.5) + 0.4 * lunging('g'));
-    figures.g.angle(2, Math.sin(t * 9) * 0.3);
-    figures.g.angle(3, 0.06 + 0.06 * Math.max(0, Math.sin(t * 5.2)) + 0.3 * lunging('g'));
+    figures.w.pose(2, 0.05 * Math.sin(t * 0.7) + 0.32 * wolfLunge + 0.04 * pose.w.walking * Math.sin(t * 9),
+      0.35 * Math.sin(t * 0.31) * (1 - wolfLunge) * (1 - pose.w.walking), 0);
+    figures.w.pose(3, 0.1 + 0.05 * Math.sin(t * 7) + 0.55 * wolfLunge, 0, 0);
+    figures.w.pose(4, 0.15, Math.sin(t * (joy ? 15 : 4)) * (joy ? 0.5 : 0.2), 0);
+
+    // The goat chews, flicks its tail, glances about, and lowers its head to butt when it lunges.
+    const goatLunge = lunging('g');
+
+    figures.g.pose(2, 0.05 * Math.sin(t * 0.5) + 0.5 * goatLunge, 0.3 * Math.sin(t * 0.23 + 1) * (1 - goatLunge) * (1 - pose.g.walking), 0);
+    figures.g.pose(3, 0.05 + 0.07 * Math.max(0, Math.sin(t * 5.2)) + 0.25 * goatLunge, 0.04 * Math.sin(t * 2.6), 0);
+    figures.g.pose(4, -0.2 + 0.2 * Math.sin(t * 9), 0, 0);
 
     // The cabbage's leaves stir (and tremble when it is about to be eaten).
     figures.c.angle(1, 0.03 * Math.sin(t * 2.2) + (flash && flash.items.includes('c') ? 0.12 * Math.sin(t * 40) : 0));
 
-    // The farmer: walking (arms swinging, or holding the cabbage), standing (swaying), rowing, or arms up for joy.
+    // The farmer: walking (arms swinging, or holding the cabbage before him), standing, sitting to row, or arms up for
+    // joy.
     const f = pose.f;
     const phase = (f.stride / STRIDE.f) * 2 * Math.PI;
     const s = Math.sin(phase) * f.walking;
-    const hold = Math.max(f.carrying, 0);
+    const c0 = Math.cos(phase) * f.walking;
+    const hold = clamp01(f.carrying);
 
-    farmer.angle(1, 0.22 * Math.sin(t * 0.45));
-    farmer.angle(4, -0.5 * s);
-    farmer.angle(5, 0.5 * s);
-    farmer.angle(2, joy ? -2.6 * joy : (0.35 * s + 0.06 * Math.sin(t * 1.3)) * (1 - hold) - 1.1 * hold);
-    farmer.angle(3, joy ? -2.6 * joy : (-0.35 * s - 0.06 * Math.sin(t * 1.3)) * (1 - hold) - 1.1 * hold);
+    if (f.seated) {
+      // Rowing: he reaches forward and leans in at the catch, arms long, and draws the oars to his chest, leaning
+      // back, at the finish.
+      const finish = rowing ? (1 - Math.sin(stroke)) / 2 : 0.55;
+      const row = oarsOut;
 
-    // Rowing: he reaches forward and leans in at the catch, and draws the oars to him, leaning back, at the finish.
-    const sweep = Math.sin(stroke);
-    const reach = rowing ? -0.78 - 0.22 * sweep : -0.45;
+      farmer.pose(1, 0, 0, 0);
+      farmer.pose(2, (0.3 - 0.55 * finish) * row + 0.05 * (1 - row), 0, 0);
+      farmer.pose(3, -0.1 * row, 0.25 * Math.sin(t * 0.4) * (1 - row), 0);
+      [[4, 5, 1], [6, 7, -1]].forEach(([upper, lower, side]) => {
+        farmer.pose(upper, (-1.0 + 0.65 * finish) * row - 0.35 * (1 - row), 0, -0.12 * side * row);
+        farmer.pose(lower, (-0.15 - 1.35 * finish) * row - 1.0 * (1 - row), 0, 0);
+      });
+      // Thighs along the thwart, shins down to the floorboards and the feet braced forward.
+      farmer.pose(8, -1.4, 0, 0.07);
+      farmer.pose(10, -1.4, 0, -0.07);
+      farmer.pose(9, 0.75, 0, 0);
+      farmer.pose(11, 0.75, 0, 0);
+    } else {
+      farmer.pose(1, 0, 0.06 * s, 0);
+      farmer.pose(2, 0.05 * f.walking + 0.06 * hold, -0.05 * s, 0);
+      farmer.pose(3, 0, 0.22 * Math.sin(t * 0.45) * (1 - f.walking), 0);
+      farmer.pose(8, -0.45 * s, 0, 0);
+      farmer.pose(9, 0.08 + 0.8 * Math.max(0, c0), 0, 0);
+      farmer.pose(10, 0.45 * s, 0, 0);
+      farmer.pose(11, 0.08 + 0.8 * Math.max(0, -c0), 0, 0);
 
-    seated.angle(1, rowing ? 0 : 0.3 * Math.sin(t * 0.4));
-    seated.angle(2, reach * oarsOut + -0.45 * (1 - oarsOut));
-    seated.angle(3, reach * oarsOut + -0.45 * (1 - oarsOut));
-    seated.tilt(rowing ? 0.18 * sweep * oarsOut : 0, 0);
+      const idle = 0.04 * Math.sin(t * 1.3);
+
+      [[4, 5, 1], [6, 7, -1]].forEach(([upper, lower, side]) => {
+        const swing = 0.32 * s * side + idle * side;
+
+        farmer.pose(upper, joy ? -2.7 * joy : swing * (1 - hold) - 0.55 * hold, 0, (joy ? -0.25 : 0.06) * side);
+        farmer.pose(lower, joy ? -0.2 : (-0.18 - 0.12 * Math.max(0, -swing)) * (1 - hold) - 1.25 * hold, 0, 0);
+      });
+    }
 
     // The boat: rocking from side to side as they board and leave, pitching a little with each stroke.
+    const sweep = Math.sin(stroke);
     const since = time - rocked;
     const rock = since < 1.6 ? 0.07 * Math.exp(-2.8 * since) * Math.sin(since * 9) : 0;
     const calm = engine.still ? 0 : 1;
@@ -1773,7 +1813,7 @@ export default function createRiverScene(engine, init) {
     for (let k = 0; k < ITEMS.length; k++) {
       const item = ITEMS[k];
       const p = pose[item];
-      const top = item === 'f' && p.seated ? TOP_OF.f - 0.5 * M : TOP_OF[item];
+      const top = item === 'f' && p.seated ? TOP_OF.f - SIT * M : TOP_OF[item];
       const y = p.y + top + 0.05;
 
       tags.text(item, p.x, y, p.z, 17 * ratio, tagColor[item], 0.5, named ? 0.95 : 0.2, 1);
@@ -2054,6 +2094,9 @@ export default function createRiverScene(engine, init) {
 
   return {
     gpu() {
+      // Textures are made on a unit that no program reads, so that none is ever left where a pass samples it.
+      gl.activeTexture(gl.TEXTURE15);
+
       const groundMap = createTexture(gl, {
         width: GX + 1, height: GZ + 1, internalFormat: gl.R16F, format: gl.RED, type: gl.FLOAT, data: HEIGHTS,
       });
@@ -2243,7 +2286,6 @@ export default function createRiverScene(engine, init) {
       figures.g.draw(pass);
       figures.c.draw(pass);
       farmer.draw(pass);
-      seated.draw(pass);
       boat.draw(pass);
       oars[0].draw(pass);
       oars[1].draw(pass);

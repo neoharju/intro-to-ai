@@ -155,6 +155,9 @@ export default function createDriftScene(engine) {
   const roverGeometry = roverMesh();
   const rovers = Array.from({ length: RUNS }, () => createFigure(engine, roverGeometry));
   const ghost = createFigure(engine, roverGeometry);
+
+  // Each wheel rolls about its own axle (along z, through its hub).
+  [...rovers, ghost].forEach(figure => WHEELS.forEach(([x, z], k) => figure.joint(k + 1, x, WHEEL, z, 0, 0, 1, 0)));
   const lines = createLines(engine, LINES);
   const labels = engine.text.batch(8);
   // The lead rover's error, flat on the screen beside the line from the ghost to the rover (so that no rover hides

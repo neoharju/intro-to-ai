@@ -1,9 +1,12 @@
 // Articulated figures for the scenes that need characters and machines rather than markers: a mesh whose every
-// vertex carries [joint, material] (merge() of shapes.js tags them), drawn in one call. Up to eight joints turn their
-// parts about a pivot and an axis in the vertex shader (a head nods, a tail wags, a leg or an arm swings, a jaw
-// chews), the whole figure can squash and stretch about its feet (a hop that lands) and tilt, and up to eight
-// materials give its parts their colour and roughness, a soft sheen at grazing angles for fur and felt, a glow, and
-// light through thin leaves. A flash tints the whole figure (a warning).
+// vertex carries [bone, material] (merge() of shapes.js tags them), or [bone, material, weight, second bone] (the
+// sculptures of sculpt.js), drawn in one call. Its skeleton has up to fifteen bones, each turning about its pivot and
+// carrying its children (a thigh carries the shin, an upper arm the forearm): their matrices are made on the CPU each
+// frame and the vertex shader skins each vertex with two of them, so that a knee or an elbow bends without tearing. A
+// bone can also be a simple joint, turning about a pivot and an axis (a wheel, an oar's lock). The whole figure can
+// squash and stretch about its feet (a hop that lands) and tilt, and up to eight materials give its parts their colour
+// and roughness, a soft sheen at grazing angles for fur and felt, a glow, and light through thin leaves. A flash tints
+// the whole figure (a warning).
 //
 // The surfaces are not flat colour: each material can have a procedural detail, drawn in the figure's own space so
 // that it stays on its part as the part moves, both as colour and as relief (the height of the pattern bends the
@@ -14,18 +17,17 @@
 // alpha to coverage, so that their edges are smoothed by the multisampling.
 import { createMesh, drawMesh } from './gpu';
 
-const JOINTS = 8;
+const BONES = 16;
 const MATERIALS = 8;
 
 const VERTEX = `
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec2 aTag;
+layout(location = 2) in vec4 aTag;
 uniform vec4 uPlace;
 uniform vec4 uScale;
 uniform vec2 uTilt;
-uniform vec4 uPivot[${JOINTS}];
-uniform vec4 uAxis[${JOINTS}];
+uniform vec4 uBones[${BONES * 3}];
 uniform float uShell;
 uniform vec4 uFur[${MATERIALS}];
 out vec3 vWorld;
@@ -34,17 +36,16 @@ out vec3 vLocal;
 out vec3 vLocalNormal;
 flat out int vMaterial;
 
-// Rodrigues' rotation of v about a unit axis.
-vec3 turn(vec3 v, vec3 axis, float angle) {
-  float c = cos(angle);
-  float s = sin(angle);
-
-  return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
+// A point (w = 1) or a direction (w = 0) carried by bone b (a 3 x 4 matrix, row by row).
+vec3 bone(int b, vec4 v) {
+  return vec3(dot(uBones[b * 3], v), dot(uBones[b * 3 + 1], v), dot(uBones[b * 3 + 2], v));
 }
 
 void main() {
-  int joint = int(aTag.x + 0.5);
+  int first = int(aTag.x + 0.5);
   int material = int(aTag.y + 0.5);
+  int second = int(aTag.w + 0.5);
+  float weight = aTag.z;
   vec3 p = aPosition;
   vec3 n = aNormal;
 
@@ -68,13 +69,9 @@ void main() {
     p.y -= fur.z * fur.x * uShell * uShell;
   }
 
-  if (joint > 0) {
-    vec4 pivot = uPivot[joint - 1];
-    vec3 axis = uAxis[joint - 1].xyz;
-
-    p = pivot.xyz + turn(p - pivot.xyz, axis, pivot.w);
-    n = turn(n, axis, pivot.w);
-  }
+  // Skinned by its two bones.
+  p = mix(bone(first, vec4(p, 1.0)), bone(second, vec4(p, 1.0)), weight);
+  n = mix(bone(first, vec4(n, 0.0)), bone(second, vec4(n, 0.0)), weight);
 
   // Squash and stretch about the feet (the figure's origin is on the ground).
   p *= uScale.xyz;
@@ -171,10 +168,10 @@ vec2 detail(vec4 d, vec3 q) {
   }
 
   if (kind == 4) {
-    float twill = sin((q.x + q.y + q.z) * s * 6.2831853);
+    float weave = noise3(q * s) * 0.6 + noise3(q * s * 2.3) * 0.4;
     float fade = noise3(q * 7.0);
 
-    return vec2(twill * 0.5 + 0.5, (0.86 + 0.1 * twill) * (0.9 + 0.25 * fade));
+    return vec2(weave, (0.9 + 0.12 * weave) * (0.88 + 0.26 * fade));
   }
 
   if (kind == 5) {
@@ -226,16 +223,18 @@ void main() {
     n = -n;
   }
 
-  // A strand of fur, in a shell: round, thinning towards its tip, so that fewer strands reach the outer shells.
+  // A strand of fur, in a shell: round, thinning towards its tip, so that fewer strands reach the outer shells; each
+  // strand placed at random in its cell of the lattice and of its own thickness, so that no grid shows.
   if (uShell > 0.0) {
     vec4 fur = uFur[vMaterial];
     vec3 q = vLocal * fur.y;
     vec3 cell = floor(q);
-    vec3 f = fract(q) - 0.5;
+    vec3 jitter = vec3(hash13(cell + 3.1), hash13(cell + 5.7), hash13(cell + 9.3)) - 0.5;
+    vec3 f = fract(q) - 0.5 - jitter * 0.6;
     vec3 ln = normalize(vLocalNormal);
     float r = length(f - dot(f, ln) * ln);
     float height = 0.35 + 0.65 * hash13(cell);
-    float thick = 0.5 * (1.0 - uShell / height);
+    float thick = (0.32 + 0.3 * hash13(cell + 1.7)) * (1.0 - uShell / height);
 
     alpha = 1.0 - smoothstep(thick - 0.14, thick, r);
 
@@ -310,8 +309,11 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
   const place = new Float32Array([0, 0, 0, 0]);
   const scale = new Float32Array([1, 1, 1, 0]);
   const tilt = new Float32Array(2);
-  const pivots = new Float32Array(JOINTS * 4);
-  const axes = new Float32Array(JOINTS * 4);
+  // The bones: parent, pivot, and their turn (Euler angles, or an axis and an angle); and their matrices.
+  const bones = Array.from({ length: BONES }, () => ({ parent: 0, pivot: [0, 0, 0], euler: null, axis: [0, 1, 0], angle: 0 }));
+  const matrices = new Float32Array(BONES * 12);
+  const world = new Float64Array(BONES * 12);
+  let posed = true;
   const colors = new Float32Array(MATERIALS * 4);
   const surfaces = new Float32Array(MATERIALS * 4);
   const details = new Float32Array(MATERIALS * 4);
@@ -323,8 +325,57 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
   let hidden = false;
   let gpu = null;
 
-  for (let j = 0; j < JOINTS; j++) {
-    axes[j * 4 + 1] = 1;
+  // Each bone's matrix in the figure's space: its parent's, then a turn about its pivot.
+  function pose() {
+    const r = new Float64Array(9);
+
+    world.fill(0);
+    world[0] = 1;
+    world[5] = 1;
+    world[10] = 1;
+
+    for (let j = 1; j < BONES; j++) {
+      const b = bones[j];
+
+      if (b.euler) {
+        const [x, y, z] = b.euler;
+        const [cx, sx, cy, sy, cz, sz] = [Math.cos(x), Math.sin(x), Math.cos(y), Math.sin(y), Math.cos(z), Math.sin(z)];
+
+        r.set([cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx, sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx,
+          -sy, cy * sx, cy * cx]);
+      } else {
+        const [ax, ay, az] = b.axis;
+        const c = Math.cos(b.angle);
+        const s = Math.sin(b.angle);
+        const t = 1 - c;
+
+        r.set([c + ax * ax * t, ax * ay * t - az * s, ax * az * t + ay * s, ay * ax * t + az * s, c + ay * ay * t, ay * az * t - ax * s,
+          az * ax * t - ay * s, az * ay * t + ax * s, c + az * az * t]);
+      }
+
+      const [px, py, pz] = b.pivot;
+      // The local matrix: turn about the pivot, T(p) R T(-p).
+      const local = [
+        r[0], r[1], r[2], px - (r[0] * px + r[1] * py + r[2] * pz),
+        r[3], r[4], r[5], py - (r[3] * px + r[4] * py + r[5] * pz),
+        r[6], r[7], r[8], pz - (r[6] * px + r[7] * py + r[8] * pz),
+      ];
+      const P = b.parent * 12;
+      const o = j * 12;
+
+      for (let row = 0; row < 3; row++) {
+        const p0 = world[P + row * 4];
+        const p1 = world[P + row * 4 + 1];
+        const p2 = world[P + row * 4 + 2];
+
+        for (let col = 0; col < 4; col++) {
+          world[o + row * 4 + col] = p0 * local[col] + p1 * local[4 + col] + p2 * local[8 + col] + (col === 3 ? world[P + row * 4 + 3] : 0);
+        }
+      }
+    }
+
+    matrices.set(world);
+    posed = false;
   }
 
   const figure = {
@@ -337,15 +388,28 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
     tilt(pitch, roll) {
       tilt[0] = pitch; tilt[1] = roll;
     },
-    // Joint j (1-4): its pivot, its unit axis and its angle now.
+    // A simple joint j (1-15): its pivot, its unit axis and its angle now.
     joint(j, px, py, pz, ax, ay, az, angle) {
-      const o = (j - 1) * 4;
-
-      pivots[o] = px; pivots[o + 1] = py; pivots[o + 2] = pz; pivots[o + 3] = angle;
-      axes[o] = ax; axes[o + 1] = ay; axes[o + 2] = az;
+      bones[j] = { parent: 0, pivot: [px, py, pz], euler: null, axis: [ax, ay, az], angle };
+      posed = true;
     },
     angle(j, angle) {
-      pivots[(j - 1) * 4 + 3] = angle;
+      bones[j].angle = angle;
+      posed = true;
+    },
+    // A skeleton: for each bone j (1-15, parents before their children) its parent (0 for none) and its pivot.
+    skeleton(list) {
+      list.forEach(([j, parent, pivot]) => {
+        bones[j] = { parent, pivot, euler: [0, 0, 0], axis: [0, 1, 0], angle: 0 };
+      });
+      posed = true;
+    },
+    // A bone's turn about its pivot, relative to its parent: about x, then y, then z.
+    pose(j, x, y = 0, z = 0) {
+      const e = bones[j].euler;
+
+      e[0] = x; e[1] = y; e[2] = z;
+      posed = true;
     },
     material(i, { color, roughness = 0.6, sheen = 0, glow: own = 0, metalness = 0, translucency = 0, detail = null, fur = null }) {
       const o = i * 4;
@@ -394,12 +458,15 @@ export function createFigure(engine, geometry, { twoSided = false, shells = 0, m
       const entry = pass === 'shadow' ? gpu.program.shadow : gpu.program.color;
       const u = entry.uniforms;
 
+      if (posed) {
+        pose();
+      }
+
       gl.useProgram(entry.program);
       gl.uniform4fv(u.uPlace, place);
       gl.uniform4fv(u.uScale, scale);
       gl.uniform2fv(u.uTilt, tilt);
-      gl.uniform4fv(u.uPivot, pivots);
-      gl.uniform4fv(u.uAxis, axes);
+      gl.uniform4fv(u.uBones, matrices);
       gl.uniform1f(u.uShell, 0);
 
       if (pass !== 'shadow') {

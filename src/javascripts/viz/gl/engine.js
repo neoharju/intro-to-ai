@@ -353,6 +353,8 @@ export function createEngine(canvas, options, post) {
       gl.deleteRenderbuffer(target.depth);
     }
 
+    gl.activeTexture(gl.TEXTURE2);
+
     const texture = createTexture(gl, { width: w, height: h, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE });
     const depth = createRenderbuffer(gl, gl.DEPTH_COMPONENT24, w, h);
     const framebuffer = createFramebuffer(gl, texture, depth);
@@ -385,6 +387,9 @@ export function createEngine(canvas, options, post) {
     gl.bindBuffer(gl.UNIFORM_BUFFER, gpu.ubo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frame);
 
+    // The texture is drawn into: it must not be bound where a pass could read it.
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     gl.viewport(0, 0, target.width, target.height);
     gl.clearColor(0, 0, 0, 0);

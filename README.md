@@ -121,12 +121,17 @@ ahead once the kart leaves it), the route that the plan will drive as orange bea
 cell; and model collapse (Week 7) as a landscape of ridges, the distribution of each generation behind the next,
 from the original at the back to the newest in front, so that the tails erode generation after generation; the river
 crossing of Week 1 as a stretch of a small river between meadows, with everything to the proportions of the real
-things (modelled in metres: a man of 1.75 m, a grey wolf 0.8 m at the shoulder, a goat, a rowing boat of 3.4 m): the
-farmer in a checked shirt, dungarees and a straw hat, the wolf and the goat with fur (shells of strands, cut out with
-alpha to coverage) and the cabbage idle while they wait (the wolf pants and wags, the goat chews), walk down to the
-boat and step in (the farmer fetching and carrying the cabbage), he sits at one end and rows, well clear of his
-cargo at the other, the oars dipping on the drive and lifting on the return, and they step out and walk to their
-places; a forbidden move makes the one that would eat lunge at the one that would be eaten, jaws open and both
+things (modelled in metres: a man of 1.75 m, a grey wolf 0.8 m at the shoulder, a goat, a rowing boat of 3.4 m). The
+wolf, the goat and the farmer are sculpted (`sculpt.js`: ellipsoids and rounded cones melted into one smooth body
+with a smooth minimum, as clay is worked, and turned into a mesh once, in the worker, by surface nets), with
+skeletons that bend at the knee, the hock and the elbow (each vertex skinned by two bones), and painted markings: a
+grey wolf with a dark saddle and pale legs, throat and cheeks; a brown Toggenburg goat with white legs, belly, muzzle
+and face stripes, a dark stripe along its back, horns, a beard and a collar with a bell; the farmer in a checked
+shirt with rolled sleeves, dungarees, boots and a straw hat, bearded. They have fur where they should (shells of
+strands, cut out with alpha to coverage) and idle while they wait (the wolf pants and wags, the goat chews), walk
+down to the boat on legs that swing and fold and step in (the farmer fetching the cabbage and carrying it before
+him), he sits on the thwart and rows, well clear of his cargo at the other end, reaching forward and drawing the oars
+to his chest, the oars dipping on the drive and lifting on the return, and they step out and walk to their places; a forbidden move makes the one that would eat lunge at the one that would be eaten, jaws open and both
 flashing red, the goal makes the four jump for joy, and a tap on a character or the boat makes that move (while the
 search plays its path they only hop in, cross and hop out). Its water is drawn as water is seen: the surface is a
 wave equation simulated on the GPU (128 × 384 half floats, two textures in turn), carried downstream and reflected
@@ -268,9 +273,10 @@ variant of the shadow pass, and `text`, batches of labels and numbers. `props.js
 one call (markers, arrows, an agent), `lines.js` lines of a given width in CSS pixels, `geometry.js` makes
 the meshes (and `shapes.js` turns profiles on a lathe, sweeps tubes along paths and makes tori and leaves, and
 merges meshes into one, tagging each part with a joint and a material), `figures.js` draws such a mesh as an
-articulated figure in one call (up to eight joints turned in the vertex shader, squash and stretch, a tilt, eight
-materials with sheen, glow, light through thin leaves and a procedural detail drawn as colour and relief: wood,
-checked cloth, denim, straw, leather, horn, stone, skin; fur as shells; the figures of a scene share one program),
+articulated figure in one call (a skeleton of up to fifteen bones posed on the CPU, each vertex skinned by two of
+them in the vertex shader; squash and stretch, a tilt, eight materials with sheen, glow, light through thin leaves
+and a procedural detail drawn as colour and relief: wood, checked cloth, denim, straw, leather, horn, stone, skin;
+fur as shells; the figures of a scene share one program), `sculpt.js` sculpts characters from smooth shapes,
 `characters.js` holds the river's characters, boat, oars, fish, scenery and trees, and `spring.js` moves values on
 critically damped springs, as `createSpring` of `viz/lib.js` does on the page. A scene with water sets
 `engine.reflection` to the height of its plane, and the engine draws the scene again before its colour pass, mirrored
