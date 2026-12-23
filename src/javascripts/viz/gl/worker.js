@@ -22,6 +22,7 @@ const SCENES = {
   boids: () => import('./scenes/boids'),
   mlp: () => import('./scenes/mlp'),
   search: () => import('./scenes/search'),
+  specgaming: () => import('./scenes/specgaming'),
 };
 
 export function createRuntime(post) {

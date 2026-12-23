@@ -47,9 +47,9 @@ Compared with the original material:
   week, from search algorithms and alpha-beta pruning to attention and Q-learning. The figures run the
   algorithms described in the text, in the browser; their code is in `src/javascripts/viz/`. A figure is
   built when it comes near the screen or when the browser is idle (`mountAll` in `viz/lib.js`), so it does
-  not hold up the loading of the page, and its animation runs only while it is on screen. Four of them are
+  not hold up the loading of the page, and its animation runs only while it is on screen. Five of them are
   real-time 3D scenes drawn in a worker (see "The 3D figures" below): the search of Week 1, the multilayer
-  perceptron of Week 4 and Q-learning and the boids of Week 6.
+  perceptron of Week 4, Q-learning and the boids of Week 6 and the race of Week 7's specification gaming.
 - **Practice quiz:** `quiz/` has 20 multiple-choice questions for each week and 11 from the 2025 sample
   exam, each with an explanation.
 - **Extra sections on cost and performance:** Weeks 4 and 5 end with optional sections on time and memory
@@ -67,7 +67,8 @@ Compared with the original material:
   three hidden units from three starts (`src/javascripts/viz/init.js`).
 - **Specification gaming:** the AI Safety chapter of Week 7 (from the original course) has a figure of reward
   hacking: an agent that plans by value iteration for the points it is promised stops finishing a race once a
-  bonus beside the track is worth enough (`src/javascripts/viz/specgaming.js`).
+  bonus beside the track is worth enough (`src/javascripts/viz/specgaming.js`), in 3D a small track that a kart drives
+  (see "The 3D figures").
 - **Alignment in practice:** Week 7 ends with an optional section on what is actually done to language models:
   supervised fine-tuning, reward models (logistic regression on pairs of answers), the KL-regularized objective
   and its optimum, a Boltzmann distribution over answers, Goodhart's law when the reward model is optimized too
@@ -101,7 +102,7 @@ Compared with the original material:
 
 ## The 3D figures
 
-Four figures are drawn in 3D, where their ideas are spatial: Q-learning (Week 6) as a board of columns, one for
+Five figures are drawn in 3D, where their ideas are spatial: Q-learning (Week 6) as a board of columns, one for
 each cell, each as high as the value of its best action, so that the value of the goal spreads back over the board
 like a landscape filling in; the boids (Week 6) as a flock of 3000 birds (1400 on a narrow screen) in a box of space,
 whose shadow moves over the floor below; the multilayer perceptron (Week 4) as the network's output over the
@@ -109,8 +110,11 @@ input plane, a surface that bends into shape while the network trains, with the 
 one half; the search of Week 1 as a board of tiles that rise as the search takes them from `node_list`, in the order
 of the search and in its colours (bluer = later), with a glow that runs behind the search (a ring that spreads evenly
 for breadth-first search, a deep probe for depth-first search, a beam towards the goal for A\*), the frontier edged in
-yellow, walls standing, mud sunk and hatched, the start and the goal on pedestals and the path found as a lit tube.
-Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
+yellow, walls standing, mud sunk and hatched, the start and the goal on pedestals and the path found as a lit tube;
+and Week 7's race as a small track that a kart drives, with the checkered finish under a gantry, the bonus pad that
+glows while it is lit and fills a ring as it recharges, the race that we meant painted as a dashed line (it fades
+ahead once the kart leaves it), the route that the plan will drive as orange beads, and the value of the plan on every
+cell. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
 fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
 without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`.
 
@@ -125,7 +129,8 @@ without a library, built into `javascripts/gl/` by its own entry in `scripts/bui
   (`transferControlToOffscreen`) with a WebGL 2 context of its own, and runs everything else: the scene, its
   simulation (the Q-learning and the training of the network with the same code as their 2D figures,
   `qlearning-core.js` and `mlp-core.js`; the flock with the rules and constants of its 2D figure in three
-  dimensions, `boids-core.js`; the search with that of its 2D figure, `search-core.js`), the camera and the drawing, so the figures keep moving and answering whatever the
+  dimensions, `boids-core.js`; the search and the plan of the race with those of their 2D figures, `search-core.js`
+  and `specgaming-core.js`), the camera and the drawing, so the figures keep moving and answering whatever the
   page is busy with. Each scene is a module of its
   own (`javascripts/gl/chunks/`), loaded when its figure is built. The worker is terminated when the page view
   ends.
@@ -134,7 +139,8 @@ without a library, built into `javascripts/gl/` by its own entry in `scripts/bui
   are instances of one mesh whose wings flap and roll into the turns in the vertex shader; and the network of Week 4
   is evaluated from its parameters in the shaders themselves, for the surface's height in the vertex shader and,
   with its exact gradient, for its normal, colour and lines in every pixel. The 351 tiles of the search are one
-  instanced call, each tile's state (its order, the frontier, its glow) coloured in the fragment shader.
+  instanced call, each tile's state (its order, the frontier, its glow) coloured in the fragment shader; the kart of
+  the race is one mesh whose wheels turn in the vertex shader.
 - *The compositor* only shows the canvas, and fades it in when its first frame is ready.
 
 **The frame.** The scene is drawn into a multisampled HDR target (RGBA16F, 4 samples) with a physically based
@@ -171,13 +177,14 @@ focusable, and the arrow keys turn the view, + and − zoom and 0 or Home go bac
 sideways swipe turns the view and a vertical one scrolls the page. The Q-learning board has a hidden grid of its
 cells: moving through it with the arrow keys shows each cell's values in the scene and reads them out, and the
 values are printed on the tops where they are large enough (as in the 2D figure) and in a card for the cell under
-the pointer or a tap. The search has such a grid too: its tiles show the order of their visit
+the pointer or a tap. The search and the race have such grids too: the search's tiles show the order of their visit
 (and on the frontier what the priority queue sorts by) where they are large enough, and its card gives a cell's path
 cost, h and, for A\*, their sum; in its grid Enter or Space draws on a cell with the tool and S and G move the start
 and the goal. The search's board is drawn on in 3D as in 2D: a press on a tile paints it, a press on S or G drags it,
-and a press beside the board turns the view (a pinch with two fingers always zooms). With reduced motion nothing moves by itself: the
+and a press beside the board turns the view (a pinch with two fingers always zooms). The race's card gives a cell's
+value and those of its four moves, the plan's in the accent colour. With reduced motion nothing moves by itself: the
 camera does not sway or glide, the flock does not start on its own, the board's columns and the agent jump instead
-of moving, and the search's tiles jump and its path appears whole.
+of moving, the search's tiles jump and its path appears whole, and new points show the race's whole episode at once.
 
 **Writing a 3D figure.** On the page, the figure's module builds its controls as for a 2D figure and calls
 `mountScene(stage, options)` from `viz/gl/mount.js`:
