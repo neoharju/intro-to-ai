@@ -67,9 +67,11 @@ const CHUNKS = 12 * KB;
 // in the worker when its figure is built. Raised from 30 kB: the search of Week 1 (a board that is searched and drawn
 // on, its path as a lit tube, 8.2 kB with its shaders), the race of Week 7's specification gaming (a track with a
 // kart and the values of the plan, 9.4 kB with specgaming-core.js), and the scenes of Week 3's logistic regression
-// and Week 7's model collapse (13.4 kB, with their models in logreg-core.js and collapse-core.js), never part of a
-// first visit.
-const GL_CHUNKS = 62 * KB;
+// and Week 7's model collapse (13.4 kB, with their models in logreg-core.js and collapse-core.js), and the river
+// crossing of Week 1 (a diorama with its characters, its scenery, the grass and the wave simulation, 13.8 kB) and the
+// dead reckoning of Week 6 (rovers, the ghost of what the robot believes and the ellipse of their spread, 4.7 kB),
+// with the articulated figures and shapes they share (7.5 kB), never part of a first visit.
+const GL_CHUNKS = 90 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised

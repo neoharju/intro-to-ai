@@ -25,6 +25,8 @@ const SCENES = {
   specgaming: () => import('./scenes/specgaming'),
   logreg: () => import('./scenes/logreg'),
   collapse: () => import('./scenes/collapse'),
+  drift: () => import('./scenes/drift'),
+  river: () => import('./scenes/river'),
 };
 
 export function createRuntime(post) {

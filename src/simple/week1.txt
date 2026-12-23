@@ -653,8 +653,8 @@ Now try to complete the diagram yourself. It has only 10 states, so make sure th
 == 99006228
 What is the purpose of all this? It can be boring and slow to make the state transition diagram, but it is a routine operation. The search procedure is also fully automatic. This means that we can solve the problem without our own thinking at all. But the same technique solves puzzles and problems that, as most of us say, need “intelligence”. It is true that a small puzzle is probably easier to solve by hand than with a program. The Wolf, Goat, and Cabbage puzzle is such a small puzzle. The real power of the method becomes clear in large problems. These problems have many more options than human intelligence can examine.
 
-== 49950c75
-First, try the puzzle yourself. Select who goes in the boat with the farmer. Each new state that you get to is added to the diagram below the river. The page refuses a move that leaves the wolf with the goat, or the goat with the cabbage. The reason is that such a state is not part of the search space. Then push <b>Solve with BFS</b>. We discuss breadth-first search in the next section. Here, you see how it visits the states in order (the numbers) with its queue, <code>node_list</code>. Then you can follow the path that it finds.
+== f31ae8d1
+First, try the puzzle yourself. Select who goes in the boat with the farmer. You can use the buttons, or you can tap a piece on the bank of the farmer. To cross alone, tap the boat. Each new state that you get to is added to the diagram below the river. The page refuses a move that leaves the wolf with the goat, or the goat with the cabbage. The reason is that such a state is not part of the search space. Then push <b>Solve with BFS</b>. We discuss breadth-first search in the next section. Here, you see how it visits the states in order (the numbers) with its queue, <code>node_list</code>. Then you can follow the path that it finds.
 
 == aea6ed6b
 Later, we go to more clever algorithms, for example A*. But first, we start with a general template for search algorithms.

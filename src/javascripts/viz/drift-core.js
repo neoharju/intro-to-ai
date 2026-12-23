@@ -5,7 +5,7 @@
 // Without feedback the robot only knows the commands it gave, so the heading errors add up and the
 // path wanders off. With a position fix (a landmark, a beacon, a camera), the robot measures where it
 // really is at the fix and aims the next side at the corner where it should be, so the errors do not
-// add up.
+// add up; between fixes they add up again, from the corrected position.
 
 // The corners of the planned polygon, starting at the origin and heading along the x axis.
 export function plannedCorners(sides) {
@@ -33,7 +33,10 @@ export function drive({ sides, laps, slip, turnError, fixEvery, normal }) {
   const path = [[0, 0]];
   let x = 0;
   let y = 0;
+  // The heading that the robot really has, and the one it believes it has: it turns by the difference between the
+  // heading of the next side and the heading it believes, and only a fix tells it the truth.
   let heading = 0;
+  let believed = 0;
 
   for (let i = 0; i < steps; i++) {
     let length = 1;
@@ -46,9 +49,15 @@ export function drive({ sides, laps, slip, turnError, fixEvery, normal }) {
         const [tx, ty] = corners[(i % sides) + 1];
 
         heading = Math.atan2(ty - y, tx - x);
+        believed = heading;
         length = Math.hypot(tx - x, ty - y);
       } else {
-        heading += (2 * Math.PI) / sides;
+        // Turn to the heading of this side of the plan: by 360°/n after an ordinary side, and after a fix from the
+        // heading that the robot aimed at, so that the correction does not carry over into the sides that follow.
+        const planned = (i * 2 * Math.PI) / sides;
+
+        heading += planned - believed;
+        believed = planned;
       }
 
       heading += turnError * normal();

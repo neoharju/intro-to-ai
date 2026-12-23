@@ -1,5 +1,6 @@
 import { GOAL, ITEMS, NAMES, START, bfs, label, moves, neighbours, side } from './river-core';
-import { button, createLoop, el, frame, observeResize, prefersReducedMotion, stat, svg, uid } from './lib';
+import { mountScene } from './gl/mount';
+import { button, createLoop, el, frame, observeResize, onThemeChange, prefersReducedMotion, stat, svg, uid } from './lib';
 
 // The scene: two banks with the river in between; every item has a fixed place on either bank. The
 // compact layout is for narrow screens, where the wide one would shrink its labels too much.
@@ -32,6 +33,14 @@ function notation(state, inSvg) {
     : (inSvg ? svg('tspan', { class: `wgc-ink--${ch}` }, ch) : el('span', { class: `wgc-ink--${ch}` }, ch))));
 }
 
+// The colours of the 2D figure and of its diagram (the --wgc-* tokens of the theme), for the 3D scene.
+function palette() {
+  const style = window.getComputedStyle(document.documentElement);
+  const read = name => style.getPropertyValue(`--wgc-${name}`).trim();
+
+  return Object.fromEntries(['bank', 'river', 'wave', 'boat', 'f', 'w', 'g', 'c'].map(name => [name, read(name)]));
+}
+
 function describe(state) {
   const names = bank => ITEMS.filter(item => side(state, item) === bank).map(item => NAMES[item]).join(', ') || 'nobody';
 
@@ -52,8 +61,11 @@ export default function mountRiver(figure) {
   let budget = 0;
 
   // --- scene ---
-  const scene = svg('svg', { class: 'wgc wgc-scene', role: 'img' });
-  const sceneStage = el('div', { class: 'vz-stage', style: 'padding:.5rem' }, scene);
+  // In 3D (gl/scenes/river.js) where the browser has WebGL 2; otherwise the 2D drawing below (flat()).
+  const sceneStage = el('div', { class: 'vz-stage', style: 'padding:.5rem' });
+  let scene = null;
+  let gl3d = null;
+  let shown = null;
   let layout = null;
   let boat;
   let wake;
@@ -140,7 +152,16 @@ export default function mountRiver(figure) {
     }
   };
 
-  buildScene(SCENES.wide);
+  // The 2D drawing of the scene (an SVG of the banks, the river, the boat and the four), where there is no WebGL 2.
+  function flat() {
+    gl3d = null;
+    scene = svg('svg', { class: 'wgc wgc-scene', role: 'img' });
+    sceneStage.replaceChildren(scene);
+    buildScene(SCENES.wide);
+    boatAt = null;
+    renderScene();
+    observeResize(sceneStage, chooseLayout);
+  }
 
   // --- controls ---
   const actions = [null, 'w', 'g', 'c'].map(cargo => ({
@@ -212,6 +233,11 @@ export default function mountRiver(figure) {
       const bank = side(state, 'f') ? 'right' : 'left';
 
       refused += 1;
+
+      if (gl3d) {
+        gl3d.send({ type: 'refuse', cargo });
+      }
+
       narration.textContent = `Not allowed: if the farmer ${verb(cargo)}, ${move.problem} on the ${bank} bank. `
         + `${label(move.next)} breaks the rules, so it is not a state in the diagram.`;
       render();
@@ -308,6 +334,16 @@ export default function mountRiver(figure) {
   }
 
   function renderScene() {
+    if (!scene) {
+      // The 3D scene animates each crossing itself: it is told the new state, quickly while the search plays it.
+      if (gl3d && shown !== state) {
+        gl3d.send({ type: 'state', state, quick: loop.isRunning() });
+        shown = state;
+      }
+
+      return;
+    }
+
     const { W, BANK, SLOT } = layout;
     const farmer = side(state, 'f');
 
@@ -437,8 +473,34 @@ export default function mountRiver(figure) {
     stats.refused.set(String(refused));
   }
 
+  gl3d = mountScene(sceneStage, {
+    scene: 'river',
+    label: 'The farmer, the wolf, the goat and the cabbage on the banks of a river, seen in 3D, with the boat. Tap a piece on '
+      + "the farmer's bank to take it across, or the boat or the farmer to cross alone. Drag, or use the arrow keys, to turn "
+      + 'the view; + and − zoom, 0 resets.',
+    aspect: 0.5,
+    minHeight: 240,
+    maxHeight: 440,
+    init: { state: START, palette: palette() },
+    onMessage: message => {
+      if (message.type === 'take' && !loop.isRunning() && state !== GOAL) {
+        cross(message.cargo);
+      }
+    },
+    onFallback: flat,
+  });
+
+  if (gl3d) {
+    shown = START;
+    onThemeChange(() => {
+      if (gl3d) {
+        gl3d.send({ type: 'palette', palette: palette() });
+      }
+    });
+  } else {
+    flat();
+  }
+
   restart();
   render();
-
-  observeResize(sceneStage, chooseLayout);
 }
