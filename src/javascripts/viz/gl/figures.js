@@ -149,17 +149,34 @@ float noise3(vec3 p) {
       mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x), u.y), u.z);
 }
 
+// Noise, with so many of its cells to a pixel: where they are too small to be drawn, its mean.
+float resolved(float noise, float cells) {
+  return mix(noise, 0.5, smoothstep(0.4, 1.1, cells));
+}
+
 // A material's detail at a point of the figure: the height of its relief (for the bump) and a factor of its
-// colour. kind: 1 wood planks, 2 leather, 3 stone.
+// colour. kind: 1 wood, 2 leather, 3 stone. How wood lies (d.w): planks along x, one above the other (0) or side by side on
+// the flat (1); or one piece, with its grain along x (2), y (3) or z (4).
 vec2 detail(vec4 d, vec3 q) {
   int kind = int(d.x + 0.5);
   float s = d.y;
 
   if (kind == 1) {
-    float plank = fract(q.y * s);
+    int lie = int(d.w + 0.5);
+    // Along the grain, across it, and through the wood.
+    vec3 g = lie == 1 ? q.xzy : lie == 3 ? q.yxz : lie == 4 ? q.zyx : q;
+    bool planks = lie < 2;
+    float cells = max(fwidth(g.y), planks ? 0.0 : fwidth(g.z)) * s;
+    float grain = resolved(noise3(vec3(g.x * 4.0, g.y * s * 9.0, g.z * (planks ? 4.0 : s * 9.0))), cells * 9.0) * 0.6
+      + resolved(noise3(vec3(g.x * 2.0, g.y * s * 30.0, g.z * (planks ? 2.0 : s * 30.0))), cells * 30.0) * 0.4;
+
+    if (!planks) {
+      return vec2(grain * 0.5, 0.86 + 0.22 * grain);
+    }
+
+    float plank = fract(g.y * s);
     float seam = 1.0 - smoothstep(0.0, 0.07, min(plank, 1.0 - plank));
-    float grain = noise3(vec3(q.x * 4.0, q.y * s * 9.0, q.z * 4.0)) * 0.6 + noise3(q * vec3(2.0, s * 30.0, 2.0)) * 0.4;
-    float board = hash13(vec3(floor(q.y * s), 1.0, 1.0));
+    float board = hash13(vec3(floor(g.y * s), 1.0, 1.0));
 
     return vec2(grain * 0.5 - seam, (0.84 + 0.22 * board + 0.16 * grain) * (1.0 - 0.45 * seam));
   }

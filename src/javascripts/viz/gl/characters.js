@@ -11,20 +11,24 @@ import { lathe, leaf, merge, torus, tube } from './shapes';
 // The rowing boat: double-ended (a peapod, so that it can be rowed either way), 3.4 m long and 1.1 m in the beam,
 // its waterline at y = 0 and its long axis along x. The hull is a parametric surface: its half-beam narrows to a stem
 // at each end, its sheer rises towards them and its keel rocks up; the outside, the inside a plank's thickness in, and
-// the gunwale between them, with a rail along it, stem posts, a keel, floorboards from end to end, and two rowing
-// stations, one towards each end (a thwart and a pair of oarlocks), so that the rower always faces the bank he
-// leaves. Materials: 0 paint, 1 wood (inside, thwarts), 2 floorboards, 3 dark wood (rails, stems, keel), 4 metal
-// (oarlocks).
-export const HULL = { length: 1.7, beam: 0.55, sheer: 0.17, rise: 0.12, keel: -0.24, rocker: 0.25, thickness: 0.025, floor: -0.143 };
+// the gunwale between them, with a rail along it, a timber at each stem that the planks run up to, a breasthook that ties the
+// two sides together there, a keel, floorboards from end to end, and two rowing stations, one towards each end (a thwart and a
+// pair of oarlocks), so that the rower always faces the bank he leaves. Materials: 0 paint, 1 wood (inside), 2 floorboards,
+// 3 dark wood along the boat (rails, breasthooks, keel), 4 metal (oarlocks), 5 dark wood upright (stems), 6 wood across it
+// (thwarts).
+export const HULL = { length: 1.7, beam: 0.55, sheer: 0.22, rise: 0.11, keel: -0.24, rocker: 0.25, thickness: 0.025, floor: -0.143 };
 
 // Along the boat (metres from its middle, towards the end the rower faces): his thwart, its oarlocks (ahead of him),
 // where one steps in at the near end, where the cabbage is set down (behind his back) and where an animal stands (at
-// the far end); and how far above the gunwale an oar turns in its oarlock.
-export const ROWING = { seat: 0.5, oarlocks: 0.8, near: 1.25, cabbage: 0.12, cargo: 1.0, lift: 0.1 };
+// the far end); how high the thwarts are above the floorboards; and how far above the gunwale an oar turns in its oarlock.
+export const ROWING = { seat: 0.5, oarlocks: 0.8, near: 1.25, cabbage: 0.12, cargo: 1.0, high: 0.2, lift: 0.09 };
 
 function hullBeam(u) {
   return HULL.beam * (Math.max(0, 1 - Math.abs(u) ** 2.4) ** 0.62);
 }
+
+// The i-th of n steps along the hull, from stem to stem (u from -1 to 1): closer together where it turns in to the stems.
+const along = (i, n) => Math.sin((i / n - 0.5) * Math.PI);
 
 function hullPoint(u, phi, inset) {
   const { length, sheer, rise, keel, rocker } = HULL;
@@ -40,12 +44,12 @@ export function innerBeam(x) {
   return Math.max(0, hullBeam(x / HULL.length) - HULL.thickness);
 }
 
-// Where an oar turns, in the boat's metres: in the oarlock on the side `side` (1 or -1, across the boat) of the
-// rowing station at the end `end` (1 or -1, along it).
+// Where an oar turns, in the boat's metres: in the oarlock, on the gunwale, on the side `side` (1 or -1, across the boat) of
+// the rowing station at the end `end` (1 or -1, along it).
 export function oarlock(side, end) {
   const u = ROWING.oarlocks / HULL.length;
 
-  return [end * ROWING.oarlocks, HULL.sheer + HULL.rise * u * u + ROWING.lift, side * hullBeam(u)];
+  return [end * ROWING.oarlocks, HULL.sheer + HULL.rise * u * u + ROWING.lift, side * (hullBeam(u) - HULL.thickness / 2)];
 }
 
 // The half-width of the inside of the hull at height y, at u along it (0 where the hull is not that deep).
@@ -64,7 +68,7 @@ function floorboards() {
   const rows = [];
 
   for (let i = 0; i <= N; i++) {
-    const x = -1.4 + (2.8 * i) / N;
+    const x = -1.45 + (2.9 * i) / N;
     const w = insideAt(x / HULL.length, HULL.floor) * 0.97;
     const top = HULL.floor;
     const under = HULL.floor - 0.012;
@@ -131,14 +135,15 @@ function hullSurface(inset, outward) {
   const e = 1e-3;
 
   for (let i = 0; i <= U; i++) {
-    const u = -1 + (2 * i) / U;
+    const u = along(i, U);
     const row = [];
 
     for (let j = 0; j <= V; j++) {
       const phi = (Math.PI * j) / V;
       const p = hullPoint(u, phi, inset);
       const du = hullPoint(Math.min(1, u + e), phi, inset).map((v, k) => v - hullPoint(Math.max(-1, u - e), phi, inset)[k]);
-      const dp = hullPoint(u, phi + e, inset).map((v, k) => v - hullPoint(u, phi - e, inset)[k]);
+      // (Not beyond the gunwale, where there is no hull.)
+      const dp = hullPoint(u, Math.min(Math.PI, phi + e), inset).map((v, k) => v - hullPoint(u, Math.max(0, phi - e), inset)[k]);
       let n = [dp[1] * du[2] - dp[2] * du[1], dp[2] * du[0] - dp[0] * du[2], dp[0] * du[1] - dp[1] * du[0]];
       const mid = (HULL.sheer + HULL.keel) / 2;
       const away = [0, p[1] - mid, p[2]];
@@ -177,7 +182,7 @@ function gunwale() {
     let last = null;
 
     for (let i = 0; i <= U; i++) {
-      const u = -1 + (2 * i) / U;
+      const u = along(i, U);
       const outer = mesh.vertex(hullPoint(u, phi, 0), [0, 1, 0]);
       const inner = mesh.vertex(hullPoint(u, phi, HULL.thickness), [0, 1, 0]);
 
@@ -192,24 +197,58 @@ function gunwale() {
   return mesh.geometry();
 }
 
+// A breasthook, the knee that ties the two sides together at the stem of the end `end`: a flat piece just under the
+// gunwale, fitted into the hull, its free edge hollowed out towards the stem.
+function breasthook(end) {
+  const { length, beam, sheer, rise, thickness } = HULL;
+  const mesh = builder();
+  const N = 24;
+  const wide = innerBeam(1.5);
+  // How far along the boat the inside of the hull is as wide as z.
+  const hullAt = z => length * (1 - ((Math.abs(z) + thickness) / beam) ** (1 / 0.62)) ** (1 / 2.4);
+  const top = x => sheer + rise * (x / length) ** 2 - 0.003;
+  let last = null;
+
+  for (let i = 0; i <= N; i++) {
+    const t = -1 + (2 * i) / N;
+    const outer = hullAt(t * wide);
+    const inner = Math.min(outer, 1.6 - 0.1 * t * t);
+    const edge = [-end, 0, 0];
+    const now = [
+      mesh.vertex([end * outer, top(outer), t * wide], [0, 1, 0]), mesh.vertex([end * inner, top(inner), t * wide], [0, 1, 0]),
+      mesh.vertex([end * inner, top(inner), t * wide], edge), mesh.vertex([end * inner, top(inner) - 0.024, t * wide], edge),
+    ];
+
+    if (last) {
+      mesh.quad(last[0], now[0], now[1], last[1], [0, 1, 0]);
+      mesh.quad(last[2], now[2], now[3], last[3], edge);
+    }
+
+    last = now;
+  }
+
+  return mesh.geometry();
+}
+
 export const BOAT = {
   mesh() {
     const { length, sheer, rise, keel, rocker } = HULL;
     const rail = s => {
       const points = [];
 
-      for (let i = 0; i <= 24; i++) {
-        const u = -0.96 + (1.92 * i) / 24;
+      for (let i = 0; i <= 48; i++) {
+        const u = along(i, 48);
 
         points.push([length * u, sheer + rise * u * u + 0.012, s * (hullBeam(u) + 0.008)]);
       }
 
       return tube(points, points.map(() => 0.016), 8);
     };
+    // (As long as the hull is wide where the thwart is, at its lower edge and its outer side.)
     const thwart = x => {
-      const half = innerBeam(x) * 0.92;
+      const half = insideAt((Math.abs(x) + 0.11) / length, HULL.floor + ROWING.high - 0.032);
 
-      return [roundedBox(0.11, 0.016, half, 0.012, 2), { at: [x, HULL.floor + 0.285, 0] }, [0, 1]];
+      return [roundedBox(0.11, 0.016, half, 0.008, 2), { at: [x, HULL.floor + ROWING.high - 0.016, 0] }, [0, 6]];
     };
     const parts = [
       [hullSurface(0, true), {}, [0, 0]],
@@ -222,41 +261,47 @@ export const BOAT = {
       thwart(-ROWING.seat),
     ];
 
+    // The stems: timbers that the planks run up to, from the keel to a little above the rails.
     [-1, 1].forEach(end => {
-      parts.push([tube([[end * length, keel * (1 - rocker), 0], [end * (length + 0.025), sheer + rise + 0.035, 0]], [0.024, 0.02], 8), {}, [0, 3]]);
+      const foot = keel * (1 - rocker) - 0.03;
+      const head = sheer + rise + 0.055;
+
+      parts.push([breasthook(end), {}, [0, 3]],
+        [roundedBox(0.03, (head - foot) / 2, 0.02, 0.009, 2), { at: [end * (length + 0.012), (head + foot) / 2, 0] }, [0, 5]]);
     });
 
     const keelLine = [];
 
     for (let i = 0; i <= 16; i++) {
-      const u = -0.97 + (1.94 * i) / 16;
+      const u = -1 + (2 * i) / 16;
 
       keelLine.push([length * u, keel * (1 - rocker * u * u) - 0.01, 0]);
     }
 
     parts.push([tube(keelLine, keelLine.map(() => 0.02), 6), {}, [0, 3]]);
 
-    // The oarlocks: a pin and its fork on each gunwale, at both rowing stations.
+    // The oarlocks: a pin and the ring that holds the oar on each gunwale, at both rowing stations.
     [-1, 1].forEach(end => [-1, 1].forEach(s => {
       const [x, y, z] = oarlock(s, end);
 
       parts.push(
-        [tube([[x, y - ROWING.lift, z], [x, y - 0.008, z]], [0.012, 0.012], 6), {}, [0, 4]],
-        [torus(0.024, 0.006, 16, 6), { at: [x, y, z], turn: [0, 0, Math.PI / 2] }, [0, 4]],
+        [tube([[x, y - ROWING.lift, z], [x, y - 0.036, z]], [0.012, 0.01], 6), {}, [0, 4]],
+        [torus(0.036, 0.006, 20, 6), { at: [x, y, z], turn: [Math.PI / 2, 0, 0] }, [0, 4]],
       );
     }));
 
     return merge(parts);
   },
   // The lid over the inside of the hull, just under the gunwale: drawn into the depth buffer only, it keeps the river's
-  // surface from showing through the floor of a boat that sits, as boats do, with its floor below the waterline.
+  // surface, and the shore it lies at, from showing through the floor of a boat that sits, as boats do, with its floor
+  // below the waterline.
   lid() {
     const U = 56;
     const mesh = builder();
     let last = null;
 
     for (let i = 0; i <= U; i++) {
-      const u = -1 + (2 * i) / U;
+      const u = along(i, U);
       const y = HULL.sheer + HULL.rise * u * u - 0.012;
       const half = Math.max(0, hullBeam(u) - HULL.thickness);
       const left = mesh.vertex([HULL.length * u, y, half], [0, 1, 0]);
@@ -273,16 +318,20 @@ export const BOAT = {
   },
 };
 
-// An oar of 2.35 m, its pivot (where it sits in the oarlock) at the origin and its shaft along +z, out from the boat:
-// the grip inboard, a leather sleeve at the oarlock, the blade at the end (flat across x, so that it pulls along the
-// boat). Materials: 0 wood, 1 leather and grip.
+// An oar of 2.17 m, its pivot (where it sits in the oarlock) at the origin and its shaft along +z, out from the boat:
+// the grip inboard (as far in as leaves a hand's breadth between the grips of the two), a leather sleeve at the oarlock,
+// the blade at the end (flat across x, so that it pulls along the boat). `grip`, `blade`, `middle`: where the hand holds it,
+// the middle of the blade, and that of the whole oar, from the pivot. Materials: 0 wood, 1 leather and grip.
 export const OAR = {
+  grip: -0.4,
+  blade: 1.45,
+  middle: 0.615,
   mesh() {
     return merge([
-      [tube([[0, 0, -0.74], [0, 0, -0.6]], [0.02, 0.02], 10), {}, [0, 1]],
-      [tube([[0, 0, -0.6], [0, 0, 0.3], [0, 0, 1.22]], [0.022, 0.024, 0.019], 10), {}, [0, 0]],
-      [tube([[0, 0, -0.06], [0, 0, 0.09]], [0.028, 0.028], 10), {}, [0, 1]],
-      [ball, { at: [0, 0, 1.43], scale: [0.01, 0.078, 0.25] }, [0, 0]],
+      [tube([[0, 0, -0.47], [0, 0, -0.33]], [0.019, 0.019], 12), {}, [0, 1]],
+      [tube([[0, 0, -0.33], [0, 0, 0.45], [0, 0, 1.24]], [0.022, 0.024, 0.019], 12), {}, [0, 0]],
+      [tube([[0, 0, -0.06], [0, 0, 0.09]], [0.028, 0.028], 12), {}, [0, 1]],
+      [ball, { at: [0, 0, OAR.blade], scale: [0.01, 0.078, 0.25] }, [0, 0]],
     ]);
   },
 };

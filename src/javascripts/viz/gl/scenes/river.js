@@ -2,16 +2,18 @@
 // puzzle, all to the proportions of the real things: the farmer (farmer/), a man of 1.75 m in a straw hat, a grey wolf
 // (wolf.js), a white goat (goat.js), and a cabbage (cabbage.js). They are alive while they wait (the wolf pants and wags, the goat
 // chews, the cabbage's leaves stir). When the state changes by a crossing they go down to the boat at the pace of
-// the real things (motion.js): an animal leaps in over the rower's thwart and hops over the other to the far end;
-// the farmer steps in, walks to his thwart, turns and sits down facing the bank they leave (the boat has a rowing
-// station at each end), puts the oars out and rows, his hands on their grips, leaning into each stroke, the boat
-// rocking as they board; on the other side the animal leaps out first, and he stands, walks to the end of the boat
-// stepping high over the thwarts and steps out. With the cabbage he stoops for it, carries it in both hands and sets
-// it down behind his seat, and at the other bank in its place. A move that loses the game is made like any other, and
-// once the boat is under way those left behind do as they would (meal.js): the wolf stalks up to the goat and bites, and
-// the goat falls over on its side; the goat eats the cabbage down to the stump; and the farmer, across, takes his head
-// in his hands. Taking a (safe) move back winds it back like a film. Reaching the goal makes the four jump for joy. While the
-// search plays its path the crossings are quick: they hop in, cross and hop out.
+// the real things (motion.js): an animal leaps in over the end of the boat and the rower's thwart and hops over the other
+// thwart to the far end; the farmer follows well behind it, lifts one foot after the other over the end of the boat, walks to
+// his thwart, turns and sits down facing the bank they leave (the boat has a rowing station at each end, and a pair of oars
+// for each, which lie along its sides while nobody rows there), takes the oars, swings them out and rows, his hands on their
+// grips, leaning into each stroke, the boat rocking as they board; on the other side the animal leaps out first, and he lays
+// the oars down, stands up, walks to the end of the boat stepping high over the thwarts and climbs out. With the cabbage he
+// stoops for it, carries it in both hands and sets it down behind his seat, and at the other bank in its place. A move that
+// loses the game is made like any other, and once the boat is under way those left behind do as they would (meal.js): the
+// wolf stalks up to the goat and bites, and the goat falls over on its side; the goat eats the cabbage down to the stump; and
+// the farmer, across, takes his head in his hands. Taking a (safe) move back winds it back like a film, and a crossing that
+// is still being played when the next move is made is finished quickly first. Reaching the goal makes the four jump for joy.
+// While the search plays its path the crossings are quick: they hop in, cross and hop out.
 //
 // The water is drawn as water is seen. Its surface is a wave equation integrated on the GPU (128 x 384 half floats,
 // two textures in turn, a step each 60th of a second), carried downstream by the current and reflected at the
@@ -46,7 +48,7 @@ import { FARMER } from '../farmer';
 import { createFigure } from '../figures';
 import { GOAT } from '../goat';
 import { BITES, planMeal } from '../meal';
-import { ankleOf, bow, jump, legTo, pace, reach, stride } from '../motion';
+import { ankleOf, bow, jump, legTo, pace, reach, stepOver, stride } from '../motion';
 import { quad } from '../geometry';
 import { createGrove, growPlants } from '../foliage';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from '../gpu';
@@ -96,6 +98,8 @@ const DECK = HULL.floor * M;
 // the nearest to the reader, far enough from the edge of the picture to lie in it whole: meal.js.)
 const SLOT = { f: [2.05, 0.05], w: [1.86, -0.42], g: [1.9, 1.16], c: [2.12, 0.42] };
 const EMBARK = W + 0.1;
+// Where an animal springs from as it leaps into the boat, and lands as it leaps out: its legs clear of the boat's end.
+const SPRING = W + 0.2;
 // The sizes of the characters: modelled in metres, they are at M; the cabbage (0.36 m across) is grown to 0.42 m.
 const SIZE = { f: M, w: M, g: M, c: (0.42 / 0.36) * M };
 // The heights of their tops, for their tags.
@@ -108,7 +112,11 @@ const NAMES = { f: 'farmer', w: 'wolf', g: 'goat', c: 'cabbage' };
 // crossings of the search; and the goal's jumps.
 const SPEED = { f: 0.62, boat: 0.46, w: 0.62, g: 0.52 };
 const STRIDE = { f: 0.56, w: 0.54, g: 0.45 };
-const STEP = 0.65;
+// How long they take to get up to that speed and to come to a stand, and how long to turn the way they go, setting out, and
+// the way they must face at the end of it.
+const RAMP = 0.24;
+const VEER = { f: 0.4, w: 0.55, g: 0.55 };
+const STEP = 1;
 const TURN = 0.5;
 const SIT = 0.65;
 const STAND = 0.5;
@@ -116,26 +124,43 @@ const BEND = 0.95;
 const JUMP = 0.62;
 const HOP_OVER = 0.48;
 const ROW = 2.8;
-const STROKE = 5;
+// (Two strokes: pull, swing forward, pull.)
+const STROKE = (3 * Math.PI) / ROW;
+// How long he takes to put the oars out, and to ship them again.
+const OARS_OUT = 0.95;
+const OARS_IN = 0.85;
 const QUICK = { hop: 0.17, row: 0.26 };
 const HOP = 1.4;
-// How long after the rowing has begun the meal of a losing move does, and how long it takes to wind a move back.
+// How long after the rowing has begun the meal of a losing move does; how long it takes to wind a move back, and to finish a
+// crossing for a reader who has already made the next move.
 const MEAL_AFTER = 0.5;
 const REWIND = 1.5;
+const HURRY = 2;
 // How high the middle of an animal's body is, about which it leans and falls (its metres).
 const HIGH = 0.55;
 // The farmer's legs (his metres): his hips and his ankles above his soles, his thigh and his shin; seated on a
-// thwart, how high his hips are above the floorboards and how far ahead his feet; and how far short of the cabbage he
-// stops to lift it (scene units).
+// thwart, how high his hips are above the floorboards and how far ahead his feet, as he sits down (from standing that far
+// before it) and as he rows, his legs stretched out under the oars; and how far short of the cabbage he stops to lift it
+// (scene units).
 const HIP = 0.92;
 const ANKLE = 0.09;
 const THIGH = 0.43;
 const SHIN = 0.4;
-const SEAT_HIP = 0.4;
-const FEET_OUT = 0.45;
-const REACH_DOWN = 0.36 * M;
-// How high the oars lie on the thwarts, stowed (the boat's metres).
-const STOWED = HULL.floor + 0.315;
+const SEAT_HIP = ROWING.high + 0.1;
+const FEET_OUT = [0.32, 0.66];
+const REACH_DOWN = 0.41 * M;
+// The end of the boat as he steps over it, a foot on either side of the stem: how far from the boat's middle its gunwale is
+// there, and how high above the water, with its rail (the boat's metres).
+const RIM = { at: HULL.length * 0.973, high: HULL.sheer + HULL.rise + 0.022 };
+// Where the oars lie while nobody rows with them (the boat's metres): on the thwarts, along the sides, out of everybody's
+// way, a pair for each rowing station, side by side: that of the left end, that of the right end.
+const STOWED = { y: HULL.floor + ROWING.high + 0.028, z: [0.25, 0.306] };
+// How much of the time in which he puts the oars out his hands take to come to their grips.
+const TAKEN = 0.26;
+// The stroke (radians): how far the oars swing about the oarlocks, more towards the catch than towards the finish, and how
+// they slope with their blades clear of the water, and how much more in it.
+const SWEEP = { middle: 0.13, wide: 0.49 };
+const SLOPE = { clear: 0.13, dip: 0.145 };
 const TAU = 2 * Math.PI;
 const TUFTS = 9500;
 const FEET = 480;
@@ -1148,7 +1173,8 @@ export default function createRiverScene(engine, init, made) {
   const boat = createFigure(engine, BOAT.mesh());
   const lid = createFigure(engine, BOAT.lid(), { mask: true });
   const oarMesh = OAR.mesh();
-  const oars = [createFigure(engine, oarMesh), createFigure(engine, oarMesh)];
+  // (A pair for the rowing station at the left end of the boat, and one for that at the right end.)
+  const oars = [0, 1, 2, 3].map(() => createFigure(engine, oarMesh));
   const fish = createFigure(engine, FISH.mesh());
   const scenery = RIVERSIDE.create(engine, made.banks, LEVEL);
   const grove = createGrove(engine, { trees: SCENERY.grove, bushes: SCENERY.bushes }, made.plants);
@@ -1185,6 +1211,9 @@ export default function createRiverScene(engine, init, made) {
   let palette = (init && init.palette) || {};
   let state = (init && init.state) || 0;
   let crossing = null;
+  // What the reader has done while a crossing was still being played, a move made or taken back, { next, back }: each has its
+  // turn when the one before it is over.
+  const queue = [];
   // What a losing move has led to (meal.js), and how far into it we are; null while nobody is being eaten. And whether the
   // goat's eyes are shut, as they are when it has fallen.
   let meal = null;
@@ -1194,6 +1223,7 @@ export default function createRiverScene(engine, init, made) {
   let boatX = side(state, 'f') ? DOCK_X : -DOCK_X;
   let boatY = LEVEL;
   let rowing = 0;
+  // How far the oars that he rows with are out of the boat (0 they lie in it, 1 he rows).
   let oarsOut = 0;
   let stroke = 0;
   let rocked = -10;
@@ -1345,8 +1375,10 @@ export default function createRiverScene(engine, init, made) {
     boat.material(2, { color: lin(dark ? '#7a5636' : '#a87a4b'), roughness: 0.8, detail: [1, 9, 0.0006, 1] });
     boat.material(3, { color: lin('#4a3222'), roughness: 0.55, detail: [1, 30, 0.0004, 2] });
     boat.material(4, { color: lin('#3a3a3c'), roughness: 0.35, metalness: 1 });
+    boat.material(5, { color: lin('#4a3222'), roughness: 0.55, detail: [1, 30, 0.0004, 3] });
+    boat.material(6, { color: lin(dark ? '#8a613d' : '#b58552'), roughness: 0.7, detail: [1, 14, 0.0005, 4] });
     oars.forEach(oar => {
-      oar.material(0, { color: lin(dark ? '#a98458' : '#cfa877'), roughness: 0.6, detail: [1, 10, 0.0004, 2] });
+      oar.material(0, { color: lin(dark ? '#a98458' : '#cfa877'), roughness: 0.6, detail: [1, 24, 0.0004, 4] });
       oar.material(1, { color: lin('#3b2a1d'), roughness: 0.5, detail: [2, 40, 0.0008, 0] });
     });
 
@@ -1422,29 +1454,43 @@ export default function createRiverScene(engine, init, made) {
     const plan = {};
     const clock = {};
     const walked = {};
+    const facing = {};
     const landings = [];
     const ground = p => ({ ground: p });
     const boat = x => ({ boat: x });
     const embark = sign => ground([sign * EMBARK, BOAT_Z]);
+    const spring = sign => ground([sign * SPRING, BOAT_Z]);
+    const yawTo = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
     const add = (item, kind, length, extra = {}) => {
       const t0 = clock[item] || 0;
-      const segment = { t0, t1: t0 + length, kind, phase: walked[item] || 0, ...extra };
+      const segment = { t0, t1: t0 + length, kind, phase: walked[item] || 0, faced: facing[item] ?? restYaw(s), ...extra };
 
       (plan[item] = plan[item] || []).push(segment);
       clock[item] = segment.t1;
+      // (Into the boat, along it and out of it they face the way they cross.)
+      facing[item] = segment.yaw ?? (kind === 'turn' ? segment.to : along(-s));
 
       return segment;
     };
     const span = (a, b) => (a.ground ? Math.hypot(b.ground[0] - a.ground[0], b.ground[1] - a.ground[1]) : Math.abs(b.boat - a.boat) * M);
+    const lasts = (distance, speed) => Math.max(2 * RAMP, distance / speed + RAMP);
+    // A walk, on the ground from wherever they face to the way they go (`face`: how they end up facing, if not so). An
+    // animal's legs go round as far as it goes; the farmer takes whole steps, from standing with his feet side by side to
+    // standing so again.
     const walk = (item, a, b, speed, extra) => {
       const distance = span(a, b);
-      const segment = add(item, 'walk', Math.max(0.3, distance / speed), { from: a, to: b, distance, ...extra });
+      const steps = item === 'f' ? Math.max(1, Math.ceil(distance / (STRIDE.f / 2) - 0.12)) : 0;
+      const round = steps ? steps * Math.PI : (distance / STRIDE[item]) * TAU;
+      const yaw = a.ground ? yawTo(a.ground, b.ground) : along(Math.sign(b.boat - a.boat));
+      const segment = add(item, 'walk', lasts(distance, speed), {
+        from: a, to: b, way: yaw, round, wide: steps ? Math.min(1, distance / (steps * STRIDE.f / 2)) : 1, phase: walked[item] ?? (steps ? Math.PI / 2 : 0), ...extra,
+      });
 
-      walked[item] = (walked[item] || 0) + distance;
+      facing[item] = segment.face ?? yaw;
+      walked[item] = segment.phase + round;
 
       return segment;
     };
-    const yawTo = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
     // Where the farmer stops to stoop for the cabbage at `spot`, coming from `origin`: just short of it.
     const before = (spot, origin) => {
       const d = Math.hypot(origin[0] - spot[0], origin[1] - spot[1]) || 1;
@@ -1452,7 +1498,7 @@ export default function createRiverScene(engine, init, made) {
       return [spot[0] + ((origin[0] - spot[0]) / d) * REACH_DOWN, spot[1] + ((origin[1] - spot[1]) / d) * REACH_DOWN];
     };
     const seat = s * ROWING.seat;
-    const stand = s * (ROWING.seat + 0.12);
+    const stand = s * (ROWING.seat + FEET_OUT[0]);
     const stoop = s * 0.12;
 
     if (quick) {
@@ -1467,22 +1513,24 @@ export default function createRiverScene(engine, init, made) {
         add(item, 'hop', hop, { from: boat(at), to: ground(slotOf(item, to)), yaw: restYaw(to) });
       });
 
-      return { plan, rowStart: hop, rowEnd: hop + row, arrives: 2 * hop + row, end: 2 * hop + row, landings: [hop, hop + row], from };
+      return {
+        plan, rowStart: hop, rowEnd: hop + row, putOut: hop, ship: hop, arrives: 2 * hop + row, end: 2 * hop + row, landings: [hop, hop + row], from,
+      };
     }
 
     // Down to the boat: the animal first (it leaps in over the rower's thwart and hops over the other to the far
-    // end), the farmer close behind it; or the farmer alone, fetching the cabbage on his way if it is his cargo.
+    // end), the farmer after it, well clear of it; or the farmer alone, fetching the cabbage on his way if it is his cargo.
     let fromF = slotOf('f', s);
 
     if (animal) {
-      walk(animal, ground(slotOf(animal, s)), embark(s), SPEED[animal]);
+      walk(animal, ground(slotOf(animal, s)), spring(s), SPEED[animal], { face: along(-s) });
 
-      const leap = add(animal, 'jump', JUMP, { from: embark(s), to: boat(s * 0.22) });
+      const leap = add(animal, 'jump', JUMP, { from: spring(s), to: boat(s * 0.22) });
 
       add(animal, 'jump', HOP_OVER, { from: boat(s * 0.22), to: boat(-s * ROWING.cargo) });
       landings.push(leap.t1, clock[animal]);
 
-      const lead = leap.t1 - span(ground(fromF), embark(s)) / SPEED.f;
+      const lead = leap.t1 + 0.65 - lasts(span(ground(fromF), embark(s)), SPEED.f);
 
       if (lead > 0) {
         add('f', 'wait', lead, { at: ground(fromF), yaw: restYaw(s) });
@@ -1496,14 +1544,13 @@ export default function createRiverScene(engine, init, made) {
       fromF = stop;
     }
 
-    walk('f', ground(fromF), embark(s), SPEED.f, { holding });
+    walk('f', ground(fromF), embark(s), SPEED.f, { holding, face: along(-s) });
 
-    // Into the boat: a step down from the bank, along it to the thwart, round to face the bank, and down onto the
-    // thwart. With the cabbage, he first carries it past his thwart and sets it down behind his seat.
-    const stepIn = add('f', 'step', STEP, { from: embark(s), to: boat(s * ROWING.near), holding, distance: STRIDE.f / 2 });
+    // Into the boat: a step over its end, down from the bank, along it to the thwart, round to face the bank, and down onto
+    // the thwart. With the cabbage, he first carries it past his thwart and sets it down behind his seat.
+    const stepIn = add('f', 'step', STEP, { from: embark(s), to: boat(s * ROWING.near), holding });
 
-    walked.f += STRIDE.f / 2;
-    landings.push(stepIn.t1);
+    landings.push(stepIn.t0 + 0.5 * STEP);
 
     if (holding) {
       walk('f', boat(s * ROWING.near), boat(stoop), SPEED.boat, { holding });
@@ -1517,22 +1564,22 @@ export default function createRiverScene(engine, init, made) {
 
     add('f', 'sit', SIT, { from: boat(stand), to: boat(seat), yaw: along(s) });
 
-    // Across: he puts the oars out and rows.
-    const rowStart = clock.f + 0.45;
+    // Across: he puts the oars out and rows, and as the boat touches the bank he ships them.
+    const rowStart = clock.f + OARS_OUT;
     const rowEnd = rowStart + ROW;
     const out = rowEnd + 0.05;
 
-    add('f', 'ride', out - clock.f, { at: boat(seat), yaw: along(s), seated: true });
+    add('f', 'ride', rowEnd + OARS_IN * 0.85 - clock.f, { at: boat(seat), yaw: along(s), seated: true });
 
     if (animal) {
       add(animal, 'ride', out - clock[animal], { at: boat(-s * ROWING.cargo), yaw: along(-s) });
 
       // Out: the animal leaps onto the bank and goes to its place.
-      const leap = add(animal, 'jump', JUMP, { from: boat(-s * ROWING.cargo), to: embark(to) });
+      const leap = add(animal, 'jump', JUMP, { from: boat(-s * ROWING.cargo), to: spring(to) });
 
       landings.push(leap.t0);
-      walk(animal, embark(to), ground(slotOf(animal, to)), SPEED[animal]);
-      add(animal, 'turn', TURN * 0.6, { at: ground(slotOf(animal, to)), from: yawTo(embark(to).ground, slotOf(animal, to)), to: restYaw(to) });
+      walk(animal, spring(to), ground(slotOf(animal, to)), SPEED[animal]);
+      add(animal, 'turn', TURN * 0.6, { at: ground(slotOf(animal, to)), from: yawTo(spring(to).ground, slotOf(animal, to)), to: restYaw(to) });
     }
 
     // The farmer stands, turns, walks to the far end of the boat over both thwarts (taking up the cabbage on the
@@ -1548,11 +1595,10 @@ export default function createRiverScene(engine, init, made) {
       walk('f', boat(stand), boat(-s * ROWING.near), SPEED.boat);
     }
 
-    const stepOut = add('f', 'step', STEP, { from: boat(-s * ROWING.near), to: embark(to), holding, distance: STRIDE.f / 2 });
+    const stepOut = add('f', 'step', STEP, { from: boat(-s * ROWING.near), to: embark(to), holding });
     let toF = embark(to).ground;
 
-    walked.f += STRIDE.f / 2;
-    landings.push(stepOut.t0);
+    landings.push(stepOut.t0 + 0.5 * STEP);
 
     if (holding) {
       const spot = slotOf('c', to);
@@ -1569,19 +1615,24 @@ export default function createRiverScene(engine, init, made) {
     // The cabbage: on the ground, in his hands from the moment he lifts it, in the boat where he set it down, and so
     // on (each change at the bottom of his stoop).
     if (holding) {
-      const bends = plan.f.filter(segment => segment.kind === 'bend').map(segment => (segment.t0 + segment.t1) / 2);
+      const stoops = plan.f.filter(segment => segment.kind === 'bend');
+      const bends = stoops.map(segment => (segment.t0 + segment.t1) / 2);
       const spots = [ground(slotOf('c', s)), boat(-s * ROWING.cabbage), ground(slotOf('c', to))];
+      // How it is turned in his hands as he lifts it, and as he sets it down over there.
+      const [first, last] = [restYaw(s) - stoops[0].yaw, restYaw(to) - stoops[3].yaw];
 
       plan.c = [
-        { t0: 0, t1: bends[0], kind: 'rest', at: spots[0] },
-        { t0: bends[0], t1: bends[1], kind: 'carried' },
-        { t0: bends[1], t1: bends[2], kind: 'rest', at: spots[1] },
-        { t0: bends[2], t1: bends[3], kind: 'carried' },
-        { t0: bends[3], t1: bends[3] + 0.01, kind: 'rest', at: spots[2] },
+        { t0: 0, t1: bends[0], kind: 'rest', at: spots[0], yaw: restYaw(s) },
+        { t0: bends[0], t1: bends[1], kind: 'carried', from: first, to: first },
+        { t0: bends[1], t1: bends[2], kind: 'rest', at: spots[1], yaw: along(-s) + first },
+        { t0: bends[2], t1: bends[3], kind: 'carried', from: first, to: last },
+        { t0: bends[3], t1: bends[3] + 0.01, kind: 'rest', at: spots[2], yaw: restYaw(to) },
       ];
     }
 
-    return { plan, rowStart, rowEnd, arrives: clock.f, end: Math.max(...Object.values(clock), out + 1), landings, from };
+    return {
+      plan, rowStart, rowEnd, putOut: OARS_OUT, ship: OARS_IN, arrives: clock.f, end: Math.max(...Object.values(clock), out + 1), landings, from,
+    };
   }
 
   const fromPoint = new Float32Array(3);
@@ -1618,8 +1669,8 @@ export default function createRiverScene(engine, init, made) {
       }
     }
 
-    const a = clamp01((u - segment.t0) / Math.max(1e-6, segment.t1 - segment.t0));
-    const gait = (distance, d) => ((segment.phase + distance) / STRIDE[item]) * TAU + (d || 0);
+    const lasts = segment.t1 - segment.t0;
+    const a = clamp01((u - segment.t0) / Math.max(1e-6, lasts));
 
     relax(p);
 
@@ -1630,7 +1681,7 @@ export default function createRiverScene(engine, init, made) {
       p.x = x;
       p.z = z;
       p.y = groundHeight(x, z);
-      p.yaw = item === 'c' ? p.yaw : restYaw(crossing.to);
+      p.yaw = restYaw(crossing.to);
       return;
     }
 
@@ -1648,7 +1699,7 @@ export default function createRiverScene(engine, init, made) {
         if (segment.kind === 'turn') {
           p.yaw = segment.from + wrap(segment.to - segment.from) * easeInOut(a);
           p.walk = 0.35 * Math.sin(Math.PI * a);
-          p.phase = gait(0, Math.PI * a);
+          p.phase = segment.phase + Math.PI * a;
         } else if (segment.yaw !== undefined) {
           p.yaw = segment.yaw;
         }
@@ -1661,28 +1712,76 @@ export default function createRiverScene(engine, init, made) {
           p.bend = Math.sin(Math.PI * a);
           p.stoop = segment;
           p.holding = segment.act === 'lift' ? a >= 0.5 : a < 0.5;
+          // (His hands are on it well before he lifts it, and let go of it only once it stands.)
+          p.grasp = p.holding ? 1 : easeInOut(easeInOut(clamp01((segment.act === 'lift' ? a : 1 - a) / 0.46)));
         }
 
         break;
       }
-      case 'walk':
       case 'step': {
         placeAt(segment.from, u, fromPoint);
         placeAt(segment.to, u, toPoint);
 
-        p.x = fromPoint[0] + (toPoint[0] - fromPoint[0]) * a;
-        p.z = fromPoint[2] + (toPoint[2] - fromPoint[2]) * a;
-        p.y = segment.kind === 'step' ? fromPoint[1] + (toPoint[1] - fromPoint[1]) * smoothstep(0.25, 0.85, a)
-          : segment.from.ground ? groundHeight(p.x, p.z) : deckY();
-        p.yaw = Math.atan2(toPoint[0] - fromPoint[0], toPoint[2] - fromPoint[2]);
-        p.walk = segment.kind === 'step' ? 1 : Math.min(1, (u - segment.t0) / 0.25, (segment.t1 - u) / 0.25, 1);
-        p.phase = gait(segment.distance * a);
+        // Over the end of the boat: its gunwale, on either side of the stem, in his metres from where he stands.
+        const end = boatAt(u) + Math.sign(segment.from.boat || segment.to.boat) * RIM.at * M;
+        const rise = (toPoint[1] - fromPoint[1]) / M;
+
+        p.step = stepOver(a, {
+          far: Math.abs(toPoint[0] - fromPoint[0]) / M,
+          rise,
+          rail: { at: Math.abs(end - fromPoint[0]) / M, high: (boatY - fromPoint[1]) / M + RIM.high },
+          leg: [HIP, ANKLE, THIGH, SHIN],
+        });
+        // (How high he stands, before it or after it.)
+        p.step.stands = a < 0.5 ? 0 : rise;
+        p.poise = Math.sin(Math.PI * a);
+        p.x = fromPoint[0] + Math.sign(toPoint[0] - fromPoint[0]) * p.step.hips * M;
+        p.y = fromPoint[1];
+        p.z = BOAT_Z;
+        p.yaw = along(crossing.to);
         p.holding = Boolean(segment.holding);
+        p.grasp = p.holding ? 1 : 0;
+        break;
+      }
+      case 'walk': {
+        placeAt(segment.from, u, fromPoint);
+        placeAt(segment.to, u, toPoint);
+
+        // Up to its speed, steadily on, and to a stand.
+        const t = a * lasts;
+        const left = lasts - t;
+        const way = Math.min(t, RAMP) ** 2 / (2 * RAMP) + Math.max(0, Math.min(t, lasts - RAMP) - RAMP) + (RAMP ** 2 - Math.min(left, RAMP) ** 2) / (2 * RAMP);
+        const gone = way / (lasts - RAMP);
+        const veer = Math.min(VEER[item], lasts / 2);
+        const turned = segment.faced + wrap(segment.way - segment.faced) * easeInOut(clamp01(t / veer));
+
+        p.x = fromPoint[0] + (toPoint[0] - fromPoint[0]) * gone;
+        p.z = fromPoint[2] + (toPoint[2] - fromPoint[2]) * gone;
+        p.y = segment.from.ground ? groundHeight(p.x, p.z) : deckY();
+        p.yaw = segment.face === undefined ? turned : turned + wrap(segment.face - turned) * easeInOut(clamp01(1 - left / veer));
+        p.walk = segment.wide * easeInOut(clamp01(Math.min(t, left) / RAMP));
+        p.phase = segment.phase + segment.round * gone;
+        p.holding = Boolean(segment.holding);
+        p.grasp = p.holding ? 1 : 0;
 
         if (segment.from.boat !== undefined && segment.to.boat !== undefined) {
-          p.high = overThwart(segment.from.boat + (segment.to.boat - segment.from.boat) * a);
+          p.high = overThwart(segment.from.boat + (segment.to.boat - segment.from.boat) * gone);
         }
 
+        break;
+      }
+      case 'sit':
+      case 'stand': {
+        // Down onto the thwart, or up from it: his feet stay where they are.
+        const e = easeInOut(a);
+
+        placeAt(segment.from, u, fromPoint);
+        placeAt(segment.to, u, toPoint);
+        p.x = fromPoint[0] + (toPoint[0] - fromPoint[0]) * e;
+        p.y = fromPoint[1];
+        p.z = fromPoint[2];
+        p.yaw = segment.yaw;
+        p.sit = segment.kind === 'sit' ? e : 1 - e;
         break;
       }
       case 'jump':
@@ -1697,7 +1796,7 @@ export default function createRiverScene(engine, init, made) {
         p.x = fromPoint[0] + (toPoint[0] - fromPoint[0]) * f;
         p.z = fromPoint[2] + (toPoint[2] - fromPoint[2]) * f;
         p.y = fromPoint[1] + (toPoint[1] - fromPoint[1]) * f + (0.06 + 0.12 * reach) * (segment.kind === 'hop' ? Math.sin(Math.PI * a) : j.height);
-        p.yaw = reach > 0.01 && segment.kind === 'jump' ? Math.atan2(toPoint[0] - fromPoint[0], toPoint[2] - fromPoint[2]) : segment.yaw ?? p.yaw;
+        p.yaw = segment.kind === 'jump' ? along(crossing.to) : segment.faced + wrap(segment.yaw - segment.faced) * f;
         p.jump = segment.kind === 'jump' ? a : -1;
 
         if (item === 'f') {
@@ -1707,8 +1806,9 @@ export default function createRiverScene(engine, init, made) {
         break;
       }
       default: {
-        // Carried: placed with the farmer's hands (posed).
+        // Carried: placed with the farmer's hands (posed), and turned in them as he goes.
         p.carried = true;
+        p.turned = segment.from + wrap(segment.to - segment.from) * easeInOut(a);
       }
     }
   }
@@ -1719,8 +1819,11 @@ export default function createRiverScene(engine, init, made) {
     p.sit = 0;
     p.bend = 0;
     p.high = 0;
+    p.step = null;
+    p.poise = 0;
     p.jump = -1;
     p.holding = false;
+    p.grasp = 0;
     p.carried = false;
     p.stoop = null;
     Object.assign(p, CALM);
@@ -1749,7 +1852,7 @@ export default function createRiverScene(engine, init, made) {
     boatY = LEVEL + (still ? 0 : 0.004 * Math.sin(time * 1.7) + 0.002 * Math.sin(time * 3.1 + 1));
     boatX = boatAt(u);
     rowing = crossing && u > crossing.rowStart && u < crossing.rowEnd ? 1 : 0;
-    oarsOut = crossing ? easeInOut(clamp01(Math.min((u - crossing.rowStart + 0.45) / 0.45, (crossing.rowEnd + 0.4 - u) / 0.4))) : 0;
+    oarsOut = crossing ? clamp01(1 + Math.min((u - crossing.rowStart) / crossing.putOut, (crossing.rowEnd - u) / crossing.ship)) : 0;
     stroke = crossing ? STROKE * Math.max(0, Math.min(u, crossing.rowEnd) - crossing.rowStart) + Math.PI / 2 : Math.PI / 2;
 
     for (let k = 0; k < ITEMS.length; k++) {
@@ -1813,7 +1916,12 @@ export default function createRiverScene(engine, init, made) {
     if (crossing && (crossing.rate > 0 ? u >= crossing.end : u <= 0)) {
       crossing = null;
 
-      if (state === GOAL && !still) {
+      if (queue.length) {
+        const { next, back } = queue.shift();
+
+        play(next, false, back, false);
+        hurry();
+      } else if (state === GOAL && !still) {
         hops = { start: time };
       }
     }
@@ -1857,6 +1965,8 @@ export default function createRiverScene(engine, init, made) {
     const t = engine.still ? 0 : time;
     const joy = hops ? Math.min(1, (time - hops.start) / 0.3) * (1 - Math.max(0, (time - hops.start - HOP + 0.4) / 0.4)) : 0;
 
+    settled.dt = Math.max(0, time - settled.at);
+    settled.at = time;
     oarsPose();
     ['w', 'g'].forEach(item => animalPose(item, t));
     farmerPose(t, joy);
@@ -1868,6 +1978,15 @@ export default function createRiverScene(engine, init, made) {
 
       figure.glow(hovered === item ? (engine.dark ? 0.2 : 0.08) : 0);
     });
+  }
+
+  // How calm an animal is, 0 to 1 (it looks about only when it is): it takes a moment to settle, and to be roused.
+  const settled = { w: 1, g: 1, at: 0, dt: 0 };
+
+  function settle(item, calm) {
+    settled[item] = engine.still ? calm : settled[item] + (calm - settled[item]) * (1 - Math.exp(-6 * settled.dt));
+
+    return settled[item];
   }
 
   // How far an animal has to turn its head from where it faces to look at another one.
@@ -1933,12 +2052,12 @@ export default function createRiverScene(engine, init, made) {
     figure.scale(SIZE[item], SIZE[item], SIZE[item]);
 
     const nod = 0.05 * w * Math.sin(2 * TAU * u) * (1 - 0.6 * p.prowl);
-    const calm = (1 - w) * (1 - p.lunge) * (1 - p.notice) * (1 - p.prowl) * (j ? 0 : 1);
+    const calm = settle(item, (1 - w) * (1 - p.lunge) * (1 - p.notice) * (1 - p.prowl) * (j ? 0 : 1));
 
     if (wolf) {
       // It pants, its mouth open, its tail wagging (fast when happy); it looks along the river and, now and then, at
       // the reader. Stalking, it carries its head low and still, its mouth shut and its eyes on the goat.
-      const look = (0.3 * Math.sin(t * 0.31) + 0.85 * -Math.sign(Math.sin(p.yaw)) * easeInOut(clamp01(2.2 * Math.sin(t * 0.19 + 0.9) - 0.9))) * calm * (1 - p.sniff);
+      const look = (0.3 * Math.sin(t * 0.31) + 0.85 * Math.max(-1, Math.min(1, -2 * Math.sin(p.yaw))) * easeInOut(clamp01(2.2 * Math.sin(t * 0.19 + 0.9) - 0.9))) * calm * (1 - p.sniff);
       const eye = glance(p, pose.g) * Math.max(p.notice, 0.8 * p.prowl * (1 - p.lunge));
       const pant = (0.24 + 0.05 * Math.sin(t * 9) * (1 - 0.6 * w)) * (1 - 0.85 * Math.max(p.prowl, p.notice)) * (1 - 0.6 * p.sniff);
 
@@ -1990,77 +2109,98 @@ export default function createRiverScene(engine, init, made) {
   function farmerPose(t, joy) {
     const f = pose.f;
     const g = stride(f.phase, f.walk, f.high);
-    const seated = legTo(-(SEAT_HIP - ANKLE), FEET_OUT, THIGH, SHIN);
+    // Sitting down, his hips go back and down over his feet. Seated, he stretches his legs out under the oars as he takes
+    // them, one after the other, his heels on the floorboards.
+    const seated = f.sit > 0 && [0, 0.3].map(late => {
+      const a = f.sit * easeInOut(clamp01((oarsOut - late) / 0.65));
+
+      return legTo(ANKLE - HIP + (HIP - SEAT_HIP) * f.sit + 0.018 * a, FEET_OUT[0] * f.sit + (FEET_OUT[1] - FEET_OUT[0]) * a, THIGH, SHIN, -0.26 * a);
+    });
     // Standing still, he puts his weight on his left leg: that hip is higher, the other knee gives a little.
-    const eased = (1 - f.walk) * (1 - f.sit) * (1 - f.bend) * (1 - joy);
+    const stepped = clamp01(3 * f.poise);
+    const eased = (1 - f.walk) * (1 - f.sit) * (1 - f.bend) * (1 - joy) * (1 - stepped);
     const tilt = 0.045 * eased;
     const legs = g.legs.map((leg, k) => {
-      let hip = leg.hip - 1.25 * f.bend - 0.13 * k * eased;
-      let knee = leg.knee + 2.0 * f.bend + 0.24 * k * eased;
+      const hip = leg.hip - 1.25 * f.bend - 0.13 * k * eased;
+      const knee = leg.knee + 2.0 * f.bend + 0.24 * k * eased;
+      const turns = [hip, knee, -(hip + knee) + leg.foot * (1 - f.bend)];
+      // (Into what he does with his feet in a place of their own.)
+      const [other, much] = seated ? [seated[k], clamp01(8 * f.sit)] : f.step ? [f.step.legs[k], stepped] : [turns, 0];
 
-      hip += (seated[0] - hip) * f.sit;
-      knee += (seated[1] - knee) * f.sit;
-
-      return [hip, knee, -(hip + knee) + leg.foot * (1 - f.sit) * (1 - f.bend)];
+      return turns.map((turn, i) => turn + (other[i] - turn) * much);
     });
     const lowest = Math.min(...legs.map(([hip, knee]) => ankleOf(hip, knee, THIGH, SHIN)[0]));
-    const hop = joy ? 0.05 * Math.max(0, Math.sin(t * 9)) : 0;
-    const rowed = f.sit * oarsOut;
-    const finish = rowing ? (1 - Math.sin(stroke)) / 2 : 0.4;
+    const hop = 0.05 * joy * Math.max(0, Math.sin(t * 9));
+    const rowed = f.sit * easeInOut(oarsOut);
+    // How far he is through a pull: 0 at the catch, 1 at the finish. And how much he leans to take the grips before him.
+    const finish = (1 - Math.sin(stroke)) / 2;
+    const fetch = f.sit * Math.sin(Math.PI * clamp01(oarsOut / 0.8));
+    // His back swings from the hips, as in rowing, and bends a little on top of that.
+    const back = 0.4 * fetch + (0.34 - 0.58 * finish) * rowed;
 
     f.lift = (-(HIP - ANKLE) - lowest) * M + hop;
+
+    if (f.step) {
+      const stands = f.lift + f.step.stands * M;
+
+      f.lift = stands + ((f.step.height - HIP) * M - stands) * stepped;
+    }
+
     farmer.place(f.x, f.y + f.lift, f.z, f.yaw);
     farmer.scale(M, M, M);
-    farmer.pose(1, 0, g.twist, tilt);
-    farmer.pose(2, 0.04 * f.walk + (f.holding ? 0.07 : 0) + 0.62 * f.bend + 0.2 * Math.sin(Math.PI * f.sit) * (1 - rowed)
-      + (0.28 - 0.55 * finish) * rowed, -0.8 * g.twist, -1.5 * tilt);
+    farmer.pose(1, 0.4 * back, g.twist, tilt);
+    farmer.pose(2, 0.04 * f.walk + 0.2 * f.poise + 0.07 * f.grasp + 0.62 * f.bend + 0.55 * Math.sin(Math.PI * f.sit) * (1 - rowed) + 0.6 * back,
+      -0.8 * g.twist, -1.5 * tilt);
     farmer.pose(3, 0.3 * f.bend - 0.1 * rowed + 0.16 * f.grief, 0.22 * Math.sin(t * 0.45) * (1 - f.walk) * (1 - rowed) * (1 - f.bend) * (1 - f.grief)
       + 0.2 * Math.sin(t * 2.6) * f.grief, 0.8 * tilt);
     [[8, 9, 12, 1], [10, 11, 13, -1]].forEach(([thigh, knee, foot, side], k) => {
-      farmer.pose(thigh, legs[k][0], 0, 0.05 * side * f.sit - tilt - 0.05 * k * eased);
+      farmer.pose(thigh, legs[k][0] - 0.4 * back, 0, 0.05 * side * f.sit - tilt - 0.05 * k * eased);
       farmer.pose(knee, legs[k][1], 0, 0);
       farmer.pose(foot, legs[k][2], 0, 0);
     });
 
     // The arms, by their angles (the rest pose holds them out from his sides: brought down here).
     const idle = 0.04 * Math.sin(t * 1.3);
+    const up = (angle, high) => angle + (high - angle) * joy;
 
     [[4, 5, 14, 1], [6, 7, 15, -1]].forEach(([upper, lower, hand, side], k) => {
       const swing = g.arms[k] + idle * side;
       const down = -0.3 * side;
       const resting = f.sit * (1 - rowed);
 
-      farmer.pose(upper, joy ? -2.6 * joy : swing * (1 - resting) - 0.5 * resting, 0, joy ? 0 : down + 0.08 * side * resting);
-      farmer.pose(lower, joy ? -0.2 : -(0.2 + g.elbows[k] * f.walk) * (1 - resting) - 0.95 * resting, 0, 0);
+      // (Stepping over the end of the boat, he holds them out a little to keep his balance.)
+      farmer.pose(upper, up((swing - 0.16 * f.poise) * (1 - resting) - 0.5 * resting, -2.6), 0,
+        up(down + 0.08 * side * resting + 0.26 * side * f.poise, 0));
+      farmer.pose(lower, up(-(0.2 + g.elbows[k] * f.walk + 0.4 * f.poise) * (1 - resting) - 0.95 * resting, -0.2), 0, 0);
       farmer.pose(hand, 0, 0, 0);
     });
 
-    // The hands that hold something: the oars' grips (out of the boat's oarlocks as he puts them out), or the
-    // cabbage, at the carry point before him (lower while he stoops, down to where it lies).
+    // The hands that hold something: the oars' grips, from when he takes them where they lie until he has laid them down
+    // again, or the cabbage, at the carry point before him (lower while he stoops, down to where it lies).
     if (rowed > 0) {
+      const hold = f.sit * easeInOut(easeInOut(clamp01(oarsOut / TAKEN)));
+
       for (let k = 0; k < 2; k++) {
         const side = k === 0 ? 1 : -1;
-        const rest = fromFarmer(0.3 * side, 0.9, 0.3, held);
-        const target = toFarmer(rest[0] + (grip[k * 3] - rest[0]) * rowed, rest[1] + (grip[k * 3 + 1] - rest[1]) * rowed,
-          rest[2] + (grip[k * 3 + 2] - rest[2]) * rowed);
+        // (The oar on this side of him, whichever way he faces.)
+        const o = -Math.sin(f.yaw) * side > 0 ? 0 : 3;
 
-        reach(farmer, ARMS[k], FARMER.arm, side, target, [side, -0.5, -0.6], 1.2 * side);
+        bring(k, toFarmer(grip[o], grip[o + 1], grip[o + 2]), [side, -0.5, -0.6], 1.2 * side, hold);
       }
     } else if (f.grief > 0) {
       // His head in his hands.
       for (let k = 0; k < 2; k++) {
         const side = k === 0 ? 1 : -1;
-        const at = [0.3 + (0.115 - 0.3) * f.grief, 0.92 + (1.6 - 0.92) * f.grief, 0.12 + 0.24 * Math.sin(Math.PI * f.grief) - 0.03 * f.grief];
 
-        reach(farmer, ARMS[k], FARMER.arm, side, [at[0] * side, at[1], at[2]], [side, -0.6, 0.35], 0);
+        bring(k, [0.115 * side, 1.6, 0.09], [side, -0.6, 0.35], 0, f.grief, 0.24 * Math.sin(Math.PI * f.grief));
       }
-    } else if (f.holding || f.stoop) {
+    } else if (f.grasp > 0) {
       const at = carried();
 
       for (let k = 0; k < 2; k++) {
         const side = k === 0 ? 1 : -1;
 
-        reach(farmer, ARMS[k], FARMER.arm, side, [at[0] + 0.2 * side, at[1] + 0.12, at[2]], [side, -1, -0.4], 0);
+        bring(k, [at[0] + 0.2 * side, at[1] + 0.12, at[2]], [side, -1, -0.4], 0, f.grasp);
       }
     }
   }
@@ -2068,11 +2208,34 @@ export default function createRiverScene(engine, init, made) {
   // The bones of the farmer's arms, for reaching.
   const ARMS = [{ parent: 2, upper: 4, lower: 5 }, { parent: 2, upper: 6, lower: 7 }];
 
+  // Brings one of his hands (0 the left, 1 the right) to a place (in his figure), its elbow towards `pole`, from where the arm
+  // has it as it is posed: `much` (0 to 1) of the way, and `out` further ahead of him than straight there.
+  function bring(k, place, pole, roll, much, out = 0) {
+    const side = k === 0 ? 1 : -1;
+    const { shoulder, elbow, wrist, along: arm, grip: palm } = FARMER.arm;
+    const at = (bone, x, y, z) => {
+      const b = farmer.bone(bone);
+
+      return [0, 4, 8].map(r => b[r] * x * side + b[r + 1] * y + b[r + 2] * z + b[r + 3]);
+    };
+    const from = at(ARMS[k].upper, ...shoulder);
+    const hand = at(ARMS[k].lower, ...wrist.map((v, i) => v + arm[i] * palm));
+    // Which way his elbow bends now: across the line from the shoulder to the hand.
+    const line = hand.map((v, i) => v - from[i]);
+    const bend = at(ARMS[k].upper, ...elbow).map((v, i) => v - from[i]);
+    const share = (bend[0] * line[0] + bend[1] * line[1] + bend[2] * line[2]) / (line[0] ** 2 + line[1] ** 2 + line[2] ** 2);
+    const across = bend.map((v, i) => v - line[i] * share);
+    const size = Math.hypot(...across) || 1;
+
+    reach(farmer, ARMS[k], FARMER.arm, side, hand.map((v, i) => v + (place[i] - v) * much + (i === 2 ? out : 0)),
+      across.map((v, i) => v / size + (pole[i] - v / size) * much), roll * much);
+  }
+
   // Where the cabbage is in the farmer's figure (his metres; its base) when he holds it or stoops for it: before his
-  // belly, or, at the bottom of a stoop, where it lies.
+  // belly (higher as he lifts his knee over the end of the boat), or, at the bottom of a stoop, where it lies.
   function carried() {
     const f = pose.f;
-    const high = [0, 0.86, 0.33];
+    const high = [0, 0.86 + 0.17 * f.poise, 0.33];
 
     if (!f.stoop) {
       return high;
@@ -2098,7 +2261,7 @@ export default function createRiverScene(engine, init, made) {
       p.x = held[0];
       p.y = held[1];
       p.z = held[2];
-      p.yaw = f.yaw;
+      p.yaw = f.yaw + (p.turned || 0);
     }
 
     p.lift = 0;
@@ -2112,33 +2275,42 @@ export default function createRiverScene(engine, init, made) {
     figures.c.pose(1, tug * Math.cos(from), 0, -tug * Math.sin(from));
   }
 
-  // The oars: lying along the boat on its thwarts until he puts them out; then in the oarlocks at his end of the
-  // boat, each stroke sweeping them back with the blades in the water and forward with the blades lifted clear.
-  // Their grips are where his hands go.
+  // The oars. Each pair lies along the sides of the boat, its grips before the thwart of its rowing station. Once he sits
+  // there he takes them, lifts them over the gunwale and swings them round into the oarlocks. Each stroke sweeps them back
+  // with the blades in the water and forward with the blades lifted clear. As the boat glides in he swings them in again and
+  // lays them down where they were. The grips are where his hands go.
   function oarsPose() {
-    const end = crossing ? crossing.from : (side(state, 'f') ? 1 : -1);
-    const dip = rowing ? easeInOut(clamp01((-Math.cos(stroke) + 0.25) / 0.7)) : 0;
-    const angle = 0.38 * Math.sin(stroke);
-    const e = oarsOut;
+    const angle = SWEEP.middle + SWEEP.wide * Math.sin(stroke);
+    const dip = easeInOut(clamp01(-Math.cos(stroke) / 0.55));
 
-    oars.forEach((oar, k) => {
+    oars.forEach((oar, i) => {
+      const k = i % 2;
+      const pair = i < 2 ? 0 : 1;
+      const end = pair ? 1 : -1;
+      const used = Boolean(crossing) && crossing.from === end;
+      const out = used ? oarsOut : 0;
+      // (Up from when he has them in his hands.)
+      const up = easeInOut(clamp01((out - TAKEN) / 0.4));
+      const round = easeInOut(clamp01((out - TAKEN - 0.14) / (0.86 - TAKEN)));
       const kz = k === 0 ? 1 : -1;
       const [lx, ly, lz] = oarlock(kz, end);
-      const x = lx * e;
-      const y = STOWED + (ly - STOWED) * e;
-      const z = kz * 0.12 + (lz - kz * 0.12) * e;
-      const stowed = kz > 0 ? Math.PI / 2 : -Math.PI / 2;
-      const yaw = stowed + wrap((kz > 0 ? -end * angle : Math.PI + end * angle) - stowed) * e;
-      const tilt = (0.08 + 0.17 * dip) * e;
-      const c = Math.cos(yaw);
-      const s = Math.sin(yaw);
+      const x = end * OAR.middle + (lx - end * OAR.middle) * round;
+      const y = STOWED.y + (ly - STOWED.y) * up + 0.08 * Math.sin(Math.PI * clamp01((out - TAKEN) / (1 - TAKEN)));
+      const z = kz * (STOWED.z[pair] + (Math.abs(lz) - STOWED.z[pair]) * round);
+      const lying = (-end * Math.PI) / 2;
+      const yaw = lying + wrap((kz > 0 ? -end * angle : Math.PI + end * angle) - lying) * round;
+      const tilt = (SLOPE.clear + SLOPE.dip * dip) * round;
+      const reached = OAR.grip * Math.cos(tilt);
 
       oar.place(boatX + x * M, boatY + y * M, BOAT_Z + z * M, yaw);
       oar.scale(M, M, M);
       oar.tilt(tilt, 0);
-      grip[k * 3] = boatX + x * M + s * -0.66 * Math.cos(tilt) * M;
-      grip[k * 3 + 1] = boatY + y * M + 0.66 * Math.sin(tilt) * M;
-      grip[k * 3 + 2] = BOAT_Z + z * M + c * -0.66 * Math.cos(tilt) * M;
+
+      if (used) {
+        grip[k * 3] = boatX + (x + Math.sin(yaw) * reached) * M;
+        grip[k * 3 + 1] = boatY + (y - OAR.grip * Math.sin(tilt)) * M;
+        grip[k * 3 + 2] = BOAT_Z + (z + Math.cos(yaw) * reached) * M;
+      }
     });
   }
 
@@ -2341,14 +2513,42 @@ export default function createRiverScene(engine, init, made) {
     meal = { plan, there, u: -wait, told: false, eaten: 0, seen: 0, state };
   }
 
-  // The scene is told of a new state: a move is played as a crossing (quickly while the search plays its path), and what
-  // a losing one leads to after it; a move that is taken back is wound back like a film (a losing one never is). A new
-  // game is simply set up.
+  // A crossing goes at its own pace, but is finished quickly while others wait for their turn.
+  function hurry() {
+    if (crossing && crossing.rate > 0) {
+      crossing.rate = queue.length ? Math.max(3, (crossing.end - crossing.u) / HURRY) : 1;
+    }
+  }
+
+  // The scene is told of a new state. What the reader does while a crossing is still being played waits until it is over,
+  // but the crossing itself can be taken back from where it is, and a move that is taken back before its turn is not
+  // played at all.
   function setState(next, quick, back, fresh) {
-    if (next === state) {
+    const last = queue[queue.length - 1];
+
+    if (next === (last ? last.next : state)) {
       return;
     }
 
+    if (!crossing || quick || fresh || (back && !last && crossing.rate > 0)) {
+      queue.length = 0;
+      play(next, quick, back, fresh);
+      return;
+    }
+
+    if (back && last && !last.back) {
+      queue.pop();
+    } else {
+      queue.push({ next, back });
+    }
+
+    hurry();
+  }
+
+  // Plays the change to a new state: a move as a crossing (quickly while the search plays its path), and what a losing one
+  // leads to after it; a move that is taken back is wound back like a film (a losing one never is). A new game is simply
+  // set up.
+  function play(next, quick, back, fresh) {
     const before = state;
     const movers = ITEMS.filter(item => side(before, item) !== side(next, item));
     const from = side(back ? next : before, 'f') ? 1 : -1;
@@ -2517,11 +2717,13 @@ export default function createRiverScene(engine, init, made) {
       splash(boatX - direction * BOAT_HALF * 0.95, BOAT_Z, 2.2, 0.0022);
 
       // The blades catching the water.
-      if (Math.abs(Math.cos(stroke) + 0.6) < 0.08) {
+      if (Math.abs(Math.cos(stroke) + 0.6) < 0.055) {
+        const angle = SWEEP.middle + SWEEP.wide * Math.sin(stroke);
+
         [1, -1].forEach(s => {
           const [lx, , lz] = oarlock(s, crossing.from);
 
-          splash(boatX + lx * M - crossing.from * 0.64 * Math.sin(0.38 * Math.sin(stroke)), BOAT_Z + lz * M + s * 0.64, 1.5, -0.005);
+          splash(boatX + (lx - crossing.from * OAR.blade * Math.sin(angle)) * M, BOAT_Z + (lz + s * OAR.blade * Math.cos(angle)) * M, 1.5, -0.005);
         });
       }
     }
@@ -2629,6 +2831,13 @@ export default function createRiverScene(engine, init, made) {
         hops = null;
         leap.start = -10;
 
+        if (queue.length) {
+          const { next } = queue.pop();
+
+          queue.length = 0;
+          play(next, false, false, true);
+        }
+
         if (meal) {
           meal.u = meal.plan.end;
         }
@@ -2720,7 +2929,19 @@ export default function createRiverScene(engine, init, made) {
       gl.activeTexture(gl.TEXTURE8);
       gl.bindTexture(gl.TEXTURE_2D, gpu.groundMap);
 
+      // First the boat and all that can be in it; then its lid, which keeps the ground and the water out of it.
+      figures.w.draw(pass);
+      figures.g.draw(pass);
+      figures.c.draw(pass);
+      farmer.draw(pass);
+      boat.draw(pass);
+      oars.forEach(oar => oar.draw(pass));
+
       if (color) {
+        if (!reflection) {
+          lid.draw(pass);
+        }
+
         const entry = gpu.ground.program.color;
         const u = entry.uniforms;
 
@@ -2734,13 +2955,6 @@ export default function createRiverScene(engine, init, made) {
         drawMesh(gl, gpu.ground.mesh);
       }
 
-      figures.w.draw(pass);
-      figures.g.draw(pass);
-      figures.c.draw(pass);
-      farmer.draw(pass);
-      boat.draw(pass);
-      oars[0].draw(pass);
-      oars[1].draw(pass);
       fish.draw(pass);
       scenery.forEach(figure => figure.draw(pass));
       grove.draw(pass);
@@ -2765,10 +2979,7 @@ export default function createRiverScene(engine, init, made) {
       gl.enable(gl.CULL_FACE);
 
       if (!reflection) {
-        // The lid keeps the water out of the boat; then the water, on the reflection (unit 2, bound by the engine),
-        // the caustics (3), the waves (4) and the ground (8).
-        lid.draw(pass);
-
+        // The water, on the reflection (unit 2, bound by the engine), the caustics (3), the waves (4) and the ground (8).
         const entry = gpu.water.program.color;
         const u = entry.uniforms;
 

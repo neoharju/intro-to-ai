@@ -1,6 +1,6 @@
 // The motion of the river crossing's characters (scenes/river.js), as the turns of their skeletons (figures.js,
-// characters.js): a man who walks, stands, turns on the spot, bends down to lift something or set it down, steps
-// into and out of a boat, sits down on a thwart and rows; and animals on four legs that walk, jump and leap. A
+// characters.js): a man who walks, stands, turns on the spot, bends down to lift something or set it down, steps over
+// the end of a boat into it and out of it, sits down on a thwart and rows; and animals on four legs that walk, jump and leap. A
 // walk keeps the foot that bears the weight on the ground (the body rides on that leg, so it rises over it and
 // sinks between steps); a leg that must reach a floor, an arm that must hold something (an oar's grip, a cabbage) and a
 // neck that must bring a mouth to its food are bent by two-bone inverse kinematics.
@@ -164,6 +164,52 @@ export function stride(phase, amount, high = 0) {
     elbows: legs.map(leg => 0.25 + 0.3 * Math.max(0, -leg.swing)),
     twist: 0.08 * Math.sin(phase) * amount,
   };
+}
+
+// When, in a step over something (0 to 1 of it), the first foot is in the air, the second one, and the hips move, and when,
+// of its time in the air, a foot goes across: going up and going down.
+const STEPS = {
+  up: [[0.03, 0.5], [0.54, 0.98], [0.2, 0.86], [0.12, 0.86]],
+  down: [[0.03, 0.62], [0.38, 0.94], [0.14, 0.8], [0.24, 0.94]],
+};
+
+// A man's step over something that he cannot walk through (the end of a boat), at `a` (0 to 1) of it: from standing, his feet
+// side by side, he lifts one foot over it and sets it down `far` ahead and `rise` higher (lower, if negative), moves his
+// weight onto it, and brings the other after it. (Going down he drops a little: the second foot has left the ground before
+// the first one lands, or its knee would have to go through what he steps over.) `rail`: how far ahead of him that is, and
+// how high above where he stands; `leg`: the height of his hips and of his ankles above his soles, the lengths of his thigh
+// and his shin. Returns how far his hips have come and how high they are, and for each leg (the first is the one that goes
+// first) the turns of the thigh, the knee and the foot.
+export function stepOver(a, { far, rise, rail, leg }) {
+  const [hip, ankle, thigh, shin] = leg;
+  const at = (from, to) => smooth(clamp((a - from) / (to - from), 0, 1));
+  const [first, second, moved, over] = rise < 0 ? STEPS.down : STEPS.up;
+  const hips = far * at(moved[0], moved[1]);
+  // Where the ankles are, and how the feet are pitched: up, across and down, the toes clear of the rail; the second foot
+  // first rolls up onto its toes, and hangs from them as it is lifted.
+  const feet = [[first, 0, 0.07], [second, 0.6, 0.17]].map(([[start, end], hang, clear]) => {
+    const q = clamp((a - start) / (end - start), 0, 1);
+    const up = smooth(clamp(q / 0.36, 0, 1));
+    const down = smooth(clamp((q - 0.6) / 0.4, 0, 1));
+    const roll = hang * at(start - 0.22, start) * (1 - up);
+    const high = Math.max(rail.high, rise) + clear;
+
+    return {
+      z: far * smooth(clamp((q - over[0]) / (over[1] - over[0]), 0, 1)) + 0.17 * (1 - Math.cos(roll)),
+      y: ankle + 0.17 * Math.sin(roll) + high * up * (1 - down) + rise * down,
+      pitch: roll + (hang + 0.12) * up * (1 - down) - 0.1 * Math.sin(Math.PI * down),
+    };
+  });
+  // The hips go down (or up) with him, as low as both legs can reach what they stand on.
+  const reach = 0.985 * (thigh + shin);
+  const height = feet.reduce((least, foot) => {
+    const most = foot.y + Math.sqrt(Math.max(0, reach ** 2 - (foot.z - hips) ** 2));
+    const k = Math.max(0, 0.05 - Math.abs(least - most)) / 0.05;
+
+    return Math.min(least, most) - 0.0125 * k * k;
+  }, hip + rise * at(0.2, 0.9));
+
+  return { hips, height, legs: feet.map(foot => legTo(foot.y - height, foot.z - hips, thigh, shin, foot.pitch)) };
 }
 
 // An animal's leg in its walk, at u (0 to 1) of its cycle: how far it has swept (1 forward, -1 back) and how much it
