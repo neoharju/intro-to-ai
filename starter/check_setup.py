@@ -6,7 +6,8 @@ from importlib.metadata import PackageNotFoundError, version
 
 print(f"Python {platform.python_version()} ({sys.executable})")
 
-for package in ["numpy", "matplotlib", "pandas", "scikit-learn", "torch", "transformers"]:
+for package in ["numpy", "matplotlib", "pandas", "scikit-learn", "torch", "torchvision",
+                "transformers"]:
     try:
         print(f"  {package:<13} {version(package)}")
     except PackageNotFoundError:
