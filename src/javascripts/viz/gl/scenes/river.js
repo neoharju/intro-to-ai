@@ -47,7 +47,7 @@ import { BOAT, FISH, HULL, OAR, ROWING, lilyMesh, oarlock } from '../characters'
 import { FARMER } from '../farmer';
 import { createFigure } from '../figures';
 import { GOAT } from '../goat';
-import { BITES, planMeal } from '../meal';
+import { planMeal } from '../meal';
 import { ankleOf, bow, jump, legTo, pace, reach, stepOver, stride } from '../motion';
 import { quad } from '../geometry';
 import { createGrove, growPlants } from '../foliage';
@@ -2379,28 +2379,78 @@ export default function createRiverScene(engine, init, made) {
     }
   }
 
+  // The tags: where each is on the screen (in CSS pixels, y up), half the width of its name, how far that has gone aside,
+  // and how much of its letter and of its name is shown.
+  const tagOf = Object.fromEntries(ITEMS.map(item => [item, { across: 0, up: 0, half: 22, aside: 0, letter: 1, name: 1 }]));
+  const NAME_AT = [-1, 10];
+  const MOST_ASIDE = 14;
+  let tagged = 0;
+
+  // How far a part of the tag `a` (`half` pixels to either side of its place and `at` that far above it) must go aside to
+  // be clear of a part of the tag `b`: 0 if it is.
+  function crowded(a, half, at, b, half2, at2) {
+    const dx = a.across - b.across;
+    const most = half + half2 + 2 - Math.abs(dx);
+
+    return most > 0 && a.up + at[0] < b.up + at2[1] && b.up + at2[0] < a.up + at[1] ? (dx < 0 ? -most : most) : 0;
+  }
+
   // Over each character its letter (as in the states of the diagram) and its name under it, in pixels; on a phone's
-  // narrow scene, where the names would crowd the characters, the letter alone.
+  // narrow scene, where the names would crowd the characters, the letter alone. Where two come to lie over each other, as
+  // when somebody walks by, the later in the order of ITEMS gives way: its name goes aside, or fades with its letter. And
+  // the cabbage has no tag where that would hide what one looks at: the man who has it in his hands, or the goat eating it.
   function writeTags() {
     const ratio = engine.ratio;
     const named = engine.width >= 520;
+    const letterAt = named ? [16, 26] : [3, 13];
+    const m = engine.camera.viewProj;
+    const ease = engine.still ? 1 : 1 - Math.exp(-9 * Math.max(0, time - tagged));
 
     tags.clear();
+    tagged = time;
 
     for (let k = 0; k < ITEMS.length; k++) {
       const item = ITEMS[k];
       const p = pose[item];
-      // (Lower over a goat that lies, and over what is left of a cabbage.)
-      const y = p.y + (p.fall ? 0 : p.lift) + TOP_OF[item] * (1 - 0.62 * p.slump) * (1 - 0.6 * (item === 'c' && meal ? meal.eaten / BITES : 0)) + 0.05;
+      const tag = tagOf[item];
       // (The goat's is over its back, behind its horns: over its middle it would hide the cabbage on a phone.)
       const behind = item === 'g' ? 0.11 : 0;
       const x = p.x - Math.sin(p.yaw) * behind;
       const z = p.z - Math.cos(p.yaw) * behind;
+      // (Lower over a goat that lies.)
+      const y = p.y + (p.fall ? 0 : p.lift) + TOP_OF[item] * (1 - 0.62 * p.slump) + 0.05;
+      const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+      let letter = item === 'c' && (p.carried || pose.f.holding || pose.g.graze > 0.3 || (meal && meal.eaten)) ? 0 : 1;
+      let aside = 0;
 
-      tags.text(item, x, y, z, 17 * ratio, tagColor[item], 0.5, named ? 0.95 : 0.2, 1);
+      // (Behind the reader it is in nobody's way.)
+      tag.across = w > 0 ? (((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) * engine.width) / 2 : 1e9;
+      tag.up = (((m[1] * x + m[5] * y + m[9] * z + m[13]) / w + 1) * engine.height) / 2;
 
-      if (named) {
-        tags.text(NAMES[item], x, y, z, 11 * ratio, tagColor.ink, 0.5, 0.15, 0.9);
+      for (let j = 0; j < k; j++) {
+        const other = tagOf[ITEMS[j]];
+
+        if (crowded(tag, 6, letterAt, other, 6, letterAt) || (named && crowded(tag, 6, letterAt, other, other.half, NAME_AT))) {
+          letter = 0;
+        }
+
+        [crowded(tag, tag.half, NAME_AT, other, 6, letterAt), crowded(tag, tag.half, NAME_AT, other, other.half, NAME_AT)].forEach(most => {
+          aside = Math.abs(most) > Math.abs(aside) ? most : aside;
+        });
+      }
+
+      const name = Math.abs(aside) > MOST_ASIDE ? 0 : letter;
+
+      tag.letter += (letter - tag.letter) * ease;
+      tag.name += (name - tag.name) * ease;
+      tag.aside += (Math.max(-MOST_ASIDE, Math.min(MOST_ASIDE, aside)) - tag.aside) * ease;
+
+      if (tag.letter > 0.02) {
+        tags.text(item, x, y, z, 17 * ratio, tagColor[item], 0.5, named ? 0.95 : 0.2, tag.letter);
+      }
+
+      if (named && tag.name > 0.02) {
+        tag.half = 5.5 * tags.text(NAMES[item], x, y, z, 11 * ratio, tagColor.ink, 0.5 - tag.aside / (2 * tag.half), 0.15, 0.9 * tag.name);
       }
     }
 
