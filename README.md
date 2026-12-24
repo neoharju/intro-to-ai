@@ -328,17 +328,22 @@ by the boat. The water absorbs red first, so that the bed turns green and dark w
 reflection against what is seen through.
 
 **What they do.** They idle while they wait (the wolf pants and wags, the goat chews) and move at the pace of the real
-things (`motion.js`). An animal walks down to the boat in a four-beat walk, leaps in over the rower's thwart and hops over
-the other to the far end, looking where it goes. The farmer, whose walk keeps the foot that bears him on the ground, steps
-down into the boat, walks to his thwart, turns and sits down facing the bank they leave (the boat has a rowing station at
-each end), puts the oars out and rows, his hands on the grips (two-bone inverse kinematics), leaning into each stroke, the
-blades dipping on the drive. On the other side the animal leaps out first, and he stands, walks to the end of the boat
-stepping high over the thwarts and steps out. With the cabbage he stoops for it, carries it in both hands, sets it down
-behind his seat, and at the other bank in its place. A move that breaks the rules can be made, and loses the game
-(`meal.js`): once the boat has left, the wolf stalks up to the goat and bites, and the goat falls over on its side, or the
-goat eats the cabbage. The page then says so and offers a new game, and the diagram shows the state as a dead end. The goal
-makes the four jump for joy, and a tap on a character or the boat makes that move (while the search plays its path they only
-hop in, cross and hop out).
+things (`motion.js`). An animal walks down to the boat in a four-beat walk, leaps in over its end and the rower's thwart and
+hops over the other thwart to the far end, looking where it goes. The farmer, whose walk keeps the foot that bears him on the
+ground, follows well behind it, lifts one foot after the other over the end of the boat, walks to his thwart, turns and sits
+down facing the bank they leave. The boat has a rowing station at each end, with a pair of oars of its own that lies along the
+sides, on the thwarts, while nobody rows there. He takes the two by their grips, swings them out into the oarlocks and rows,
+his hands on the grips (two-bone inverse kinematics), his legs stretched out, leaning into each stroke, the blades dipping on
+the drive; and as the boat glides in he swings them back and lays them down. On the other side the animal leaps out first, and
+he stands up, walks to the end of the boat stepping high over the thwarts and climbs out. With the cabbage he stoops for it,
+carries it in both hands, sets it down behind his seat, and at the other bank in its place.
+
+Such a crossing takes fifteen to twenty seconds, and nobody has to wait for its end: the next move can be made at any time, and the
+one before it is then finished quickly, like a film wound forward. A move taken back is wound back in the same way. A move that
+breaks the rules can be made, and loses the game (`meal.js`): once the boat has left, the wolf stalks up to the goat and
+bites, and the goat falls over on its side, or the goat eats the cabbage. The page then says so and offers a new game, and the
+diagram shows the state as a dead end. The goal makes the four jump for joy, and a tap on a character or the boat makes that
+move (while the search plays its path they only hop in, cross and hop out).
 
 **Looking at them from near.** Zooming goes to what the reader points at, an animal or a place on the ground, and turning
 the view then circles that; on the way out it comes back to where it started (`roam` in the options of the camera,
