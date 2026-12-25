@@ -264,9 +264,10 @@ articulated figure in one call (a skeleton of up to fifteen bones posed on the C
 vertex skinned by two of them in the vertex shader; squash and stretch, a tilt, sixteen materials with sheen, glow,
 light through thin leaves and a procedural detail drawn as colour and relief: wood, leather, stone; a vertex can lie
 between two materials; the figures of a scene share one program, but one with a skin of its own brings the GLSL for it),
-`hair.js` grows hair on it, `sculpt.js` sculpts characters from smooth shapes, `motion.js` moves them (a man's walk, an
-animal's walk and jump, arms and legs that reach by inverse kinematics), `pace.js` does long work a little at a time, and
-`spring.js` moves values on critically damped springs, as `createSpring` of `viz/lib.js` does on the page.
+`hair.js` grows hair on it, `sculpt.js` sculpts characters from smooth shapes, `quadruped.js` and `biped.js` let them walk,
+turn and leap on planned footprints, `motion.js` does the rest of what a man does (he stoops, steps over something, jumps for
+joy; arms and legs that reach by inverse kinematics), `pace.js` does long work a little at a time, and `spring.js` moves
+values on critically damped springs, as `createSpring` of `viz/lib.js` does on the page.
 A scene with water sets `engine.reflection` to the height of its plane, and the engine draws the scene again before its colour pass, mirrored
 in that plane and clipped to what lies above it (an oblique near plane), at half the resolution, into a texture that
 the water samples at its own pixels.
@@ -328,26 +329,32 @@ by the boat. The water absorbs red first, so that the bed turns green and dark w
 reflection against what is seen through.
 
 **What they do.** They idle while they wait (the wolf pants and wags, the goat chews) and move at the pace of the real
-things (`motion.js`). An animal walks down to the boat in a four-beat walk, leaps in over its end and the rower's thwart and
-hops over the other thwart to the far end, looking where it goes. The farmer, whose walk keeps the foot that bears him on the
-ground, follows well behind it, lifts one foot after the other over the end of the boat, walks to his thwart, turns and sits
-down facing the bank they leave. The boat has a rowing station at each end, with a pair of oars of its own that lies along the
-sides, on the thwarts, while nobody rows there. He takes the two by their grips, swings them out into the oarlocks and rows,
-his hands on the grips (two-bone inverse kinematics), his legs stretched out, leaning into each stroke, the blades dipping on
-the drive; and as the boat glides in he swings them back and lays them down. On the other side the animal leaps out first, and
-he stands up, walks to the end of the boat stepping high over the thwarts and climbs out. With the cabbage he stoops for it,
-carries it in both hands, sets it down behind his seat, and at the other bank in its place.
+things, on their feet: where each foot will stand is planned before they set out, on whatever the ground is like there,
+and it stays where it is until it is lifted again; the body goes from footprint to footprint, and two-bone inverse
+kinematics bends the legs between the two (`quadruped.js` for the animals, `biped.js` for the farmer). An animal walks
+down to the boat in a four-beat walk, leaps in over its end and the rower's thwart and hops over the other thwart to the
+far end, looking where it goes. The farmer follows well behind it, lifts one foot after the other over the end of the boat
+(`motion.js`), walks to his thwart, turns, step by step, and sits down facing the bank they leave. The boat has a rowing
+station at each end, with a pair of oars of its own that lies along the sides, on the thwarts, while nobody rows there. He
+takes the two by their grips, swings them out into the oarlocks and rows, his hands on the grips (two-bone inverse
+kinematics), his legs stretched out, leaning into each stroke, the blades dipping on the drive; and as the boat glides in
+he swings them back and lays them down. On the other side the animal leaps out first, and he stands up, walks to the end
+of the boat stepping high over the thwarts and climbs out. With the cabbage he stoops for it, carries it in both hands,
+sets it down behind his seat, and at the other bank in its place.
 
-Such a crossing takes fifteen to twenty seconds, and nobody has to wait for its end: the next move can be made at any time, and the
-one before it is then finished quickly, like a film wound forward. A move taken back is wound back in the same way. A move that
-breaks the rules can be made, and loses the game (`meal.js`): once the boat has left, the wolf stalks up to the goat and
-bites, and the goat falls over on its side, or the goat eats the cabbage. The page then says so and offers a new game, and the
-diagram shows the state as a dead end. The goal makes the four jump for joy, and a tap on a character or the boat makes that
-move (while the search plays its path they only hop in, cross and hop out).
+Such a crossing takes about twenty seconds (with the cabbage some twenty-five), and nobody has to wait for its end: the
+next move can be made at any time, and the one before it is then finished quickly, like a film wound forward. A move taken
+back is wound back in the same way. A move that breaks the rules can be made, and loses the game (`meal.js`): once the
+boat has left, the wolf stalks up to the goat and bites, and the goat falls over on its side, or the goat eats the
+cabbage. The page then says so and offers a new game, and the diagram shows the state as a dead end. The goal makes the
+four jump for joy, and a tap on a character or the boat makes that move (while the search plays its path they only hop in,
+cross and hop out).
 
 **Looking at them from near.** Zooming goes to what the reader points at, an animal or a place on the ground, and turning
 the view then circles that; on the way out it comes back to where it started (`roam` in the options of the camera,
-`camera.look` for what is under a ray, `camera.subject` for what the keyboard zooms to).
+`camera.look` for what is under a ray, `camera.subject` for what the keyboard zooms to). A tree that comes between the reader
+and what they look at loses its leaves and goes, and comes back when it is no longer in the way (`clear` in `foliage.js`); its
+shadow stays.
 
 **Its start.** The scene starts, and loads its models, only when the reader is within two screens of it. Until it is there, a
 picture of its first frame stands in its place (`still` in the options of `mountScene`; `javascripts/stills/`: by day and by

@@ -595,6 +595,12 @@ export const model = () => {
 };
 
 export const GOAT = {
+  skeleton: SKELETON,
+  // Its feet (quadruped.js; metres, radians): the soles of its hooves as they are sculpted, and how they tread.
+  feet: {
+    fore: { sole: [0.24, 0.288], under: -0.015, flat: 0.5, push: 0.45, fold: 0.8 },
+    hind: { sole: [-0.33, -0.281], under: 0.03, flat: 0.5, push: 0.55, fold: 0.65 },
+  },
   neck: 2,
   head: 3,
   jaw: 4,

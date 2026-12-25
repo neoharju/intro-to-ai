@@ -170,6 +170,7 @@ layout(location = 5) in vec4 aOpen;
 layout(location = 6) in vec4 aKind;
 ${PLACE}
 uniform vec2 uWide;
+uniform float uStays;
 out vec3 vWorld;
 out vec3 vRest;
 out vec2 vUv;
@@ -199,6 +200,10 @@ void main() {
   eye = normalize(eye - along * dot(eye, along));
   // (One that shows its edge all the same would be a line: it shrinks to nothing, towards the foot of its stem.)
   size *= smoothstep(0.04, 0.2, abs(dot(aside * cos(aFace.w) + across * sin(aFace.w), eye)));
+#ifndef SHADOW
+  // (A plant in the reader's way loses its leaves, one after the other.)
+  size *= clamp((uStays * 1.2 - aKind.w) * 5.0, 0.0, 1.0);
+#endif
   face = normalize(face + eye * dot(face, eye));
   across = cross(along, face);
   vFace = face;
@@ -348,6 +353,7 @@ in vec3 vNormal;
 in vec4 vBark;
 uniform vec3 uBark;
 uniform vec3 uRim;
+uniform float uStays;
 ${MIST}
 vec2 hash22(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.103, 0.0973));
@@ -405,7 +411,7 @@ void main() {
 
   vec3 color = shade(m, vWorld, n, v, shadowAt(vWorld, smoothly) * mix(0.6, 1.0, ridge));
 
-  writeMisty(color + uRim * pow(1.0 - max(dot(smoothly, v), 0.0), 3.0) * vBark.w, 1.0, vWorld);
+  writeMisty(color + uRim * pow(1.0 - max(dot(smoothly, v), 0.0), 3.0) * vBark.w, uStays, vWorld);
 }
 `;
 
@@ -756,7 +762,7 @@ export function createGrove(engine, { trees, bushes }, models) {
   const { gl } = engine;
   const plant = (shape, i, place, turn, wide, lean, mist = 0) => ({
     model: models.filter(one => one.shape === shape)[i % 2], place, turn: [Math.cos(turn) * wide, Math.sin(turn) * wide, lean, mist],
-    bushy: shape === BUSH,
+    bushy: shape === BUSH, stays: 1,
   });
   const plants = [
     ...trees.map(([x, y, z, height, lean, turn, mist], i) => plant(TREE, i, [x, y, z, height], turn, 0.93 + 0.1 * ((i * 0.37) % 1), lean, mist)),
@@ -804,6 +810,26 @@ export function createGrove(engine, { trees, bushes }, models) {
 
       return light * (1 - (bushy ? 0.75 * Math.exp(-d / 0.55) : 0.5 * Math.exp(-d / 0.16) + 0.42 * Math.exp(-d / 0.012)));
     }, 1),
+    // A plant between the reader and what they look at would hide it: it goes (its shadow stays), and comes back when it is no
+    // longer in the way, within half a second (`dt`: seconds since the last time; 0: at once).
+    clear(dt) {
+      const { eye, center, projection } = engine.camera;
+      const ahead = [0, 1, 2].map(i => center[i] - eye[i]);
+      const far = Math.hypot(...ahead);
+
+      plants.forEach(one => {
+        const { place, bushy } = one;
+        const [middle, round] = bushy ? [0.4, 0.62] : [0.56, 0.47];
+        const to = [place[0] - eye[0], place[1] + middle * place[3] - eye[1], place[2] - eye[2]];
+        const depth = to.reduce((sum, v, i) => sum + (v * ahead[i]) / far, 0);
+        const aside = Math.sqrt(Math.max(0, to.reduce((sum, v) => sum + v * v, 0) - depth * depth)) - round * place[3];
+        // (A bush only where it hides the very middle; a tree wherever it hides more than the edge of the picture.)
+        const hides = depth < 0.74 * far && aside < (bushy ? 0 : (0.7 * Math.max(0, depth)) / projection[0]);
+        const goal = hides ? 0 : 1;
+
+        one.stays = dt ? Math.min(1, Math.max(0, one.stays + (Math.sign(goal - one.stays) * dt) / 0.5)) : goal;
+      });
+    },
     // The colours of the leaves (old and young), of the bushes' and of the bark; by night cooler.
     dress(dark) {
       Object.entries({ leaf: '#778d4e', young: '#b4c262', shrub: '#64893f', shoot: '#a3bf5c', bark: '#857b6e' }).forEach(([key, hex]) => {
@@ -846,7 +872,9 @@ export function createGrove(engine, { trees, bushes }, models) {
 
       // Its wood, down to the twigs that are too thin to show: less than half a pixel wide; in the reflection (of half the
       // size, and never still) and in the shadow map, where the leaves are what counts, two pixels.
-      plants.forEach(({ model, place, turn }) => {
+      const seen = plants.filter(({ stays }) => shadow || stays > 0);
+
+      seen.forEach(({ model, place, turn, stays }) => {
         const thin = (pass === 'color' ? 0.25 : 1) / tallness(place);
         let count = 0;
 
@@ -856,7 +884,14 @@ export function createGrove(engine, { trees, bushes }, models) {
 
         gl.uniform4fv(u.uPlace, place);
         gl.uniform4fv(u.uTurn, turn);
+        gl.uniform1f(u.uStays || null, stays);
+
+        if (stays < 1 && pass === 'color') {
+          gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        }
+
         drawMesh(gl, model.limbs, 0, count);
+        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       });
 
       u = use(shadow ? gpu.shade : gpu.leaf);
@@ -869,7 +904,7 @@ export function createGrove(engine, { trees, bushes }, models) {
         gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       }
 
-      plants.forEach(({ model, place, turn, bushy }) => {
+      seen.forEach(({ model, place, turn, bushy, stays }) => {
         // Its size on the screen says how large a share of its sprays is drawn (the last tenth shrinks to nothing, so
         // that none comes or goes all at once).
         const count = model.sprays.length / FLOATS;
@@ -877,6 +912,7 @@ export function createGrove(engine, { trees, bushes }, models) {
 
         gl.uniform4fv(u.uPlace, place);
         gl.uniform4fv(u.uTurn, turn);
+        gl.uniform1f(u.uStays || null, stays);
         gl.uniform3fv(u.uLeaf || null, bushy ? colors.shrub : colors.leaf);
         gl.uniform3fv(u.uYoung || null, bushy ? colors.shoot : colors.young);
         gl.uniform2f(u.uWide, 1 / Math.sqrt(Math.min(1, 0.93 * share)), 1 / (count * share));

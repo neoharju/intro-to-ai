@@ -310,7 +310,7 @@ export function createFigure(engine, geometry, {
   const scale = new Float32Array([1, 1, 1, 0]);
   const tilt = new Float32Array(2);
   // The bones: parent, pivot, and their turn (Euler angles, or an axis and an angle); and their matrices.
-  const bones = Array.from({ length: BONES }, () => ({ parent: 0, pivot: [0, 0, 0], euler: null, axis: [0, 1, 0], angle: 0, matrix: null }));
+  const bones = Array.from({ length: BONES }, () => ({ parent: 0, pivot: [0, 0, 0], shift: null, euler: null, axis: [0, 1, 0], angle: 0, matrix: null }));
   const matrices = new Float32Array(BONES * 12);
   const world = new Float64Array(BONES * 12);
   let posed = true;
@@ -355,11 +355,12 @@ export function createFigure(engine, geometry, {
       }
 
       const [px, py, pz] = b.pivot;
-      // The local matrix: turn about the pivot, T(p) R T(-p).
+      const [sx, sy, sz] = b.shift || [0, 0, 0];
+      // The local matrix: turn about the pivot, T(p + shift) R T(-p).
       const local = [
-        r[0], r[1], r[2], px - (r[0] * px + r[1] * py + r[2] * pz),
-        r[3], r[4], r[5], py - (r[3] * px + r[4] * py + r[5] * pz),
-        r[6], r[7], r[8], pz - (r[6] * px + r[7] * py + r[8] * pz),
+        r[0], r[1], r[2], px + sx - (r[0] * px + r[1] * py + r[2] * pz),
+        r[3], r[4], r[5], py + sy - (r[3] * px + r[4] * py + r[5] * pz),
+        r[6], r[7], r[8], pz + sz - (r[6] * px + r[7] * py + r[8] * pz),
       ];
       const P = b.parent * 12;
       const o = j * 12;
@@ -411,6 +412,14 @@ export function createFigure(engine, geometry, {
 
       e[0] = x; e[1] = y; e[2] = z;
       bones[j].matrix = null;
+      posed = true;
+    },
+    // How far a bone is shifted from its place on its parent (a shoulder blade that slides over the ribs).
+    shift(j, x, y, z) {
+      const b = bones[j];
+
+      b.shift = b.shift || [0, 0, 0];
+      b.shift[0] = x; b.shift[1] = y; b.shift[2] = z;
       posed = true;
     },
     // A bone's turn as a rotation matrix (3 x 3, row by row), relative to its parent: what an arm that reaches for
