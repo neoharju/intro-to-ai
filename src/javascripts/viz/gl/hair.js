@@ -113,6 +113,7 @@ uniform float uFlash;
 uniform float uGlow;
 uniform vec3 uRim;
 uniform float uDim;
+uniform float uHard;
 
 float hash12(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -143,7 +144,8 @@ void main() {
   float far = smoothstep(0.35, 0.8, soft);
   float alpha = mix(fine, (1.0 - vAt.x * vAt.x * vAt.x * vAt.x) * (1.0 - t * t * t), far);
 
-  if (alpha < 0.12) {
+  // (uHard is 1 where the target has no samples to dither the edges with: a pixel is hair there, or it is not.)
+  if (alpha < mix(0.12, 0.4, uHard)) {
     discard;
   }
 
@@ -197,7 +199,7 @@ void main() {
 
   color += (albedo * 0.5 * (0.45 + 0.55 * shadow) + uRim) * rim * t;
   color += albedo * uGlow + uTint * uFlash * 0.6;
-  writeColor(mix(uFog.rgb, color, exp(-uFog.w * length(uCamera.xyz - vWorld))), alpha);
+  writeColor(mix(uFog.rgb, color, exp(-uFog.w * length(uCamera.xyz - vWorld))), mix(alpha, 1.0, uHard));
 }
 `;
 
@@ -625,14 +627,15 @@ export function createHair(engine, coat, full = coat.count) {
       // (and a third of that is coat enough for a reflection).
       const { eye, projection } = engine.camera;
       const metre = (engine.renderHeight * 0.5 * projection[5] * scale[0]) / Math.max(0.1, Math.hypot(eye[0] - place[0], eye[1] - place[1], eye[2] - place[2]));
-      const share = Math.min(1, Math.max(LEAST, metre / 850)) * (pass === 'reflection' ? 0.34 : 1);
+      const reflection = pass === 'reflection';
+      const share = Math.min(1, Math.max(LEAST, metre / 850)) * (reflection ? 0.34 : 1);
       const wanted = Math.min(coat.count, Math.ceil(full * share));
 
       grow(wanted);
       seen = seen || pass === 'color';
 
       const drawn = Math.min(wanted, coat.grown);
-      const far = metre < 150 || pass === 'reflection';
+      const far = metre < 150 || reflection;
 
       gl.useProgram(program);
       gl.uniform4fv(u.uPlace, place);
@@ -644,6 +647,7 @@ export function createHair(engine, coat, full = coat.count) {
       gl.uniform1f(u.uGlow, glow);
       gl.uniform3fv(u.uRim, rim);
       gl.uniform1f(u.uDim, dim);
+      gl.uniform1f(u.uHard, reflection ? 1 : 0);
       // (The shorter strip is a little narrower on the whole.)
       gl.uniform1f(u.uWide, Math.sqrt(full / drawn) * (far ? 1.08 : 1));
       gl.disable(gl.CULL_FACE);

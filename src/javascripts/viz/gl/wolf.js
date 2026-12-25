@@ -312,6 +312,9 @@ function bodyCoat(x, y, z, n, bone, side) {
   let hang = 0.04;
   let density = 2.4;
   let clump = 0.62;
+  let deep = 0.46;
+  let calm = 0.35;
+  let plain = false;
   let flow = mix(mix([0, -1, -0.15], [0, -0.85, -0.52], ease(0.05, 0.35, high)), [0, -0.5, -0.86], ease(0.6, 0.95, high));
 
   if (tail) {
@@ -325,11 +328,15 @@ function bodyCoat(x, y, z, n, bone, side) {
 
     flow = [0, -1, fore ? -0.15 - 0.25 * up : -0.1 - 0.75 * up];
     length = 0.018 + 0.03 * up;
-    width = 0.0014 + 0.0007 * up;
+    width = 0.0011 + 0.001 * up;
     lift = 0.13 + 0.03 * up;
     hang = 0;
-    density = 3.2 - 0.6 * up;
-    clump = 0.3 + 0.32 * up;
+    density = 5.4 - 2.8 * up;
+    clump = 0.24 + 0.38 * up;
+    // Short and close there, its hairs have no bands, and differ little from each other.
+    plain = up < 0.45 + 0.4 * noise(x * 40, y * 40, z * 40);
+    deep = 0.86 - 0.32 * up;
+    calm = 0.9 - 0.55 * up;
 
     // Longer behind, where it feathers.
     const behind = ease(-0.2, -0.75, n[2]) * ease(0.1, 0.2, y);
@@ -375,7 +382,7 @@ function bodyCoat(x, y, z, n, bone, side) {
   const cream = Math.max(inner, tail || legs ? 0 : ease(-0.4, -0.9, n[1]));
 
   return {
-    density, under: legs ? 0.2 : 0.38, length, width, lift, hang, clump, flow, light: mix(light, CREAM, cream * 0.75), dark: mix(dark, tone(CREAM, 0.5), cream * 0.7), mean, deep: legs ? 0.68 : 0.46, stray: 0.3,
+    density, under: legs ? 0.2 : 0.38, length, width, lift, hang, clump, flow, light: mix(light, CREAM, cream * 0.75), dark: mix(dark, tone(CREAM, 0.5), cream * 0.7), mean, deep, calm, plain, stray: 0.3,
   };
 }
 
@@ -525,7 +532,7 @@ function style([x, y, z], n, bone, material) {
   // darker than it looks. And short hair lies too close for its dark to show as more than a shade: long hair is dashed with it.)
   const differ = ease(0.7, 2.2, Math.log(s.light[1] / s.dark[1]));
 
-  s.dark = blend(tone(s.dark, (0.92 - 0.42 * differ - 0.2 * ease(0.3, 0.9, n[1])) * even), tone(s.light, 0.75), 0.6 * ease(0.03, 0.016, s.length) * (head ? 0.15 + 0.7 * ease(0.5, 1.3, s.light[1]) : 0.35));
+  s.dark = blend(tone(s.dark, (0.92 - 0.42 * differ - 0.2 * ease(0.3, 0.9, n[1])) * even), tone(s.light, 0.75), 0.6 * ease(0.03, 0.016, s.length) * (head ? 0.15 + 0.7 * ease(0.5, 1.3, s.light[1]) : s.calm));
   // The skin: the colour of the coat on the whole, and how far its hairs are from one another (the shader streaks it).
   const below = tone(blend(s.dark, s.light, s.mean), 0.6 + 0.35 * ease(0.03, 0.016, s.length));
 
@@ -635,6 +642,11 @@ export const model = () => {
 
 export const WOLF = {
   skeleton: SKELETON,
+  // Its feet (quadruped.js; metres, radians): the soles as they are sculpted, and how they tread.
+  feet: {
+    fore: { sole: [0.255, 0.36], under: -0.075, flat: 0.8, push: 0.5, fold: 1.1 },
+    hind: { sole: [-0.29, -0.18], under: 0.02, flat: 0.8, push: 0.6, fold: 0.75 },
+  },
   neck: 2,
   head: 3,
   jaw: 4,

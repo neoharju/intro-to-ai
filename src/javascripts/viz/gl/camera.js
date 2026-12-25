@@ -193,7 +193,9 @@ export function createCamera({
     camera.first[1] = middle[1] - a.fy * distance;
     camera.first[2] = middle[2] - a.fz * distance;
     camera.near = Math.max(0.01, distance - radius * 3);
-    camera.far = distance + radius * 4;
+    // (Beyond the corners of the floor, which reaches 40 radii from the middle (engine.js): where the far plane cuts it, some
+    // graphics drivers now and then lose the depth of a few rows of pixels, and a line in the floor's colour shows across the scene.)
+    camera.far = distance + radius * 60;
   }
 
   // Folds the sway into the angles, so that a drag starts from what the reader sees.

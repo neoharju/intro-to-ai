@@ -2,13 +2,14 @@
 // puzzle, all to the proportions of the real things: the farmer (farmer/), a man of 1.75 m in a straw hat, a grey wolf
 // (wolf.js), a white goat (goat.js), and a cabbage (cabbage.js). They are alive while they wait (the wolf pants and wags, the goat
 // chews, the cabbage's leaves stir). When the state changes by a crossing they go down to the boat at the pace of
-// the real things (motion.js): an animal leaps in over the end of the boat and the rower's thwart and hops over the other
-// thwart to the far end; the farmer follows well behind it, lifts one foot after the other over the end of the boat, walks to
-// his thwart, turns and sits down facing the bank they leave (the boat has a rowing station at each end, and a pair of oars
-// for each, which lie along its sides while nobody rows there), takes the oars, swings them out and rows, his hands on their
-// grips, leaning into each stroke, the boat rocking as they board; on the other side the animal leaps out first, and he lays
-// the oars down, stands up, walks to the end of the boat stepping high over the thwarts and climbs out. With the cabbage he
-// stoops for it, carries it in both hands and sets it down behind his seat, and at the other bank in its place. A move that
+// the real things, each foot planned, set down and left where it is until it is lifted again: an animal (quadruped.js) leaps in
+// over the end of the boat and the rower's thwart and hops over the other thwart to the far end; the farmer (biped.js,
+// motion.js) follows well behind it, lifts one foot after the other over the end of the boat, walks to his thwart, turns, step by
+// step, and sits down facing the bank they leave (the boat has a rowing station at each end, and a pair of oars for each, which
+// lie along its sides while nobody rows there), takes the oars, swings them out and rows, his hands on their grips, leaning into
+// each stroke, the boat rocking as they board; on the other side the animal leaps out first, and he lays the oars down, stands
+// up, walks to the end of the boat stepping high over the thwarts and climbs out. With the cabbage he stoops for it, carries it in
+// both hands and sets it down behind his seat, and at the other bank in its place. A move that
 // loses the game is made like any other, and once the boat is under way those left behind do as they would (meal.js): the
 // wolf stalks up to the goat and bites, and the goat falls over on its side; the goat eats the cabbage down to the stump; and
 // the farmer, across, takes his head in his hands. Taking a (safe) move back winds it back like a film, and a crossing that
@@ -28,7 +29,8 @@
 // law weighs the reflection against what is seen through. The banks are a heightfield of meadow, mud and pebbles at
 // the waterline, with thousands of blades of grass and reeds swaying in the wind, stones, cattails, flowers, oaks
 // and bushes (foliage.js), and water lilies riding the waves; at night (the dark theme) fireflies blink over the
-// river, and by day pollen drifts. The ground fades into the page at its edges.
+// river, and by day pollen drifts. The ground fades into the page at its edges. A tree that comes between the reader and the
+// river, as they turn the view, loses its leaves and goes, and comes back when it is no longer in the way.
 //
 // The puzzle itself stays on the page (river-core.js, the code of the 2D figure); the scene is told each new state.
 // A tap on a character on the farmer's bank, or on the boat, asks the page to make that move.
@@ -42,13 +44,14 @@ import man from 'model:farmer';
 import goat from 'model:goat';
 import wolf from 'model:wolf';
 import { GOAL, ITEMS, meals, moves, side } from '../../river-core';
+import { bend, onFoot, upright } from '../biped';
 import { CABBAGE } from '../cabbage';
 import { BOAT, FISH, HULL, OAR, ROWING, lilyMesh, oarlock } from '../characters';
 import { FARMER } from '../farmer';
 import { createFigure } from '../figures';
 import { GOAT } from '../goat';
 import { planMeal } from '../meal';
-import { ankleOf, bow, jump, legTo, pace, reach, stepOver, stride } from '../motion';
+import { ankleOf, bow, CHEER, cheer, legTo, reach, stepOver, stoop } from '../motion';
 import { quad } from '../geometry';
 import { createGrove, growPlants } from '../foliage';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from '../gpu';
@@ -56,6 +59,7 @@ import { linearRgb, srgbRgb } from '../math';
 import { createMeadow, TURF } from '../meadow';
 import { fetchModel, meshOf } from '../models';
 import { unhurried } from '../pace';
+import { LEAPS, REST, footing, lastsLeap, leap as leapOf, legsOn, quadruped, setOut, sway, tread, walkThrough } from '../quadruped';
 import { RIVERSIDE } from '../riverside';
 import { FRAME, FULLSCREEN, HEADER } from '../shaders';
 import { WOLF } from '../wolf';
@@ -98,65 +102,79 @@ const DECK = HULL.floor * M;
 // the nearest to the reader, far enough from the edge of the picture to lie in it whole: meal.js.)
 const SLOT = { f: [2.05, 0.05], w: [1.86, -0.42], g: [1.9, 1.16], c: [2.12, 0.42] };
 const EMBARK = W + 0.1;
-// Where an animal springs from as it leaps into the boat, and lands as it leaps out: its legs clear of the boat's end.
-const SPRING = W + 0.2;
+// Where an animal springs from as it leaps into the boat, and lands as it leaps out: its legs clear of the boat's end; and
+// where it lands in the boat (the boat's metres, from its middle towards the bank): its feet between the two thwarts.
+const SPRING = [W + 0.2, BOAT_Z];
+const LANDS = { w: 0.035, g: -0.02 };
+// The animals' ways on a bank (|x| and z, as above): from their places down to the boat, and from the boat to their places.
+const WAYS = {
+  w: { out: [SLOT.w, [1.79, -0.1], [1.78, 0.35], SPRING], home: [SPRING, [1.82, 0.5], [1.92, 0], SLOT.w] },
+  g: { out: [SLOT.g, SPRING], home: [SPRING, [1.82, 0.92], SLOT.g] },
+};
+// Their bodies, by which they stand and walk (quadruped.js).
+const BODY = { w: quadruped(WOLF.skeleton, WOLF.feet), g: quadruped(GOAT.skeleton, GOAT.feet) };
 // The sizes of the characters: modelled in metres, they are at M; the cabbage (0.36 m across) is grown to 0.42 m.
 const SIZE = { f: M, w: M, g: M, c: (0.42 / 0.36) * M };
 // The heights of their tops, for their tags.
 const TOP_OF = { f: 1.87 * M, w: 0.98 * M, g: 0.98 * M, c: 0.4 * M };
 const NAMES = { f: 'farmer', w: 'wolf', g: 'goat', c: 'cabbage' };
-// A crossing, at the pace of the real things: how fast they walk (scene units a second: the farmer 1.4 m/s, more
-// slowly in the boat; the wolf and the goat), how far a full cycle of their legs takes them; how long a step into or
-// out of the boat takes, a turn on the spot, sitting down and standing up, a stoop for the cabbage, an animal's leap
-// into the boat and its hop over a thwart, and the rowing; how fast the strokes come (radians a second); the quick
-// crossings of the search; and the goal's jumps.
-const SPEED = { f: 0.62, boat: 0.46, w: 0.62, g: 0.52 };
-const STRIDE = { f: 0.56, w: 0.54, g: 0.45 };
-// How long they take to get up to that speed and to come to a stand, and how long to turn the way they go, setting out, and
-// the way they must face at the end of it.
-const RAMP = 0.24;
-const VEER = { f: 0.4, w: 0.55, g: 0.55 };
-const STEP = 1;
-const TURN = 0.5;
+// A crossing, at the pace of the real things: how fast the animals walk (scene units a second: the wolf 1.4 m/s, the goat
+// 1.1 m/s) and how many seconds a cycle of their legs lasts; how long the farmer takes to step into the boat or out of it, to sit
+// down and to stand up, to stoop for the cabbage, and to row; how fast the strokes come (radians a second); the quick crossings
+// of the search; and the joy at the goal, in which each jumps so many times, one after another.
+const SPEED = { w: 0.64, g: 0.5 };
+const PERIOD = { w: 0.66, g: 0.64 };
+const STEP = 1.25;
 const SIT = 0.65;
 const STAND = 0.5;
-const BEND = 0.95;
-const JUMP = 0.62;
-const HOP_OVER = 0.48;
+const BEND = 1.3;
 const ROW = 2.8;
 // (Two strokes: pull, swing forward, pull.)
 const STROKE = (3 * Math.PI) / ROW;
-// How long he takes to put the oars out, and to ship them again.
-const OARS_OUT = 0.95;
-const OARS_IN = 0.85;
+// How long he takes to put the oars out, and to ship them again; for so long of it he is still sitting down, or already
+// standing up.
+const OARS_OUT = 1.2;
+const OARS_IN = 1.1;
+const AT_ONCE = 0.25;
 const QUICK = { hop: 0.17, row: 0.26 };
-const HOP = 1.4;
+const JUMPS = 2;
+const JOY = { every: 1.22, after: { f: 0.02, w: 0.16, g: 0.4 }, lasts: 2.7 };
 // How long after the rowing has begun the meal of a losing move does; how long it takes to wind a move back, and to finish a
 // crossing for a reader who has already made the next move.
 const MEAL_AFTER = 0.5;
 const REWIND = 1.5;
 const HURRY = 2;
-// How high the middle of an animal's body is, about which it leans and falls (its metres).
+// How high the middle of the goat's body is, about which it leans and falls (its metres).
 const HIGH = 0.55;
 // The farmer's legs (his metres): his hips and his ankles above his soles, his thigh and his shin; seated on a
 // thwart, how high his hips are above the floorboards and how far ahead his feet, as he sits down (from standing that far
 // before it) and as he rows, his legs stretched out under the oars; and how far short of the cabbage he stops to lift it
-// (scene units).
+// (scene units), and how high above its foot he takes it, and how far to its sides.
 const HIP = 0.92;
+const STANDS = 0.918;
 const ANKLE = 0.09;
 const THIGH = 0.43;
 const SHIN = 0.4;
+const LEG = [HIP, ANKLE, THIGH, SHIN];
+// The bones of his legs, the left one and the right one: the thigh, the shin, the foot; and where they turn.
+const LEGS = [[8, 9, 12], [10, 11, 13]].map(bones => ({ bones, joints: bones.map(bone => FARMER.skeleton.find(([one]) => one === bone)[2]) }));
 const SEAT_HIP = ROWING.high + 0.1;
 const FEET_OUT = [0.32, 0.66];
+// The pivots of his pelvis and his chest and his shoulder (his metres), and how much his chest leans as he holds something.
+const TRUNK = [FARMER.skeleton[0][2], FARMER.skeleton[1][2], FARMER.arm.shoulder];
+const LEAN = 0.07;
 const REACH_DOWN = 0.41 * M;
+const HOLD = { up: 0.12, aside: 0.2 };
 // The end of the boat as he steps over it, a foot on either side of the stem: how far from the boat's middle its gunwale is
 // there, and how high above the water, with its rail (the boat's metres).
 const RIM = { at: HULL.length * 0.973, high: HULL.sheer + HULL.rise + 0.022 };
+// The thwarts, which he steps over as he walks along the boat (x in the scene, from the boat's middle; his metres).
+const THWARTS = [ROWING.seat, -ROWING.seat].map(x => ({ x: x * M, wide: 0.11, high: ROWING.high }));
 // Where the oars lie while nobody rows with them (the boat's metres): on the thwarts, along the sides, out of everybody's
 // way, a pair for each rowing station, side by side: that of the left end, that of the right end.
 const STOWED = { y: HULL.floor + ROWING.high + 0.028, z: [0.25, 0.306] };
 // How much of the time in which he puts the oars out his hands take to come to their grips.
-const TAKEN = 0.26;
+const TAKEN = 0.3;
 // The stroke (radians): how far the oars swing about the oarlocks, more towards the catch than towards the finish, and how
 // they slope with their blades clear of the water, and how much more in it.
 const SWEEP = { middle: 0.13, wide: 0.49 };
@@ -1122,7 +1140,7 @@ void main() {
 
 // The parts of a pose that only a losing move has, at rest.
 const CALM = {
-  prowl: 0, lunge: 0, jaws: 0, shake: 0, sniff: 0, notice: 0, graze: 0, low: 0, gape: 0, tug: 0, chew: 0, startle: 0, away: 1, buckle: 0,
+  ahead: 0, prowl: 0, lunge: 0, jaws: 0, shake: 0, sniff: 0, notice: 0, graze: 0, low: 0, gape: 0, tug: 0, chew: 0, startle: 0, away: 1, buckle: 0,
   fall: 0, slump: 0, aside: 0, sunk: 0, grief: 0, aim: 0, reach: 0, height: 0,
 };
 
@@ -1136,6 +1154,7 @@ function bladeMesh() {
 }
 
 const easeInOut = t => t * t * (3 - 2 * t);
+const easeGently = t => t * t * t * (t * (t * 6 - 15) + 10);
 const clamp01 = t => Math.min(1, Math.max(0, t));
 
 // --- The scene -------------------------------------------------------------------------------------------------------
@@ -1199,8 +1218,10 @@ export default function createRiverScene(engine, init, made) {
   const random = seeded(23);
   // Where each of the four is now, which way it faces, and how it holds itself.
   const pose = Object.fromEntries(ITEMS.map(item => [item, {
-    x: 0, y: 0, z: 0, yaw: 0, phase: 0, walk: 0, sit: 0, bend: 0, high: 0, jump: -1, holding: false, carried: false,
-    stoop: null, lift: 0,
+    x: 0, y: 0, z: 0, yaw: 0, calm: 1, walk: 0, sit: 0, bend: 0, holding: false, carried: false, stoop: null, lift: 0, back: 0,
+    // Whether they stand in the boat, or are in the air in a quick crossing; an animal's leap (quadruped.js), and where it stood
+    // before it fell over; the farmer on foot (biped.js), and his jump.
+    aboard: false, hops: false, leap: null, stood: [0, 0], foot: null, cheer: null,
     // What a losing move brings (meal.js): stalking and biting, eating, being bitten and falling over, despair.
     ...CALM,
   }]));
@@ -1439,8 +1460,9 @@ export default function createRiverScene(engine, init, made) {
   // A crossing's plan: for each of those who cross, its segments in time (seconds from the crossing's start), in
   // places { ground: [x, z] } or { boat: x } (metres along the boat from its middle). Segments: wait; walk (from one
   // place to another, on the ground or in the boat, stepping high over a thwart); step (the farmer's, from the bank
-  // down into the boat or up out of it); jump (an animal's: from the bank into the boat, over a thwart, out); turn (on
-  // the spot); sit and stand (on the thwart); bend (the farmer stooping to lift the cabbage or to set it down); ride
+  // down into the boat or up out of it); roam (an animal's, along its way on a bank); leap (an animal's: from the bank into the
+  // boat, over a thwart, out); sit and stand (on the thwart); bend (the farmer stooping to lift the cabbage or
+  // to set it down); ride
   // (in the boat as it crosses); carried and rest (the cabbage). The farmer rows from the end of the boat nearer the
   // bank they leave, facing it, as one rows; an animal stands at the far end, looking where it goes, well clear of
   // him: it leaps in over his thwart and hops over the other one, and leaps out first. While the search plays its
@@ -1453,41 +1475,72 @@ export default function createRiverScene(engine, init, made) {
     const holding = cargo === 'c';
     const plan = {};
     const clock = {};
-    const walked = {};
     const facing = {};
     const landings = [];
-    const ground = p => ({ ground: p });
+    const roams = [];
+    const land = p => ({ ground: p });
     const boat = x => ({ boat: x });
-    const embark = sign => ground([sign * EMBARK, BOAT_Z]);
-    const spring = sign => ground([sign * SPRING, BOAT_Z]);
+    const embark = sign => land([sign * EMBARK, BOAT_Z]);
+    const spring = sign => land([sign * SPRING[0], SPRING[1]]);
     const yawTo = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
     const add = (item, kind, length, extra = {}) => {
       const t0 = clock[item] || 0;
-      const segment = { t0, t1: t0 + length, kind, phase: walked[item] || 0, faced: facing[item] ?? restYaw(s), ...extra };
+      const segment = { t0, t1: t0 + length, kind, faced: facing[item] ?? restYaw(s), ...extra };
 
       (plan[item] = plan[item] || []).push(segment);
       clock[item] = segment.t1;
       // (Into the boat, along it and out of it they face the way they cross.)
-      facing[item] = segment.yaw ?? (kind === 'turn' ? segment.to : along(-s));
+      facing[item] = segment.yaw ?? along(-s);
 
       return segment;
     };
-    const span = (a, b) => (a.ground ? Math.hypot(b.ground[0] - a.ground[0], b.ground[1] - a.ground[1]) : Math.abs(b.boat - a.boat) * M);
-    const lasts = (distance, speed) => Math.max(2 * RAMP, distance / speed + RAMP);
-    // A walk, on the ground from wherever they face to the way they go (`face`: how they end up facing, if not so). An
-    // animal's legs go round as far as it goes; the farmer takes whole steps, from standing with his feet side by side to
-    // standing so again.
-    const walk = (item, a, b, speed, extra) => {
-      const distance = span(a, b);
-      const steps = item === 'f' ? Math.max(1, Math.ceil(distance / (STRIDE.f / 2) - 0.12)) : 0;
-      const round = steps ? steps * Math.PI : (distance / STRIDE[item]) * TAU;
-      const yaw = a.ground ? yawTo(a.ground, b.ground) : along(Math.sign(b.boat - a.boat));
-      const segment = add(item, 'walk', lasts(distance, speed), {
-        from: a, to: b, way: yaw, round, wide: steps ? Math.min(1, distance / (steps * STRIDE.f / 2)) : 1, phase: walked[item] ?? (steps ? Math.PI / 2 : 0), ...extra,
+    // The farmer's way on foot (biped.js), from one place to another, both on a bank or both in the boat, until he faces `face`
+    // (if that isn't given, the way he goes).
+    const onWay = (a, b, { face, holding = false } = {}) => {
+      const [from2, to2] = [a, b].map(place => place.ground || [place.boat * M, BOAT_Z]);
+      const yaw = face ?? yawTo(from2, to2);
+
+      return {
+        way: onFoot({ from: from2, to: to2, faces: [facing.f ?? restYaw(s), yaw], unit: M, floor: a.ground ? ground : () => 0, hurdles: a.ground ? [] : THWARTS }),
+        aboard: !a.ground, yaw, holding,
+      };
+    };
+    const walk = (a, b, how) => {
+      const segment = onWay(a, b, how);
+
+      add('f', 'walk', segment.way.lasts, segment);
+    };
+    // His step over the end of the boat, from the bank into it or out of it: how high the ground is there, and how it slopes.
+    const step = (a, b, holding) => {
+      const levels = [a, b].map(place => {
+        const { y, pitch } = place.ground ? upright({ x: place.ground[0], z: place.ground[1], yaw: along(-s) }, ground, M).feet[0] : { y: ANKLE, pitch: 0 };
+
+        return { high: y - ANKLE, slope: pitch };
+      });
+      const segment = add('f', 'step', STEP, { from: a, to: b, holding, levels });
+
+      landings.push(segment.t0 + 0.5 * STEP);
+    };
+    // An animal's walk along its way on bank `sign`, from facing one way to facing another, until its last steps have brought its
+    // feet under it.
+    const roam = (item, sign, name, faced, yaw) => {
+      const begin = clock[item] || 0;
+      const way = walkThrough(WAYS[item][name].map(([x, z]) => [sign * x, z]), { speed: SPEED[item], from: faced, to: yaw });
+      const segment = add(item, 'roam', way.lasts + REST * PERIOD[item], { way, yaw });
+
+      roams.push({
+        begin, end: name === 'out' ? segment.t1 : Infinity, period: PERIOD[item], first: setOut(begin, begin + way.lasts, PERIOD[item]), at: t => way.at(t - begin), unit: M,
       });
 
-      facing[item] = segment.face ?? yaw;
-      walked[item] = segment.phase + round;
+      return segment;
+    };
+    // Its leap from one place to another: how it leaps, and how it stands on the bank, before it or after it. The boat rocks as it
+    // lands in it or pushes itself off.
+    const leap = (item, how, a, b, stands) => {
+      const [gather, push, , land] = LEAPS[how].times;
+      const segment = add(item, 'leap', lastsLeap(LEAPS[how]), { how, from: a, to: b, stands });
+
+      landings.push(how === 'out' ? segment.t0 + gather + push / 2 : segment.t1 - land);
 
       return segment;
     };
@@ -1499,7 +1552,7 @@ export default function createRiverScene(engine, init, made) {
     };
     const seat = s * ROWING.seat;
     const stand = s * (ROWING.seat + FEET_OUT[0]);
-    const stoop = s * 0.12;
+    const over = s * (REACH_DOWN / M - ROWING.cabbage);
 
     if (quick) {
       const { hop, row } = QUICK;
@@ -1508,116 +1561,108 @@ export default function createRiverScene(engine, init, made) {
         const at = item === 'f' ? seat : item === 'c' ? -s * ROWING.cabbage : -s * ROWING.cargo;
         const yaw = item === 'f' ? along(s) : along(-s);
 
-        add(item, 'hop', hop, { from: ground(slotOf(item, s)), to: boat(at), yaw });
+        add(item, 'hop', hop, { from: land(slotOf(item, s)), to: boat(at), yaw });
         add(item, 'ride', row, { at: boat(at), yaw, seated: item === 'f' });
-        add(item, 'hop', hop, { from: boat(at), to: ground(slotOf(item, to)), yaw: restYaw(to) });
+        add(item, 'hop', hop, { from: boat(at), to: land(slotOf(item, to)), yaw: restYaw(to) });
       });
 
       return {
-        plan, rowStart: hop, rowEnd: hop + row, putOut: hop, ship: hop, arrives: 2 * hop + row, end: 2 * hop + row, landings: [hop, hop + row], from,
+        plan, rowStart: hop, rowEnd: hop + row, putOut: hop, ship: hop, arrives: 2 * hop + row, end: 2 * hop + row, landings: [hop, hop + row], roams, from,
       };
     }
 
-    // Down to the boat: the animal first (it leaps in over the rower's thwart and hops over the other to the far
+    // Down to the boat: the animal first (it leaps in over the rower's thwart and on over the other to the far
     // end), the farmer after it, well clear of it; or the farmer alone, fetching the cabbage on his way if it is his cargo.
     let fromF = slotOf('f', s);
 
     if (animal) {
-      walk(animal, ground(slotOf(animal, s)), spring(s), SPEED[animal], { face: along(-s) });
+      const here = roam(animal, s, 'out', restYaw(s), along(-s));
+      const [x, z] = spring(s).ground;
+      const lands = boat(s * LANDS[animal]);
+      const into = leap(animal, 'in', spring(s), lands, standing(animal, { x, z, yaw: along(-s) }, groundHeight(x, z), roams[0], here.t1));
 
-      const leap = add(animal, 'jump', JUMP, { from: spring(s), to: boat(s * 0.22) });
+      leap(animal, 'over', lands, boat(-s * ROWING.cargo));
 
-      add(animal, 'jump', HOP_OVER, { from: boat(s * 0.22), to: boat(-s * ROWING.cargo) });
-      landings.push(leap.t1, clock[animal]);
-
-      const lead = leap.t1 + 0.65 - lasts(span(ground(fromF), embark(s)), SPEED.f);
+      const lead = into.t1 + 0.65 - onWay(land(fromF), embark(s), { face: along(-s) }).way.lasts;
 
       if (lead > 0) {
-        add('f', 'wait', lead, { at: ground(fromF), yaw: restYaw(s) });
+        add('f', 'wait', lead, { at: land(fromF), yaw: restYaw(s) });
       }
     } else if (holding) {
       const spot = slotOf('c', s);
       const stop = before(spot, fromF);
 
-      walk('f', ground(fromF), ground(stop), SPEED.f);
-      add('f', 'bend', BEND, { at: ground(stop), yaw: yawTo(stop, spot), act: 'lift', spot: ground(spot) });
+      walk(land(fromF), land(stop));
+      add('f', 'bend', BEND, { at: land(stop), yaw: yawTo(stop, spot), act: 'lift', spot: land(spot) });
       fromF = stop;
     }
 
-    walk('f', ground(fromF), embark(s), SPEED.f, { holding, face: along(-s) });
+    walk(land(fromF), embark(s), { holding, face: along(-s) });
 
     // Into the boat: a step over its end, down from the bank, along it to the thwart, round to face the bank, and down onto
     // the thwart. With the cabbage, he first carries it past his thwart and sets it down behind his seat.
-    const stepIn = add('f', 'step', STEP, { from: embark(s), to: boat(s * ROWING.near), holding });
-
-    landings.push(stepIn.t0 + 0.5 * STEP);
+    step(embark(s), boat(s * ROWING.near), holding);
 
     if (holding) {
-      walk('f', boat(s * ROWING.near), boat(stoop), SPEED.boat, { holding });
-      add('f', 'bend', BEND, { at: boat(stoop), yaw: along(-s), act: 'set', spot: boat(-s * ROWING.cabbage) });
-      add('f', 'turn', TURN, { at: boat(stoop), from: along(-s), to: along(s) });
-      walk('f', boat(stoop), boat(stand), SPEED.boat);
+      walk(boat(s * ROWING.near), boat(over), { holding });
+      add('f', 'bend', BEND, { at: boat(over), yaw: along(-s), act: 'set', spot: boat(-s * ROWING.cabbage) });
+      walk(boat(over), boat(stand));
     } else {
-      walk('f', boat(s * ROWING.near), boat(stand), SPEED.boat);
-      add('f', 'turn', TURN, { at: boat(stand), from: along(-s), to: along(s) });
+      walk(boat(s * ROWING.near), boat(stand), { face: along(s) });
     }
 
     add('f', 'sit', SIT, { from: boat(stand), to: boat(seat), yaw: along(s) });
 
     // Across: he puts the oars out and rows, and as the boat touches the bank he ships them.
-    const rowStart = clock.f + OARS_OUT;
+    const rowStart = clock.f + OARS_OUT - AT_ONCE;
     const rowEnd = rowStart + ROW;
     const out = rowEnd + 0.05;
 
-    add('f', 'ride', rowEnd + OARS_IN * 0.85 - clock.f, { at: boat(seat), yaw: along(s), seated: true });
+    add('f', 'ride', rowEnd + OARS_IN - AT_ONCE - clock.f, { at: boat(seat), yaw: along(s), seated: true });
 
     if (animal) {
       add(animal, 'ride', out - clock[animal], { at: boat(-s * ROWING.cargo), yaw: along(-s) });
 
       // Out: the animal leaps onto the bank and goes to its place.
-      const leap = add(animal, 'jump', JUMP, { from: boat(-s * ROWING.cargo), to: spring(to) });
+      const [x, z] = spring(to).ground;
 
-      landings.push(leap.t0);
-      walk(animal, spring(to), ground(slotOf(animal, to)), SPEED[animal]);
-      add(animal, 'turn', TURN * 0.6, { at: ground(slotOf(animal, to)), from: yawTo(spring(to).ground, slotOf(animal, to)), to: restYaw(to) });
+      leap(animal, 'out', boat(-s * ROWING.cargo), spring(to), standing(animal, { x, z, yaw: along(to) }, groundHeight(x, z)));
+      roam(animal, to, 'home', along(to), restYaw(to));
     }
 
     // The farmer stands, turns, walks to the far end of the boat over both thwarts (taking up the cabbage on the
     // way), steps out onto the bank, sets the cabbage down at its place and goes to his own.
     add('f', 'stand', STAND, { from: boat(seat), to: boat(stand), yaw: along(s) });
-    add('f', 'turn', TURN, { at: boat(stand), from: along(s), to: along(-s) });
 
     if (holding) {
-      walk('f', boat(stand), boat(stoop), SPEED.boat);
-      add('f', 'bend', BEND, { at: boat(stoop), yaw: along(-s), act: 'lift', spot: boat(-s * ROWING.cabbage) });
-      walk('f', boat(stoop), boat(-s * ROWING.near), SPEED.boat, { holding });
+      walk(boat(stand), boat(over));
+      add('f', 'bend', BEND, { at: boat(over), yaw: along(-s), act: 'lift', spot: boat(-s * ROWING.cabbage) });
+      walk(boat(over), boat(-s * ROWING.near), { holding });
     } else {
-      walk('f', boat(stand), boat(-s * ROWING.near), SPEED.boat);
+      walk(boat(stand), boat(-s * ROWING.near));
     }
 
-    const stepOut = add('f', 'step', STEP, { from: boat(-s * ROWING.near), to: embark(to), holding });
-    let toF = embark(to).ground;
+    step(boat(-s * ROWING.near), embark(to), holding);
 
-    landings.push(stepOut.t0 + 0.5 * STEP);
+    let toF = embark(to).ground;
 
     if (holding) {
       const spot = slotOf('c', to);
       const stop = before(spot, toF);
 
-      walk('f', ground(toF), ground(stop), SPEED.f, { holding });
-      add('f', 'bend', BEND, { at: ground(stop), yaw: yawTo(stop, spot), act: 'set', spot: ground(spot) });
+      walk(land(toF), land(stop), { holding });
+      add('f', 'bend', BEND, { at: land(stop), yaw: yawTo(stop, spot), act: 'set', spot: land(spot) });
       toF = stop;
     }
 
-    walk('f', ground(toF), ground(slotOf('f', to)), SPEED.f);
-    add('f', 'turn', TURN * 0.6, { at: ground(slotOf('f', to)), from: yawTo(toF, slotOf('f', to)), to: restYaw(to) });
+    walk(land(toF), land(slotOf('f', to)), { face: restYaw(to) });
 
     // The cabbage: on the ground, in his hands from the moment he lifts it, in the boat where he set it down, and so
     // on (each change at the bottom of his stoop).
     if (holding) {
       const stoops = plan.f.filter(segment => segment.kind === 'bend');
       const bends = stoops.map(segment => (segment.t0 + segment.t1) / 2);
-      const spots = [ground(slotOf('c', s)), boat(-s * ROWING.cabbage), ground(slotOf('c', to))];
+      const spots = [land(slotOf('c', s)), boat(-s * ROWING.cabbage), land(slotOf('c', to))];
       // How it is turned in his hands as he lifts it, and as he sets it down over there.
       const [first, last] = [restYaw(s) - stoops[0].yaw, restYaw(to) - stoops[3].yaw];
 
@@ -1631,9 +1676,31 @@ export default function createRiverScene(engine, init, made) {
     }
 
     return {
-      plan, rowStart, rowEnd, putOut: OARS_OUT, ship: OARS_IN, arrives: clock.f, end: Math.max(...Object.values(clock), out + 1), landings, from,
+      plan, rowStart, rowEnd, putOut: OARS_OUT, ship: OARS_IN, arrives: clock.f, end: Math.max(...Object.values(clock), out + 1), landings, roams, from,
     };
   }
+
+  // How an animal stands on the ground at `here` ({ x, z, yaw }; quadruped.js: its body along the slope, its feet), the heights
+  // from y (the scene's); its feet at their places under it or, t seconds into a walk, where they are then.
+  function standing(item, here, y, roam = null, t = 0) {
+    const { legs } = BODY[item];
+    const [c, s] = [Math.cos(here.yaw), Math.sin(here.yaw)];
+    const high = (x, z) => (ground(x, z) - y) / M;
+    const under = legs.map(({ aside, sole }) => high(here.x + (c * aside + s * sole[1]) * M, here.z + (-s * aside + c * sole[1]) * M));
+
+    return {
+      stance: footing(BODY[item], (under[0] + under[1]) / 2, (under[2] + under[3]) / 2),
+      feet: roam ? tread(BODY[item], t, roam).map(({ x, z, air, step }, k) => {
+        const [dx, dz] = [(x - here.x) / M, (z - here.z) / M];
+
+        return [high(x, z), s * dx + c * dz, c * dx - s * dz - legs[k].aside, air, step];
+      }) : legs.map(({ sole }, k) => [under[k], sole[1], 0, 0, 0]),
+    };
+  }
+
+  // How it stands on the floorboards, so high above where the heights are measured from; and the same stand, so much higher.
+  const onBoards = (item, high = 0) => ({ stance: { height: high, ahead: 0, pitch: 0 }, feet: BODY[item].legs.map(({ sole }) => [high, sole[1], 0, 0, 0]) });
+  const raised = ({ stance, feet }, up) => ({ stance: { ...stance, height: stance.height + up }, feet: feet.map(([y, ...rest]) => [y + up, ...rest]) });
 
   const fromPoint = new Float32Array(3);
   const toPoint = new Float32Array(3);
@@ -1652,9 +1719,6 @@ export default function createRiverScene(engine, init, made) {
 
     return out;
   }
-
-  // How much a man walking along the boat at x (metres) must lift his feet to step over a thwart.
-  const overThwart = x => Math.max(0, 1 - Math.min(Math.abs(x - ROWING.seat), Math.abs(x + ROWING.seat)) / 0.3);
 
   // Where one of the four is at u seconds into the crossing, which way it faces, and how it holds itself.
   function follow(item, u) {
@@ -1685,22 +1749,25 @@ export default function createRiverScene(engine, init, made) {
       return;
     }
 
+    if (item === 'f') {
+      // (He leaves his ease as he sets out, and takes it again at the end of it.)
+      const waits = segments[0].kind === 'wait' ? segments[0].t1 : 0;
+
+      p.calm = 1 - easeInOut(clamp01(Math.min((u - waits) / 0.4, (crossing.arrives - u) / 0.5)));
+    }
+
     switch (segment.kind) {
       case 'wait':
       case 'rest':
       case 'ride':
-      case 'turn':
       case 'bend': {
         placeAt(segment.at, u, fromPoint);
         p.x = fromPoint[0];
         p.y = fromPoint[1];
         p.z = fromPoint[2];
+        p.aboard = segment.at.boat !== undefined;
 
-        if (segment.kind === 'turn') {
-          p.yaw = segment.from + wrap(segment.to - segment.from) * easeInOut(a);
-          p.walk = 0.35 * Math.sin(Math.PI * a);
-          p.phase = segment.phase + Math.PI * a;
-        } else if (segment.yaw !== undefined) {
+        if (segment.yaw !== undefined) {
           p.yaw = segment.yaw;
         }
 
@@ -1709,7 +1776,8 @@ export default function createRiverScene(engine, init, made) {
         }
 
         if (segment.kind === 'bend') {
-          p.bend = Math.sin(Math.PI * a);
+          // (At the bottom of it he takes a moment to grasp the cabbage, or to let go of it.)
+          p.bend = easeInOut(clamp01(Math.min(a, 1 - a) / 0.42));
           p.stoop = segment;
           p.holding = segment.act === 'lift' ? a >= 0.5 : a < 0.5;
           // (His hands are on it well before he lifts it, and let go of it only once it stands.)
@@ -1724,19 +1792,20 @@ export default function createRiverScene(engine, init, made) {
 
         // Over the end of the boat: its gunwale, on either side of the stem, in his metres from where he stands.
         const end = boatAt(u) + Math.sign(segment.from.boat || segment.to.boat) * RIM.at * M;
-        const rise = (toPoint[1] - fromPoint[1]) / M;
+        const [low, high] = [segment.from, segment.to].map((place, k) => (place.ground ? segment.levels[k].high * M : deckY()));
+        const rise = (high - low) / M;
 
         p.step = stepOver(a, {
           far: Math.abs(toPoint[0] - fromPoint[0]) / M,
           rise,
-          rail: { at: Math.abs(end - fromPoint[0]) / M, high: (boatY - fromPoint[1]) / M + RIM.high },
-          leg: [HIP, ANKLE, THIGH, SHIN],
+          rail: { at: Math.abs(end - fromPoint[0]) / M, high: (boatY - low) / M + RIM.high },
+          slopes: segment.levels.map(({ slope }) => slope),
+          leg: LEG,
         });
-        // (How high he stands, before it or after it.)
-        p.step.stands = a < 0.5 ? 0 : rise;
+        p.aboard = (a < 0.5 ? segment.from : segment.to).boat !== undefined;
         p.poise = Math.sin(Math.PI * a);
         p.x = fromPoint[0] + Math.sign(toPoint[0] - fromPoint[0]) * p.step.hips * M;
-        p.y = fromPoint[1];
+        p.y = low;
         p.z = BOAT_Z;
         p.yaw = along(crossing.to);
         p.holding = Boolean(segment.holding);
@@ -1744,36 +1813,26 @@ export default function createRiverScene(engine, init, made) {
         break;
       }
       case 'walk': {
-        placeAt(segment.from, u, fromPoint);
-        placeAt(segment.to, u, toPoint);
+        const now = segment.way.at(u - segment.t0);
+        const over = segment.aboard ? boatAt(u) : 0;
 
-        // Up to its speed, steadily on, and to a stand.
-        const t = a * lasts;
-        const left = lasts - t;
-        const way = Math.min(t, RAMP) ** 2 / (2 * RAMP) + Math.max(0, Math.min(t, lasts - RAMP) - RAMP) + (RAMP ** 2 - Math.min(left, RAMP) ** 2) / (2 * RAMP);
-        const gone = way / (lasts - RAMP);
-        const veer = Math.min(VEER[item], lasts / 2);
-        const turned = segment.faced + wrap(segment.way - segment.faced) * easeInOut(clamp01(t / veer));
-
-        p.x = fromPoint[0] + (toPoint[0] - fromPoint[0]) * gone;
-        p.z = fromPoint[2] + (toPoint[2] - fromPoint[2]) * gone;
-        p.y = segment.from.ground ? groundHeight(p.x, p.z) : deckY();
-        p.yaw = segment.face === undefined ? turned : turned + wrap(segment.face - turned) * easeInOut(clamp01(1 - left / veer));
-        p.walk = segment.wide * easeInOut(clamp01(Math.min(t, left) / RAMP));
-        p.phase = segment.phase + segment.round * gone;
-        p.holding = Boolean(segment.holding);
+        // (His weight over the foot that bears him.)
+        p.x = over + now.x + Math.cos(now.yaw) * now.sway * M;
+        p.z = now.z - Math.sin(now.yaw) * now.sway * M;
+        p.y = segment.aboard ? deckY() : groundHeight(p.x, p.z);
+        p.yaw = now.yaw;
+        p.walk = now.walk;
+        p.aboard = segment.aboard;
+        p.foot = { ...now, over };
+        p.holding = segment.holding;
         p.grasp = p.holding ? 1 : 0;
-
-        if (segment.from.boat !== undefined && segment.to.boat !== undefined) {
-          p.high = overThwart(segment.from.boat + (segment.to.boat - segment.from.boat) * gone);
-        }
-
         break;
       }
       case 'sit':
       case 'stand': {
-        // Down onto the thwart, or up from it: his feet stay where they are.
-        const e = easeInOut(a);
+        // Down onto the thwart, or up from it: his feet stay where they are. (Gently at both ends: as he stands almost
+        // straight, his knees turn far for a small way down.)
+        const e = easeGently(a);
 
         placeAt(segment.from, u, fromPoint);
         placeAt(segment.to, u, toPoint);
@@ -1781,23 +1840,53 @@ export default function createRiverScene(engine, init, made) {
         p.y = fromPoint[1];
         p.z = fromPoint[2];
         p.yaw = segment.yaw;
+        p.aboard = true;
         p.sit = segment.kind === 'sit' ? e : 1 - e;
         break;
       }
-      case 'jump':
+      case 'roam': {
+        const now = segment.way.at(u - segment.t0);
+
+        p.x = now.x;
+        p.z = now.z;
+        p.y = groundHeight(p.x, p.z);
+        p.yaw = now.yaw;
+        p.walk = now.walk;
+        break;
+      }
+      case 'leap': {
+        placeAt(segment.from, u, fromPoint);
+        placeAt(segment.to, u, toPoint);
+
+        // (All heights from what it stands on as it sets out.)
+        const up = (toPoint[1] - fromPoint[1]) / M;
+
+        p.leap = leapOf(a * lasts, LEAPS[segment.how], {
+          far: Math.abs(toPoint[0] - fromPoint[0]) / M,
+          from: segment.from.ground ? segment.stands : onBoards(item),
+          to: segment.to.ground ? raised(segment.stands, up) : onBoards(item, up),
+          body: BODY[item],
+        });
+        p.x = fromPoint[0] + Math.sign(toPoint[0] - fromPoint[0]) * p.leap.gone * M;
+        p.y = fromPoint[1];
+        p.z = BOAT_Z;
+        p.yaw = along(crossing.to);
+        break;
+      }
       case 'hop': {
         placeAt(segment.from, u, fromPoint);
         placeAt(segment.to, u, toPoint);
 
-        const j = jump(a);
-        const reach = Math.hypot(toPoint[0] - fromPoint[0], toPoint[2] - fromPoint[2]);
-        const f = segment.kind === 'hop' ? easeInOut(a) : j.flight;
+        const f = easeInOut(a);
 
-        p.x = fromPoint[0] + (toPoint[0] - fromPoint[0]) * f;
-        p.z = fromPoint[2] + (toPoint[2] - fromPoint[2]) * f;
-        p.y = fromPoint[1] + (toPoint[1] - fromPoint[1]) * f + (0.06 + 0.12 * reach) * (segment.kind === 'hop' ? Math.sin(Math.PI * a) : j.height);
-        p.yaw = segment.kind === 'jump' ? along(crossing.to) : segment.faced + wrap(segment.yaw - segment.faced) * f;
-        p.jump = segment.kind === 'jump' ? a : -1;
+        for (let k = 0; k < 3; k++) {
+          p['xyz'[k]] = fromPoint[k] + (toPoint[k] - fromPoint[k]) * f;
+        }
+
+        p.y += (0.06 + 0.12 * Math.hypot(toPoint[0] - fromPoint[0], toPoint[2] - fromPoint[2])) * Math.sin(Math.PI * a);
+        p.yaw = segment.faced + wrap(segment.yaw - segment.faced) * f;
+        p.aboard = true;
+        p.hops = true;
 
         if (item === 'f') {
           p.sit = segment.to.boat !== undefined ? a : 1 - a;
@@ -1815,13 +1904,17 @@ export default function createRiverScene(engine, init, made) {
 
   // A figure's pose before what it is doing now is added.
   function relax(p) {
+    p.calm = 1;
     p.walk = 0;
     p.sit = 0;
     p.bend = 0;
-    p.high = 0;
     p.step = null;
     p.poise = 0;
-    p.jump = -1;
+    p.leap = null;
+    p.aboard = false;
+    p.hops = false;
+    p.foot = null;
+    p.cheer = null;
     p.holding = false;
     p.grasp = 0;
     p.carried = false;
@@ -1875,18 +1968,35 @@ export default function createRiverScene(engine, init, made) {
       // A losing move: what those who were left behind do.
       if (meal && meal.there.includes(item)) {
         meal.plan.pose(item, Math.max(0, meal.u), p);
+      }
+
+      // (Where its feet are; it falls over to one side of them.)
+      p.stood[0] = p.x;
+      p.stood[1] = p.z;
+
+      if (p.aside) {
         p.x += p.aside * Math.cos(p.yaw) * M;
         p.z -= p.aside * Math.sin(p.yaw) * M;
+      }
+
+      if (meal && meal.there.includes(item)) {
         p.y = groundHeight(p.x, p.z);
       }
 
-      // The goal: they leap for joy, one after another.
+      // The goal: they jump for joy, one after another.
       if (hops && item !== 'c') {
-        const a = clamp01(((time - hops.start) / HOP - k * 0.1) / 0.5);
+        const since = time - hops.start - JOY.after[item];
+        const n = Math.floor(since / JOY.every);
+        const t = since - n * JOY.every;
 
-        if (a > 0 && a < 1) {
-          p.y += (item === 'f' ? 0.05 : 0.1) * jump(a).height;
-          p.jump = a;
+        if (n >= 0 && n < JUMPS && t < (item === 'f' ? CHEER : lastsLeap(LEAPS.joy))) {
+          if (item === 'f') {
+            p.cheer = cheer(t);
+          } else {
+            const here = standing(item, p, p.y);
+
+            p.leap = leapOf(t, LEAPS.joy, { far: 0, from: here, to: here, body: BODY[item] });
+          }
         }
       }
     }
@@ -1943,9 +2053,9 @@ export default function createRiverScene(engine, init, made) {
     const c = Math.cos(f.yaw);
     const s = Math.sin(f.yaw);
 
-    out[o] = f.x + (c * x + s * z) * M;
+    out[o] = f.x + (c * x + s * (z - f.back)) * M;
     out[o + 1] = f.y + f.lift + y * M;
-    out[o + 2] = f.z + (-s * x + c * z) * M;
+    out[o + 2] = f.z + (-s * x + c * (z - f.back)) * M;
 
     return out;
   }
@@ -1957,13 +2067,13 @@ export default function createRiverScene(engine, init, made) {
     const dx = (x - f.x) / M;
     const dz = (z - f.z) / M;
 
-    return [c * dx - s * dz, (y - f.y - f.lift) / M, s * dx + c * dz];
+    return [c * dx - s * dz, (y - f.y - f.lift) / M, s * dx + c * dz + f.back];
   }
 
   // The figures in their poses: idle life, walking, carrying, stooping, sitting and rowing, a meal, joy.
   function posed() {
     const t = engine.still ? 0 : time;
-    const joy = hops ? Math.min(1, (time - hops.start) / 0.3) * (1 - Math.max(0, (time - hops.start - HOP + 0.4) / 0.4)) : 0;
+    const joy = hops ? easeInOut(clamp01((time - hops.start) / 0.45)) * easeInOut(clamp01((hops.start + JOY.lasts - time) / 0.45)) : 0;
 
     settled.dt = Math.max(0, time - settled.at);
     settled.at = time;
@@ -1992,67 +2102,66 @@ export default function createRiverScene(engine, init, made) {
   // How far an animal has to turn its head from where it faces to look at another one.
   const glance = (p, q) => Math.max(-1.2, Math.min(1.2, wrap(Math.atan2(q.x - p.x, q.z - p.z) - p.yaw)));
 
-  // An animal: its walk (a four-beat walk, left hind, left fore, right hind, right fore, each leg swinging from
-  // shoulder or hip and folding as it swings forward: the knee of a foreleg, the stifle and the hock of a hind leg
-  // together), its jumps (a crouch, the hind legs driving it off and the forelegs tucked, the forelegs reaching down
-  // to land), its idle life (the wolf pants and wags, looks about; the goat chews, flicks its tail), and what a losing
-  // move brings (meal.js): the wolf stalks low, throws itself forward, bites and shakes; the goat eats, starts, gives
-  // way and lies on its side, its legs and its neck slack.
+  // How an animal holds itself now: as it leaps, or on its feet, wherever its walk has set them down (`u`: where in the cycle of
+  // it it is); lower as it stalks, throws itself forward, eats what is left close to the ground or gives way.
+  function bearing(item) {
+    const p = pose[item];
+
+    if (p.leap) {
+      return { ...p.leap, ahead: 0, u: 0 };
+    }
+
+    const eating = meal && meal.there.includes(item);
+    const now = eating ? Math.max(0, meal.u) : crossing ? crossing.u : 0;
+    const roam = eating ? meal.plan.roams[item] : crossing && crossing.plan[item] && crossing.roams.find(one => now >= one.begin && now <= one.end);
+    const [x, z] = p.stood;
+    const { stance: level, feet } = p.aboard ? onBoards(item) : standing(item, { x, z, yaw: p.yaw }, groundHeight(x, z), roam || null, now);
+    const u = roam ? (now - roam.begin) / roam.period + roam.first : 0;
+    const swing = sway(BODY[item], u, p.walk);
+    const stance = {
+      height: level.height + swing.height - 0.08 * p.prowl - 0.03 * p.lunge - 0.07 * p.buckle - 0.03 * p.graze * p.low,
+      ahead: p.ahead,
+      pitch: level.pitch + swing.pitch + 0.06 * p.lunge + 0.12 * p.graze * p.low,
+    };
+
+    // (As it throws itself forward, one forefoot reaches out.)
+    feet[0][0] += 0.05 * p.lunge;
+    feet[0][1] += (p.ahead + 0.12) * p.lunge;
+
+    return { ...stance, legs: legsOn(BODY[item], stance, level.pitch, p.walk, feet), push: 0, reach: 0, u };
+  }
+
+  // An animal: how it stands, walks and leaps (quadruped.js), its idle life (the wolf pants and wags, looks about; the goat
+  // chews, flicks its tail), and what a losing move brings (meal.js): the wolf stalks low, throws itself forward, bites and
+  // shakes; the goat eats, starts, gives way and lies on its side, its legs and its neck slack.
   function animalPose(item, t) {
     const p = pose[item];
     const figure = figures[item];
     const w = p.walk;
-    const u = p.phase / TAU;
-    const j = p.jump >= 0 ? jump(p.jump) : null;
     const wolf = item === 'w';
-    // How far its legs are bent under it, and how much of its bearing is left in them.
-    const crouch = (j ? j.crouch : 0) + 0.45 * p.prowl + 0.35 * p.lunge + 0.8 * p.buckle;
+    const { height, ahead, pitch, legs, push, reach: reaches, u } = bearing(item);
+    // How much of its bearing is left in its limbs. (The legs that are uppermost when it lies sink towards the ground.)
     const slack = p.slump;
     const taut = 1 - slack;
-    // The legs that are uppermost when it lies sink towards the ground.
-    const sink = side => -p.away * slack * (side === p.away ? 0.3 : 0.1);
 
-    [[0, 9, 10, 13, 1], [0.5, 11, 12, 14, -1]].forEach(([offset, femur, tibia, cannon, side]) => {
-      const [sweep, lift] = pace(u + offset);
-      let a = -0.3 * sweep * w - 0.35 * crouch + 0.34 * p.lunge;
-      let b = 0.5 * lift * w + 0.6 * crouch - 0.12 * p.lunge;
-      let c = -0.8 * lift * w - 0.6 * crouch;
+    BODY[item].legs.forEach(({ bones, front }, k) => {
+      const side = k % 2 ? -1 : 1;
+      const [lying, bent] = front ? [side > 0 ? -0.12 : -0.3, side > 0 ? 0.3 : 0.12] : [side > 0 ? 0.05 : 0.2, 0.12];
+      const [up, over, out] = legs[k].slice(bones.length);
 
-      if (j) {
-        a += 0.6 * j.push - 0.4 * j.tuck * (1 - j.push);
-        b += -0.35 * j.push + 0.45 * j.tuck;
-        c += 0.45 * j.push - 0.55 * j.tuck;
-      }
-
-      figure.pose(femur, a * taut + (side > 0 ? 0.05 : 0.2) * slack, 0, sink(side));
-      figure.pose(tibia, b * taut + 0.12 * slack, 0, 0);
-      figure.pose(cannon, c * taut - 0.1 * slack, 0, 0);
+      bones.forEach((bone, i) => figure.pose(bone, legs[k][i] * taut + [lying, bent, -0.1][i] * slack, 0,
+        i ? 0 : out * taut - p.away * slack * (side === p.away ? 0.3 : 0.1)));
+      figure.shift(bones[0], -up * Math.sin(out) * taut, up * Math.cos(out) * taut, over * taut);
     });
-    [[0.25, 5, 6, 1], [0.75, 7, 8, -1]].forEach(([offset, upper, lower, side]) => {
-      const [sweep, lift] = pace(u + offset);
-      // (As it throws itself forward one foreleg reaches out and the other stays behind.)
-      let a = -0.32 * sweep * w - 0.15 * crouch + (side > 0 ? -0.35 : 0.34) * p.lunge - 0.22 * p.graze * p.low;
-      let b = 0.95 * lift * w + 0.5 * crouch + (side > 0 ? 0.2 : 0) * p.lunge + 0.34 * p.graze * p.low;
-
-      if (j) {
-        a += -0.55 * j.tuck * (1 - j.land) - 0.35 * j.land;
-        b += 1.5 * j.tuck * (1 - j.land);
-      }
-
-      figure.pose(upper, a * taut + (side > 0 ? -0.12 : -0.3) * slack, 0, sink(side));
-      figure.pose(lower, b * taut + (side > 0 ? 0.3 : 0.12) * slack, 0, 0);
-    });
-
-    const pitch = (j ? -0.28 * j.push + 0.22 * j.land : 0) + 0.06 * p.lunge + 0.12 * p.graze * p.low;
-    const drop = -0.09 * crouch * taut - 0.006 * w * Math.abs(Math.cos(2 * TAU * u)) - 0.03 * p.graze * p.low;
 
     figure.pose(1, pitch, 0, p.fall);
-    p.lift = (drop + p.sunk) * M;
-    figure.place(p.x, p.y + p.lift, p.z, p.yaw);
+    p.lift = (height + p.sunk) * M;
+    figure.place(p.x + Math.sin(p.yaw) * ahead * M, p.y + p.lift, p.z + Math.cos(p.yaw) * ahead * M, p.yaw);
     figure.scale(SIZE[item], SIZE[item], SIZE[item]);
 
-    const nod = 0.05 * w * Math.sin(2 * TAU * u) * (1 - 0.6 * p.prowl);
-    const calm = settle(item, (1 - w) * (1 - p.lunge) * (1 - p.notice) * (1 - p.prowl) * (j ? 0 : 1));
+    // It nods as it walks, and holds its head level as its body tips, looking where it is going to land.
+    const nod = 0.05 * w * Math.sin(2 * TAU * u) * (1 - 0.6 * p.prowl) - 0.5 * pitch - 0.1 * push + 0.14 * reaches;
+    const calm = settle(item, (1 - w) * (1 - p.lunge) * (1 - p.notice) * (1 - p.prowl) * (p.leap ? 0 : 1));
 
     if (wolf) {
       // It pants, its mouth open, its tail wagging (fast when happy); it looks along the river and, now and then, at
@@ -2061,27 +2170,27 @@ export default function createRiverScene(engine, init, made) {
       const eye = glance(p, pose.g) * Math.max(p.notice, 0.8 * p.prowl * (1 - p.lunge));
       const pant = (0.24 + 0.05 * Math.sin(t * 9) * (1 - 0.6 * w)) * (1 - 0.85 * Math.max(p.prowl, p.notice)) * (1 - 0.6 * p.sniff);
 
-      figure.pose(WOLF.neck, 0.05 * Math.sin(t * 0.7) * calm + 0.34 * p.prowl + 0.12 * p.lunge + 0.85 * p.sniff + nod - (j ? 0.2 * j.push : 0),
-        0.4 * look + 0.45 * eye + 0.16 * p.shake * Math.sin(p.phase + (meal ? meal.u : 0) * 30), 0.1 * p.shake * Math.sin((meal ? meal.u : 0) * 30));
+      figure.pose(WOLF.neck, 0.05 * Math.sin(t * 0.7) * calm + 0.34 * p.prowl + 0.12 * p.lunge + 0.85 * p.sniff + nod,
+        0.4 * look + 0.45 * eye + 0.16 * p.shake * Math.sin((meal ? meal.u : 0) * 30 + 1), 0.1 * p.shake * Math.sin((meal ? meal.u : 0) * 30));
       figure.pose(WOLF.head, 0.16 - 0.26 * p.prowl - 0.1 * p.lunge + 0.2 * p.sniff + 0.02 * Math.sin(t * 0.9), 0.6 * look + 0.5 * eye,
         0.04 * Math.sin(t * 0.43) * calm);
       figure.pose(WOLF.jaw, Math.max(0.02, pant + p.jaws), 0, 0);
-      figure.pose(WOLF.tail, 0.12 + 0.15 * w + 0.1 * p.prowl + (j ? 0.5 * j.push : 0), Math.sin(t * (hops ? 15 : 3)) * (hops ? 0.5 : 0.16) * (1 - 0.5 * w) * (1 - p.prowl), 0);
+      figure.pose(WOLF.tail, 0.12 + 0.15 * w + 0.1 * p.prowl + 0.5 * push, Math.sin(t * (hops ? 15 : 3)) * (hops ? 0.5 : 0.16) * (1 - 0.5 * w) * (1 - p.prowl), 0);
     } else {
       // It chews, flicks its tail, glances about. Eating, it brings its mouth to the cabbage, bite by bite, and tugs;
       // hearing the wolf it looks round; lying, its neck is stretched out on the ground.
       const chewing = Math.max(p.chew, (1 - w) * (1 - p.graze) * (1 - p.startle) * taut);
       const turn = 0.36 * Math.sin(t * 0.23 + 1) * calm * (1 - p.graze) + 0.42 * p.startle * glance(p, pose.w);
       const flick = Math.max(0, Math.sin(t * 0.83 + 2)) ** 6 * Math.sin(t * 24);
-      let neck = 0.05 * Math.sin(t * 0.5) * calm + nod - (j ? 0.25 * j.push : 0) - 0.22 * p.startle + 0.3 * p.buckle;
+      let neck = 0.05 * Math.sin(t * 0.5) * calm + nod - 0.22 * p.startle + 0.3 * p.buckle;
       let head = 0.03 * Math.sin(t * 0.37 + 2) * calm + 0.12 * p.startle;
 
       if (p.graze > 0) {
         // (From the root of the neck, as its body has sunk and leans.)
-        const up = p.height / M - drop - HIGH;
-        const ahead = p.reach / M;
-        const [down, over] = bow(up * Math.cos(pitch) + ahead * Math.sin(pitch) + HIGH - GOAT.root[0],
-          ahead * Math.cos(pitch) - up * Math.sin(pitch) - GOAT.root[1], GOAT.poll, GOAT.mouth);
+        const up = p.height / M - height - HIGH;
+        const off = p.reach / M;
+        const [down, over] = bow(up * Math.cos(pitch) + off * Math.sin(pitch) + HIGH - GOAT.root[0],
+          off * Math.cos(pitch) - up * Math.sin(pitch) - GOAT.root[1], GOAT.poll, GOAT.mouth);
 
         neck += (down - 0.06 * p.tug - neck) * p.graze;
         head += (over - 0.12 * p.tug - head) * p.graze;
@@ -2101,77 +2210,89 @@ export default function createRiverScene(engine, init, made) {
     }
   }
 
-  // The farmer. His legs walk (the foot that bears his weight on the ground, the body riding on that leg), stoop,
-  // sit (his feet finding the floorboards) and step high over a thwart; his figure stands as low as his lower ankle
-  // allows. His spine leans into what he does (stooping, carrying, the stroke), his head looks about. His hands hold
-  // the oars' grips while he rows and the cabbage while he carries it (both found by reaching: two-bone inverse
-  // kinematics, the elbows out); otherwise his arms swing as he walks, rest on his thighs when he sits, go up for joy.
+  // The farmer. He is on his feet, which are where they stand, walk (biped.js) or, as he steps over the end of the boat or sits,
+  // where that takes them; his hips are above them, lower as he stoops, bends his knees or sits down, and his legs reach from the
+  // ones to the others. His spine leans into what he does (stooping, carrying, the stroke), and turns ahead of him as he turns; his
+  // head looks about. His hands hold the oars' grips while he rows and the cabbage while he carries it (both found by reaching:
+  // two-bone inverse kinematics, the elbows out); otherwise his arms swing against his legs as he walks, rest on his thighs when he
+  // sits, and are thrown up as he jumps for joy, off his toes and down onto bent knees.
   function farmerPose(t, joy) {
     const f = pose.f;
-    const g = stride(f.phase, f.walk, f.high);
+    const { bend: sinks, high: flies, point } = f.cheer || { bend: 0, high: 0, point: 0 };
+    const deck = f.aboard ? deckY() : 0;
+    const on = { sway: 0, list: 0, twist: 0, swing: 0, lead: 0, over: 0, ...(f.foot || upright(f, f.aboard ? () => 0 : ground, M, 0.7 * point)) };
+    const down = stoop(f.bend, LEG, TRUNK);
     // Sitting down, his hips go back and down over his feet. Seated, he stretches his legs out under the oars as he takes
     // them, one after the other, his heels on the floorboards.
-    const seated = f.sit > 0 && [0, 0.3].map(late => {
-      const a = f.sit * easeInOut(clamp01((oarsOut - late) / 0.65));
+    const seated = f.sit > 0 && [0.2, 0.42].map(late => {
+      const a = f.sit * easeInOut(clamp01((oarsOut - late) / 0.55));
 
-      return legTo(ANKLE - HIP + (HIP - SEAT_HIP) * f.sit + 0.018 * a, FEET_OUT[0] * f.sit + (FEET_OUT[1] - FEET_OUT[0]) * a, THIGH, SHIN, -0.26 * a);
+      return legTo(ANKLE - STANDS + (STANDS - SEAT_HIP) * f.sit + 0.018 * a, FEET_OUT[0] * f.sit + (FEET_OUT[1] - FEET_OUT[0]) * a, THIGH, SHIN, -0.26 * a);
     });
-    // Standing still, he puts his weight on his left leg: that hip is higher, the other knee gives a little.
-    const stepped = clamp01(3 * f.poise);
-    const eased = (1 - f.walk) * (1 - f.sit) * (1 - f.bend) * (1 - joy) * (1 - stepped);
-    const tilt = 0.045 * eased;
-    const legs = g.legs.map((leg, k) => {
-      const hip = leg.hip - 1.25 * f.bend - 0.13 * k * eased;
-      const knee = leg.knee + 2.0 * f.bend + 0.24 * k * eased;
-      const turns = [hip, knee, -(hip + knee) + leg.foot * (1 - f.bend)];
-      // (Into what he does with his feet in a place of their own.)
-      const [other, much] = seated ? [seated[k], clamp01(8 * f.sit)] : f.step ? [f.step.legs[k], stepped] : [turns, 0];
-
-      return turns.map((turn, i) => turn + (other[i] - turn) * much);
-    });
-    const lowest = Math.min(...legs.map(([hip, knee]) => ankleOf(hip, knee, THIGH, SHIN)[0]));
-    const hop = 0.05 * joy * Math.max(0, Math.sin(t * 9));
+    // Standing at his ease, he puts his weight on his left leg: that hip is higher, the other knee gives a little.
+    const eased = f.calm * (1 - f.walk) * (1 - f.sit) * (1 - joy);
+    const tilt = 0.045 * eased + on.list;
+    // His legs where he sits or steps over something, and how much he does.
+    const own = seated || (f.step ? f.step.legs : [[0, 0, 0], [0, 0, 0]]);
+    const much = f.hops ? 1 : seated ? 1 - f.calm * (1 - clamp01(8 * f.sit)) : easeInOut(clamp01(3 * f.poise));
+    const lowest = Math.min(...(seated || [[down.thigh - 0.66 * sinks, down.knee + 1.24 * sinks]]).map(([hip, knee]) => ankleOf(hip, knee, THIGH, SHIN)[0]));
     const rowed = f.sit * easeInOut(oarsOut);
     // How far he is through a pull: 0 at the catch, 1 at the finish. And how much he leans to take the grips before him.
     const finish = (1 - Math.sin(stroke)) / 2;
-    const fetch = f.sit * Math.sin(Math.PI * clamp01(oarsOut / 0.8));
+    const fetch = f.sit * easeInOut(clamp01(Math.min(oarsOut / TAKEN, (0.84 - oarsOut) / 0.42)));
     // His back swings from the hips, as in rowing, and bends a little on top of that.
-    const back = 0.4 * fetch + (0.34 - 0.58 * finish) * rowed;
+    const back = 0.8 * fetch + (0.34 - 0.58 * finish) * rowed;
+    // How far his pelvis is turned forward, in rowing and in stooping (his thighs are held against it).
+    const hinge = 0.4 * back + down.pelvis;
+    // How high his hips are over his feet, standing, and how much lower he has gone.
+    const stands = (on.hips - HIP + flies - 0.0042 * eased) * M + deck - f.y;
+    const sunk = (-(HIP - ANKLE) - lowest - (TRUNK[0][1] - HIP) * (1 - Math.cos(hinge))) * M;
 
-    f.lift = (-(HIP - ANKLE) - lowest) * M + hop;
+    f.lift = f.step ? stands + ((f.step.height - HIP) * M - stands) * much : stands * (1 - much) + sunk;
+    f.back = down.back;
 
-    if (f.step) {
-      const stands = f.lift + f.step.stands * M;
-
-      f.lift = stands + ((f.step.height - HIP) * M - stands) * stepped;
-    }
-
-    farmer.place(f.x, f.y + f.lift, f.z, f.yaw);
+    farmer.place(f.x - Math.sin(f.yaw) * f.back * M, f.y + f.lift, f.z - Math.cos(f.yaw) * f.back * M, f.yaw);
     farmer.scale(M, M, M);
-    farmer.pose(1, 0.4 * back, g.twist, tilt);
-    farmer.pose(2, 0.04 * f.walk + 0.2 * f.poise + 0.07 * f.grasp + 0.62 * f.bend + 0.55 * Math.sin(Math.PI * f.sit) * (1 - rowed) + 0.6 * back,
-      -0.8 * g.twist, -1.5 * tilt);
-    farmer.pose(3, 0.3 * f.bend - 0.1 * rowed + 0.16 * f.grief, 0.22 * Math.sin(t * 0.45) * (1 - f.walk) * (1 - rowed) * (1 - f.bend) * (1 - f.grief)
-      + 0.2 * Math.sin(t * 2.6) * f.grief, 0.8 * tilt);
-    [[8, 9, 12, 1], [10, 11, 13, -1]].forEach(([thigh, knee, foot, side], k) => {
-      farmer.pose(thigh, legs[k][0] - 0.4 * back, 0, 0.05 * side * f.sit - tilt - 0.05 * k * eased);
-      farmer.pose(knee, legs[k][1], 0, 0);
-      farmer.pose(foot, legs[k][2], 0, 0);
+    farmer.pose(1, hinge, on.twist, tilt);
+    farmer.pose(2, 0.04 * f.walk + 0.2 * f.poise + LEAN * f.grasp + down.chest + 0.55 * Math.sin(Math.PI * f.sit) * (1 - rowed) + 0.6 * back + 0.3 * sinks,
+      -0.8 * on.twist + 0.3 * on.lead, -1.5 * tilt);
+    farmer.pose(3, 0.4 * Math.sin(Math.PI * f.bend) - 0.12 * f.bend - 0.1 * rowed + 0.16 * f.grief, 0.22 * Math.sin(t * 0.45) * (1 - f.walk) * (1 - rowed) * (1 - f.bend) * (1 - f.grief)
+      + 0.2 * Math.sin(t * 2.6) * f.grief + 0.5 * on.lead, 0.8 * tilt);
+
+    const hips = Float32Array.from(farmer.bone(1));
+
+    LEGS.forEach(({ bones, joints }, k) => {
+      const side = k ? -1 : 1;
+      const { x, y, z, yaw, pitch } = on.feet[k];
+      const [swing, turn, foot] = own[k];
+      const [low, ahead] = ankleOf(swing, turn, THIGH, SHIN);
+      const there = [low, ahead].map((v, i) => joints[0][0] * hips[4 * i + 4] + joints[0][1] * hips[4 * i + 5] + joints[0][2] * hips[4 * i + 6] + hips[4 * i + 7] + v);
+      const here = toFarmer(x + on.over, deck + (y + flies) * M, z);
+      const turned = wrap(yaw - f.yaw) * (1 - much);
+
+      // (His knees a little apart as he sits.)
+      bend(farmer, 1, bones, joints, {
+        at: [joints[2][0] + 0.03 * side * f.sit, there[0], there[1]].map((v, i) => here[i] + (v - here[i]) * much),
+        yaw: turned,
+        pitch: pitch + (swing + turn + foot - pitch) * much,
+        knee: 0.6 * turned + 0.1 * side * f.sit,
+      });
     });
 
     // The arms, by their angles (the rest pose holds them out from his sides: brought down here).
     const idle = 0.04 * Math.sin(t * 1.3);
-    const up = (angle, high) => angle + (high - angle) * joy;
+    const up = (angle, high) => angle + (high - angle) * joy * (1 - 0.75 * sinks);
 
     [[4, 5, 14, 1], [6, 7, 15, -1]].forEach(([upper, lower, hand, side], k) => {
-      const swing = g.arms[k] + idle * side;
+      const against = 0.3 * side * Math.max(-1, Math.min(1, on.swing / 0.62));
+      const swing = against + idle * side;
       const down = -0.3 * side;
       const resting = f.sit * (1 - rowed);
 
       // (Stepping over the end of the boat, he holds them out a little to keep his balance.)
       farmer.pose(upper, up((swing - 0.16 * f.poise) * (1 - resting) - 0.5 * resting, -2.6), 0,
         up(down + 0.08 * side * resting + 0.26 * side * f.poise, 0));
-      farmer.pose(lower, up(-(0.2 + g.elbows[k] * f.walk + 0.4 * f.poise) * (1 - resting) - 0.95 * resting, -0.2), 0, 0);
+      farmer.pose(lower, up(-(0.2 + (0.25 + 0.3 * Math.max(0, -against)) * f.walk + 0.4 * f.poise) * (1 - resting) - 0.95 * resting, -0.2), 0, 0);
       farmer.pose(hand, 0, 0, 0);
     });
 
@@ -2200,7 +2321,7 @@ export default function createRiverScene(engine, init, made) {
       for (let k = 0; k < 2; k++) {
         const side = k === 0 ? 1 : -1;
 
-        bring(k, [at[0] + 0.2 * side, at[1] + 0.12, at[2]], [side, -1, -0.4], 0, f.grasp);
+        bring(k, [at[0] + HOLD.aside * side, at[1] + HOLD.up, at[2]], [side, -1, -0.4], 0, f.grasp);
       }
     }
   }
@@ -2228,11 +2349,12 @@ export default function createRiverScene(engine, init, made) {
     const size = Math.hypot(...across) || 1;
 
     reach(farmer, ARMS[k], FARMER.arm, side, hand.map((v, i) => v + (place[i] - v) * much + (i === 2 ? out : 0)),
-      across.map((v, i) => v / size + (pole[i] - v / size) * much), roll * much);
+      across.map((v, i) => v / size + (pole[i] - v / size) * much), roll * much, much);
   }
 
   // Where the cabbage is in the farmer's figure (his metres; its base) when he holds it or stoops for it: before his
-  // belly (higher as he lifts his knee over the end of the boat), or, at the bottom of a stoop, where it lies.
+  // belly (higher as he lifts his knee over the end of the boat), or, at the bottom of a stoop, where it lies; between the
+  // two it swings on the length of his arms, so that it passes before his knees.
   function carried() {
     const f = pose.f;
     const high = [0, 0.86 + 0.17 * f.poise, 0.33];
@@ -2243,9 +2365,20 @@ export default function createRiverScene(engine, init, made) {
 
     placeAt(f.stoop.spot, crossing ? crossing.u : 0, fromPoint);
 
-    const low = toFarmer(fromPoint[0], fromPoint[1], fromPoint[2]);
+    const x = toFarmer(fromPoint[0], fromPoint[1], fromPoint[2])[0];
+    const low = [(fromPoint[1] - f.y) / M, Math.hypot(fromPoint[0] - f.x, fromPoint[2] - f.z) / M];
+    const shoulder = b => stoop(b, LEG, TRUNK, LEAN).shoulder;
+    // From his shoulders to his hands: how far, and at what angle from straight down, standing and at the bottom.
+    const [[far, swung], [deep, hung]] = [[high.slice(1), 0], [low, 1]].map(([[y, z], b]) => {
+      const [sy, sz] = shoulder(b);
 
-    return high.map((v, i) => v + (low[i] - v) * f.bend);
+      return [Math.hypot(y + HOLD.up - sy, z - sz), Math.atan2(z - sz, sy - y - HOLD.up)];
+    });
+    const [y, z] = shoulder(f.bend);
+    const arm = far + (deep - far) * f.bend;
+    const angle = swung + (hung - swung) * f.bend;
+
+    return [x * f.bend, y - Math.cos(angle) * arm - HOLD.up - f.lift / M, z + Math.sin(angle) * arm + f.back];
   }
 
   // The cabbage: where it lies, or in the farmer's hands. As it is eaten, the bites come from where the goat stands, and
@@ -2369,8 +2502,8 @@ export default function createRiverScene(engine, init, made) {
 
   // The point light: warm, over the goal while the four jump.
   function lights() {
-    if (hops && time - hops.start < HOP) {
-      const a = Math.sin(Math.PI * ((time - hops.start) / HOP));
+    if (hops && time - hops.start < JOY.lasts) {
+      const a = Math.sin(Math.PI * ((time - hops.start) / JOY.lasts));
 
       engine.light(0, SLOT.f[0], 1, 0.4, 3, c.warm[0] * 2.5 * a, c.warm[1] * 2.5 * a, c.warm[2] * 2.5 * a);
       engine.lightCount = 1;
@@ -2558,7 +2691,7 @@ export default function createRiverScene(engine, init, made) {
   function serve(wait) {
     const s = side(state, 'f') ? -1 : 1;
     const there = ['w', 'g', 'c'].filter(item => side(state, item) !== side(state, 'f'));
-    const plan = planMeal(s, Object.fromEntries(there.map(item => [item, slotOf(item, s)])), restYaw(s), CABBAGE.bites.map(bite => bite.map(v => v * SIZE.c)));
+    const plan = planMeal(s, Object.fromEntries(there.map(item => [item, slotOf(item, s)])), restYaw(s), CABBAGE.bites.map(bite => bite.map(v => v * SIZE.c)), { speed: SPEED, period: PERIOD, unit: M });
 
     meal = { plan, there, u: -wait, told: false, eaten: 0, seen: 0, state };
   }
@@ -2898,7 +3031,7 @@ export default function createRiverScene(engine, init, made) {
       changed = true;
     },
     update(dt) {
-      const animating = Boolean(crossing || meal || (hops && time - hops.start < HOP));
+      const animating = Boolean(crossing || meal || (hops && time - hops.start < JOY.lasts));
 
       if (!engine.still) {
         time += dt;
@@ -2918,7 +3051,7 @@ export default function createRiverScene(engine, init, made) {
         engine.send({ type: 'lost', state: meal.state });
       }
 
-      if (hops && time - hops.start >= HOP) {
+      if (hops && time - hops.start >= JOY.lasts) {
         hops = null;
       }
 
@@ -2927,6 +3060,7 @@ export default function createRiverScene(engine, init, made) {
       }
 
       place();
+      grove.clear(engine.still ? 0 : dt);
       water[0] = time;
 
       // The waves: a step a 60th of a second (at most three a frame), not at all under reduced motion.

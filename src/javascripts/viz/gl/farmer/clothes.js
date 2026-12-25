@@ -72,6 +72,13 @@ function trousers(body) {
 
   for (let v = 0; v < edge.length / 2; v++) {
     const p = cloth.was.subarray(v * 3, v * 3 + 3);
+    // At the bottom the cloth goes over from his shins to his boots, which it lies on, so that they bend inside it.
+    const rides = ease(0.18, 0.06, p[1]);
+
+    if (rides > 0) {
+      cloth.extra[v * 4] = p[0] > 0 ? 9 + 16 * 12 : 11 + 16 * 13;
+      cloth.extra[v * 4 + 2] = rides;
+    }
 
     edge[v * 2] = p[1] > 0.5 ? Math.max(0, top(p) - p[1]) : Math.max(0, p[1] - low(p));
   }
