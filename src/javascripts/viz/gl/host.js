@@ -5,7 +5,7 @@
 // pointer, wheel, touch and keys, which arrive here and are forwarded. The figure's own messages (its parameters)
 // go the same way, and its read-outs come back.
 //
-// The canvas is handed over when the reader comes near the figure. A page has up to two of them, some of its readers
+// The canvas is handed over when the reader comes near the figure. A page has up to three of them, some of its readers
 // never get there, and each takes a context, a few programs and tens of megabytes of the GPU's memory. Until then the
 // worker only loads what the figure will need (the scene's module, the glyph atlas), so that it starts at once.
 //
@@ -15,6 +15,10 @@
 // card), a shader does not compile, or a lost context does not come back, the figure draws its 2D picture instead
 // (options.onFallback). Whatever takes over goes on where the figure was: with its controls as they are at that moment
 // (options.init), and with what the scene had reached, if it could still say so (its state()).
+//
+// A scene that takes a moment to start (options.still: it loads its models, once the reader is near) has a picture of its first
+// frame (javascripts/stills/, made by scripts/stills.mjs) in its place until it is there; then it fades in over the picture.
+// What the reader does meanwhile waits in the queue.
 //
 // Everything ends with the page view: the worker is terminated, and the observers and listeners are removed.
 import { onPageEnd, pageSignal } from '../../page';
@@ -32,6 +36,9 @@ function setting(key) {
     return null;
   }
 }
+
+// Below this width (CSS pixels) a scene's still picture is the narrow one.
+const NARROW = 520;
 
 // Off in production: introai-gl-debug = 1 in localStorage records the worker's frame times (window.IntroAI.gl);
 // introai-gl-mode = page draws on the page's thread instead of the worker, to compare the two; introai-gl-software = 1
@@ -72,13 +79,16 @@ function current() {
     { signal });
 
   if (DEBUG) {
+    // (Those that have a renderer: a figure gets its own when the reader comes near it.)
+    const drawn = () => [...state.figures.values()].filter(figure => figure.mode !== 'none');
+
     window.IntroAI = window.IntroAI || {};
     window.IntroAI.gl = {
       // The frame times that each figure's renderer recorded: [{ id, renderer, interval, cpu, gpu, ... }].
-      report: () => Promise.all([...state.figures.values()].map(figure => request(state, figure, 'report'))),
-      reset: () => state.figures.forEach(figure => figure.post({ type: 'debug', id: figure.id, action: 'reset' })),
+      report: () => Promise.all(drawn().map(figure => request(state, figure, 'report'))),
+      reset: () => drawn().forEach(figure => figure.post({ type: 'debug', id: figure.id, action: 'reset' })),
       // Loses every figure's WebGL context and restores it after so many milliseconds (500), to try the recovery.
-      lose: after => state.figures.forEach(figure => figure.post({ type: 'debug', id: figure.id, action: 'lose', after })),
+      lose: after => drawn().forEach(figure => figure.post({ type: 'debug', id: figure.id, action: 'lose', after })),
       modes: () => [...state.figures.values()].map(figure => figure.mode),
     };
   }
@@ -119,7 +129,8 @@ function workerOf(state) {
 
     worker.onmessage = event => deliver(state, event.data);
     // The worker did not start (an old browser without module workers, or the file is missing), or something in it
-    // broke: its figures move to the page. It is stopped, or it would go on drawing them too.
+    // broke: its figures move to the page, and those that start later start there. It is stopped, or it would go on
+    // drawing them too.
     worker.onerror = event => {
       event.preventDefault();
       state.broken = true;
@@ -154,7 +165,7 @@ function fontUrl() {
   return link ? link.href : '';
 }
 
-// Builds a 3D figure in `stage` (a .vz-stage): options are { scene, label, aspect, minHeight, maxHeight, init,
+// Builds a 3D figure in `stage` (a .vz-stage): options are { scene, label, aspect, minHeight, maxHeight, init, still,
 // colors, dark, onMessage, onFallback }. Returns { send(message), theme(colors, dark) }. options.init is what the scene
 // starts with, or a function that returns it: it is asked each time a scene is made, also when another one failed.
 export function attach(stage, options) {
@@ -167,6 +178,8 @@ export function attach(stage, options) {
   let colors = options.colors;
   let dark = options.dark;
   let queue = [];
+  let still = null;
+  let clearing = 0;
   // What the last scene had reached when it failed.
   let kept = null;
 
@@ -180,6 +193,26 @@ export function attach(stage, options) {
   };
 
   state.figures.set(id, figure);
+
+  // The picture of the first frame: of this theme, and of a narrow or a wide scene.
+  function picture() {
+    const place = `../stills/${options.still}-${dark ? 'dark' : 'light'}${size.width < NARROW ? '-narrow' : ''}.webp`;
+    const { href } = new URL(place, BASE);
+
+    still.style.height = `${size.height}px`;
+
+    if (still.src !== href) {
+      still.src = href;
+    }
+  }
+
+  function clear() {
+    if (still) {
+      still.remove();
+      stage.classList.remove('is-waiting');
+      still = null;
+    }
+  }
 
   function makeCanvas() {
     const next = document.createElement('canvas');
@@ -212,6 +245,11 @@ export function attach(stage, options) {
 
     canvas.style.height = `${height}px`;
     size = { width, height };
+
+    if (still) {
+      picture();
+    }
+
     figure.post({ type: 'resize', id, width, height, ratio: Math.min(2, window.devicePixelRatio || 1) });
   }
 
@@ -258,6 +296,8 @@ export function attach(stage, options) {
   function onPage(replace = true) {
     figure.mode = 'page';
     figure.post = queued;
+    // (The picture of the first frame stays, if it is still there, until this scene has drawn its own.)
+    clearTimeout(clearing);
 
     if (replace) {
       makeCanvas();
@@ -285,6 +325,7 @@ export function attach(stage, options) {
     figure.mode = 'flat';
     figure.post = () => {};
     stop();
+    clear();
     canvas.remove();
     stage.classList.remove('vz-gl');
     state.figures.delete(id);
@@ -294,9 +335,12 @@ export function attach(stage, options) {
   function receive(message) {
     if (message.type === 'ready') {
       canvas.classList.add('is-ready');
+      // (Once the canvas has faded in: _viz3d.scss.)
+      clearing = setTimeout(clear, 700);
     } else if (message.type === 'lost') {
       // A canvas without its context is blank or black: the stage's own colour until there is a picture again.
       canvas.classList.remove('is-ready');
+      clearTimeout(clearing);
     } else if (message.type === 'scene') {
       options.onMessage(message.message);
     } else if (message.type === 'fail') {
@@ -360,8 +404,11 @@ export function attach(stage, options) {
       event.preventDefault();
 
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1);
+      const rect = target.getBoundingClientRect();
 
-      figure.post({ type: 'input', id, kind: 'wheel', delta, t: event.timeStamp });
+      figure.post({
+        type: 'input', id, kind: 'wheel', delta, x: event.clientX - rect.left, y: event.clientY - rect.top, t: event.timeStamp,
+      });
     }, { ...on, passive: false });
 
     target.addEventListener('keydown', event => {
@@ -376,6 +423,15 @@ export function attach(stage, options) {
     if (listeners) {
       listeners.abort();
     }
+  }
+
+  if (options.still) {
+    still = document.createElement('img');
+    still.className = 'vz-gl__still';
+    still.alt = '';
+    still.loading = 'lazy';
+    stage.classList.add('is-waiting');
+    stage.append(still);
   }
 
   figure.post = queued;
@@ -449,6 +505,11 @@ export function attach(stage, options) {
     theme(nextColors, nextDark) {
       colors = nextColors;
       dark = nextDark;
+
+      if (still) {
+        picture();
+      }
+
       figure.post({ type: 'theme', id, colors, dark });
     },
   };

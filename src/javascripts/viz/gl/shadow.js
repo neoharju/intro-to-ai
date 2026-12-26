@@ -5,8 +5,9 @@
 // sampler objects let one texture be both.
 //
 // The light is fixed to the scene, not to the camera, so the map is redrawn only when something in it has moved
-// (the scene says so); turning the view costs nothing here. make() makes the map and release() gives it back, for a
-// figure that has left the screen (engine.js).
+// (the scene says so); turning the view costs nothing here. What never moves (trees, stones) can be drawn into a map of its
+// own, once, from which every later one begins: begin(true) for that, then begin(false, true) and only what moves. make() makes
+// the map and release() gives both back, for a figure that has left the screen (engine.js).
 import { createFramebuffer, createTexture } from './gpu';
 import { lookAt, multiply, ortho, mat4 } from './math';
 
@@ -14,8 +15,13 @@ import { lookAt, multiply, ortho, mat4 } from './math';
 const LIGHT_SIZE = 0.075;
 
 export function createShadows(gl, size) {
+  const map = () => createTexture(gl, {
+    width: size, height: size, internalFormat: gl.DEPTH_COMPONENT24, format: gl.DEPTH_COMPONENT, type: gl.UNSIGNED_INT, filter: gl.NEAREST,
+  });
   let texture = null;
   let framebuffer = null;
+  // The map of what never moves, made when it is first asked for: { texture, framebuffer }.
+  let settled = null;
   const compare = gl.createSampler();
   const raw = gl.createSampler();
   const view = mat4();
@@ -53,20 +59,24 @@ export function createShadows(gl, size) {
       return false;
     }
 
-    texture = createTexture(gl, {
-      width: size, height: size, internalFormat: gl.DEPTH_COMPONENT24, format: gl.DEPTH_COMPONENT, type: gl.UNSIGNED_INT, filter: gl.NEAREST,
-    });
+    // (On a unit that no program of a scene reads.)
+    gl.activeTexture(gl.TEXTURE15);
+    texture = map();
     framebuffer = createFramebuffer(gl, null, texture);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     shadows.ok = Boolean(framebuffer);
 
     return true;
   }
 
   function release() {
-    gl.deleteFramebuffer(framebuffer);
-    gl.deleteTexture(texture);
+    [{ texture, framebuffer }, settled || {}].forEach(one => {
+      gl.deleteFramebuffer(one.framebuffer || null);
+      gl.deleteTexture(one.texture || null);
+    });
     texture = null;
     framebuffer = null;
+    settled = null;
     shadows.ok = false;
   }
 
@@ -88,12 +98,28 @@ export function createShadows(gl, size) {
     shadows.penumbra = ((far - near) * LIGHT_SIZE) / shadows.texel;
   }
 
-  function begin() {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  // Begins to draw into the map (`still`: into that of what never moves), an empty one or a copy of what never moves (`onto`).
+  function begin(still = false, onto = false) {
+    if (still && !settled) {
+      gl.activeTexture(gl.TEXTURE15);
+      settled = { texture: map() };
+      settled.framebuffer = createFramebuffer(gl, null, settled.texture);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, still ? settled.framebuffer : framebuffer);
     gl.viewport(0, 0, size, size);
     gl.depthMask(true);
-    gl.clearDepth(1);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
+
+    if (onto) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, settled.framebuffer);
+      gl.blitFramebuffer(0, 0, size, size, 0, 0, size, size, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    } else {
+      gl.clearDepth(1);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+    }
+
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     // A slope-scaled offset keeps lit surfaces from shadowing themselves (acne).

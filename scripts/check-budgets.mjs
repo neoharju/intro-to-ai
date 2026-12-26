@@ -8,7 +8,7 @@
 //
 //   npm run budgets
 //   npm run budgets -- --root=_site
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -66,12 +66,21 @@ const WEEK = 15.5 * KB;
 const WEEK_LIMITS = { 7: 18 * KB };
 const CHUNKS = 12 * KB;
 // The scenes of the 3D figures and the engine's code they share with worker.js (javascripts/gl/chunks/), each loaded
-// in the worker when its figure is built. Raised from 30 kB: the search of Week 1 (a board that is searched and drawn
-// on, its path as a lit tube, 8.2 kB with its shaders), the race of Week 7's specification gaming (a track with a
-// kart and the values of the plan, 9.4 kB with specgaming-core.js), and the scenes of Week 3's logistic regression
-// and Week 7's model collapse (13.4 kB, with their models in logreg-core.js and collapse-core.js), never part of a
-// first visit.
-const GL_CHUNKS = 62 * KB;
+// in the worker when its figure is built, never part of a first visit. About half of it is the river crossing of Week 1
+// (scenes/river.js: 83 kB): the water's simulation, reflection, refraction and caustics, the mist and its light, the
+// banks with their oaks, meadow and stones, the coats of hair, and the characters' moves, from stepping into the boat to
+// a losing meal. The others take 4 to 9 kB each with their shaders: the search of Week 1, Week 3's logistic regression,
+// Week 4's network, Week 6's Q-learning, boids and dead reckoning, the race and the model collapse of Week 7. Lowered
+// from 172 kB: the river's characters are sculpted when the site is built, not in the reader's browser
+// (scripts/models.mjs), and the shaders are sent without their comments (scripts/shaders.mjs).
+const GL_CHUNKS = 160 * KB;
+// What that makes (javascripts/models/): the wolf, the goat, the cabbage and the farmer, their meshes, their hair's roots
+// and the shade of their creases, packed; about 660 kB in all, sent as they are, since they do not compress further.
+// They are loaded with the river's scene, when the reader is near it, and kept by the service worker.
+const GL_MODELS = 720 * KB;
+// The first frame of a scene that takes a moment to start (javascripts/stills/, npm run stills), of which a reader loads
+// one: a theme, wide or narrow.
+const GL_STILL = 80 * KB;
 // Everything a week loads the first time (theme.js, hero.js, the stylesheets and the modules with their
 // chunks; not KaTeX and highlight.js, which the published site does without). Raised from 75 kB: the header's
 // rolling text and the intro of the first page of a visit (hero-text.js, hero.js, _hero.scss: 4.6 kB). Raised
@@ -138,6 +147,19 @@ for (const chunk of glChunks) {
 
 over('javascripts/gl/chunks/*', glTotal, GL_CHUNKS);
 
+// (These are sent as they are: their size is what a reader loads.)
+async function sizeOf(folder) {
+  const names = await readdir(path.join(root, 'javascripts', folder)).catch(() => []);
+
+  return Promise.all(names.map(async name => [`javascripts/${folder}/${name}`, (await stat(path.join(root, 'javascripts', folder, name))).size]));
+}
+
+const models = await sizeOf('models');
+const modelTotal = models.reduce((sum, [, size]) => sum + size, 0);
+
+over('javascripts/models/*', modelTotal, GL_MODELS);
+(await sizeOf('stills')).forEach(([file, size]) => over(file, size, GL_STILL));
+
 for (const week of [1, 2, 3, 4, 5, 6, 7]) {
   over(`javascripts/week${week}.js`, await gzipped(`javascripts/week${week}.js`), WEEK_LIMITS[week] || WEEK);
 }
@@ -184,4 +206,5 @@ if (problems.length) {
 
 console.log(`Every file is within its budget (main.js ${(sizes.get('javascripts/main.js') / KB).toFixed(1)} kB, main.css `
   + `${(sizes.get('stylesheets/main.css') / KB).toFixed(1)} kB, chunks ${(chunkTotal / KB).toFixed(1)} kB, the longest page `
-  + `${(Math.max(...Object.keys(site.pages).map(page => sizes.get(page))) / KB).toFixed(1)} kB, compressed).`);
+  + `${(Math.max(...Object.keys(site.pages).map(page => sizes.get(page))) / KB).toFixed(1)} kB, compressed; the 3D scenes `
+  + `${(glTotal / KB).toFixed(1)} kB, compressed, and their models ${(modelTotal / KB).toFixed(1)} kB).`);

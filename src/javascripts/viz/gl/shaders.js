@@ -2,6 +2,7 @@
 //
 //   HEADER    the version and precisions;
 //   FRAME     the block of uniforms that the engine fills once a frame (camera, lights, studio, shadows);
+//   SKY       the studio's diffuse light on a surface (part of LIGHTING; for vertex shaders that light what they make);
 //   LIGHTING  the material model and the lights: a GGX specular lobe on a soft diffuse, lit by a key light with
 //             soft shadows (PCSS), up to four point lights and a studio environment of spherical Gaussians;
 //   OUTPUT    how a colour is written into the HDR target.
@@ -21,8 +22,8 @@ precision highp sampler2D;
 precision highp sampler2DShadow;
 `;
 
-// std140: four matrices and 38 vectors, 864 bytes (engine.js writes it in this order).
-export const FRAME_FLOATS = 4 * 16 + 38 * 4;
+// std140: four matrices and 39 vectors, 880 bytes (engine.js writes it in this order).
+export const FRAME_FLOATS = 4 * 16 + 39 * 4;
 
 export const FRAME = `
 layout(std140) uniform Frame {
@@ -46,7 +47,18 @@ layout(std140) uniform Frame {
   vec4 uMisc;         // x: exposure, y: 1 under reduced motion, z: normal offset of the shadow lookup
                       // (world units), w: unused
   vec4 uSH[9];        // the studio's diffuse light as nine spherical harmonics (environment.js), ready to sum
+  vec4 uMist;         // the mist (mist.js): x: how far from the eye it begins, y: 1 / its depth, z: its cells along that,
+                      // w: 1 in the passes that see it
 };
+`;
+
+// The irradiance of the studio on a surface of normal n, from its spherical harmonics.
+export const SKY = `
+vec3 irradiance(vec3 n) {
+  return max(uSH[0].rgb + uSH[1].rgb * n.y + uSH[2].rgb * n.z + uSH[3].rgb * n.x + uSH[4].rgb * (n.x * n.y)
+    + uSH[5].rgb * (n.y * n.z) + uSH[6].rgb * (3.0 * n.z * n.z - 1.0) + uSH[7].rgb * (n.x * n.z)
+    + uSH[8].rgb * (n.x * n.x - n.y * n.y), vec3(0.0));
+}
 `;
 
 export const LIGHTING = `
@@ -92,13 +104,10 @@ vec2 envBRDF(float roughness, float NoV) {
   return vec2(-1.04, 1.04) * a004 + r.zw;
 }
 
-// The irradiance of the studio on a surface of normal n, from its spherical harmonics.
-vec3 irradiance(vec3 n) {
-  return max(uSH[0].rgb + uSH[1].rgb * n.y + uSH[2].rgb * n.z + uSH[3].rgb * n.x + uSH[4].rgb * (n.x * n.y)
-    + uSH[5].rgb * (n.y * n.z) + uSH[6].rgb * (3.0 * n.z * n.z - 1.0) + uSH[7].rgb * (n.x * n.z)
-    + uSH[8].rgb * (n.x * n.x - n.y * n.y), vec3(0.0));
-}
+// How much of the studio a surface mirrors: a skin may lower it where something stands in the way of the reflection.
+float mirrored = 1.0;
 
+${SKY}
 // The integral of a lobe times a normalized Gaussian of sharpness s2 around r.
 vec3 sgFiltered(vec4 lobe, vec3 amplitude, vec3 r, float s2) {
   float m = length(lobe.w * lobe.xyz + s2 * r);
@@ -112,57 +121,66 @@ vec3 sgFiltered(vec4 lobe, vec3 amplitude, vec3 r, float s2) {
 uniform sampler2DShadow uShadowMap;
 uniform sampler2D uShadowDepth;
 
-const vec2 DISK[16] = vec2[16](
-  vec2(-0.94201624, -0.39906216), vec2(0.94558609, -0.76890725), vec2(-0.09418410, -0.92938870),
-  vec2(0.34495938, 0.29387760), vec2(-0.91588581, 0.45771432), vec2(-0.81544232, -0.87912464),
-  vec2(-0.38277543, 0.27676845), vec2(0.97484398, 0.75648379), vec2(0.44323325, -0.97511554),
-  vec2(0.53742981, -0.47373420), vec2(-0.26496911, -0.41893023), vec2(0.79197514, 0.19090188),
-  vec2(-0.24188840, 0.99706507), vec2(-0.81409955, 0.91437590), vec2(0.19984126, 0.78641367),
-  vec2(0.14383161, -0.14100790));
+// Where on the disc of the filter the samples lie: chosen so that, for the edge of a shade in any direction and at any distance,
+// the share of them beyond it is as near as can be to the share of the disc, and so changes little as the pixels turn them.
+const vec2 SEEK[6] = vec2[6](
+  vec2(-0.0252, -0.0155), vec2(0.7248, -0.0442), vec2(-0.5478, 0.4805), vec2(0.1965, -0.7036), vec2(0.2782, 0.6777), vec2(-0.6234, -0.3945));
+const vec2 TAPS[12] = vec2[12](
+  vec2(-0.1052, -0.2533), vec2(0.2919, 0.0769), vec2(-0.1983, 0.2527), vec2(-0.7189, -0.1712), vec2(0.4815, -0.5627), vec2(0.2485, 0.7057),
+  vec2(0.0382, -0.7828), vec2(0.7691, -0.1549), vec2(-0.4847, -0.6211), vec2(-0.7183, 0.3448), vec2(0.6826, 0.4120), vec2(-0.2808, 0.7482));
 
+// The mean of a value over the four pixels of a quad (Penner's way: a derivative is the difference of two of them, so what only one
+// of the two gives is heard by the other). A driver may take the derivatives of all four from one row and one column of the
+// quad: then it is the mean of the three pixels that lie on these. Either way all four get the same.
+vec2 shared(vec2 x) {
+  vec2 at = mod(floor(gl_FragCoord.xy), 2.0);
+  vec2 way = vec2(dFdx(at.x), dFdy(at.y));
+  // The two pixels of the row that is heard, and which row it is; then for each pixel the sum of its row if it is that one, and
+  // else only its own.
+  vec3 first = -way.x * dFdx(vec3(x, at.y) * (1.0 - at.x));
+  vec2 second = way.x * dFdx(x * at.x);
+  vec3 row = abs(first.z - at.y) < 0.5 ? vec3(first.xy + second, 2.0) : vec3(x, 1.0);
+  vec3 all = way.y * (dFdy(row * at.y) - dFdy(row * (1.0 - at.y)));
+
+  return all.xy / all.z;
+}
+
+// The four pixels of a quad turn their samples to angles about a quarter of a circle apart, and each takes the mean of what all
+// four have found: four times the samples, and wide penumbras without a pattern of dots.
 float shadowAt(vec3 position, vec3 normal) {
-  if (uShadow.z < 0.5) {
-    return 1.0;
-  }
-
-  vec3 lit = position + normal * uMisc.z;
-  vec4 clip = uLightViewProj * vec4(lit, 1.0);
+  vec4 clip = uLightViewProj * vec4(position + normal * uMisc.z, 1.0);
   vec3 coord = clip.xyz / clip.w * 0.5 + 0.5;
-
-  if (coord.x <= 0.0 || coord.y <= 0.0 || coord.x >= 1.0 || coord.y >= 1.0 || coord.z >= 1.0) {
-    return 1.0;
-  }
-
+  bool within = uShadow.z > 0.5 && all(greaterThan(coord.xy, vec2(0.0))) && all(lessThan(coord, vec3(1.0)));
   float depth = coord.z - uShadow.y;
   float angle = ign(gl_FragCoord.xy) * 6.2831853;
   mat2 spin = mat2(cos(angle), sin(angle), -sin(angle), cos(angle));
-  float search = 14.0 * uShadow.x;
-  float blockers = 0.0;
-  float sum = 0.0;
+  // How many blockers there are, and the sum of their depths.
+  vec2 found = vec2(0.0);
+  float light = 1.0;
 
-  // The search for blockers: six taps; none means the point is lit, and nothing more is read.
-  for (int i = 0; i < 6; i++) {
-    float d = texture(uShadowDepth, coord.xy + spin * DISK[i * 2 + 1] * search).r;
+  // The search for blockers: six taps; none in the whole quad means that it is lit, and nothing more is read.
+  if (within) {
+    for (int i = 0; i < 6; i++) {
+      float d = texture(uShadowDepth, coord.xy + spin * SEEK[i] * 18.0 * uShadow.x).r;
 
-    if (d < depth) {
-      blockers += 1.0;
-      sum += d;
+      found += d < depth ? vec2(1.0, d) : vec2(0.0);
     }
   }
 
-  if (blockers < 0.5) {
-    return 1.0;
-  }
-
-  float penumbra = clamp((depth - sum / blockers) * uLightColor.w, 1.2, 16.0) * uShadow.x;
-  float light = 0.0;
+  found = shared(found);
 
   // Twelve filtered taps (each a bilinear 2x2 comparison), turned per pixel.
-  for (int i = 0; i < 12; i++) {
-    light += texture(uShadowMap, vec3(coord.xy + spin * DISK[i] * penumbra, depth));
+  if (within && found.x > 0.1) {
+    float penumbra = clamp((depth - found.y / found.x) * uLightColor.w * 1.25, 1.4, 20.0) * uShadow.x;
+
+    light = 0.0;
+
+    for (int i = 0; i < 12; i++) {
+      light += texture(uShadowMap, vec3(coord.xy + spin * TAPS[i] * penumbra, depth)) / 12.0;
+    }
   }
 
-  return light / 12.0;
+  return clamp(shared(vec2(light)).x, 0.0, 1.0);
 }
 
 // The light of one direction (the key light or a point light) on the material: a soft diffuse (wrapped a little
@@ -220,7 +238,7 @@ vec3 shade(Material m, vec3 position, vec3 n, vec3 v, float shadow) {
   float specularAo = clamp(pow(NoV + m.ao, exp2(-16.0 * a - 1.0)) - 1.0 + m.ao, 0.0, 1.0);
 
   color += irradiance(n) * m.albedo * (1.0 - m.metalness) / PI * m.ao;
-  color += radiance * (f0 * ab.x + ab.y) * specularAo;
+  color += radiance * (f0 * ab.x + ab.y) * specularAo * mirrored;
 
   float distance = length(uCamera.xyz - position);
 
@@ -236,12 +254,67 @@ vec3 toLinear(vec3 c) {
 // The HDR target is multisampled, and the resolve averages its samples before tone mapping: an edge between a
 // bright and a dark surface would average to bright and stay jagged after it. So every colour is written
 // compressed, c / (1 + max(c)) (Karis), and the post-processing undoes it after the resolve (post.js).
+//
+// In a scene with a mist (mist.js) every surface is seen through what of it lies in front of it: the light that comes from the
+// mist up to there, and the share of the surface's own that comes through, looked up at the pixel and at its distance. (What
+// only adds light is written with writeBare.) The land of a scene ends somewhere: there it is written with writeFading, and
+// dissolves into what is seen where there is nothing.
 export const OUTPUT = `
 layout(location = 0) out vec4 outColor;
 
-void writeColor(vec3 color, float alpha) {
+#ifdef MIST
+uniform highp sampler3D uAir;
+
+vec3 throughMist(vec3 color) {
+  if (uMist.w < 0.5) {
+    return color;
+  }
+
+  float deep = (1.0 / gl_FragCoord.w - uMist.x) * uMist.y;
+
+  // (In front of where the mist begins there is none.)
+  if (deep <= 0.0) {
+    return color;
+  }
+
+  vec4 mist = textureLod(uAir, vec3(gl_FragCoord.xy * uViewport.zw, deep - 0.5 / uMist.z), 0.0);
+
+  mist = mix(vec4(0.0, 0.0, 0.0, 1.0), mist, clamp(deep * uMist.z, 0.0, 1.0));
+
+  return color * mist.a + mist.rgb;
+}
+#endif
+
+void writeBare(vec3 color, float alpha) {
   color = max(color, vec3(0.0));
   outColor = vec4(color / (1.0 + max(max(color.r, color.g), color.b)), alpha);
+}
+
+void writeColor(vec3 color, float alpha) {
+#ifdef MIST
+  color = throughMist(color);
+#endif
+  writeBare(color, alpha);
+}
+
+// What is seen where there is nothing: the page's colour, behind all of the mist.
+vec3 nothing() {
+#ifdef MIST
+  if (uMist.w > 0.5) {
+    vec4 mist = textureLod(uAir, vec3(gl_FragCoord.xy * uViewport.zw, 1.0), 0.0);
+
+    return uBackdrop.rgb * mist.a + mist.rgb;
+  }
+#endif
+  return uFog.rgb;
+}
+
+// (there: how much is left of the surface, from 0 to 1.)
+void writeFading(vec3 color, float there, float alpha) {
+#ifdef MIST
+  color = throughMist(color);
+#endif
+  writeBare(there < 1.0 ? mix(nothing(), color, there) : color, alpha);
 }
 `;
 

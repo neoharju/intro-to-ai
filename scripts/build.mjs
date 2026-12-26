@@ -15,6 +15,9 @@ import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import * as sass from 'sass';
 
+import { modelsPlugin } from './models.mjs';
+import { shadersPlugin } from './shaders.mjs';
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const watch = process.argv.includes('--watch');
 
@@ -111,8 +114,9 @@ const modules = {
 
 // The engine of the 3D figures (src/javascripts/viz/gl/), loaded only when a 3D figure is about to be built: host.js
 // on the page (viz/gl/mount.js imports it), worker.js in the module worker that host.js starts (or on the page,
-// where workers cannot draw), and each scene, in javascripts/gl/chunks/, when its figure needs it. None of it is in
-// what a week loads at first.
+// where workers cannot draw), and each scene, in javascripts/gl/chunks/, when its figure needs it, with the models it
+// loads, in javascripts/models/ (models.mjs), and its shaders without their comments (shaders.mjs). None of it is in what a
+// week loads at first.
 const gl = {
   ...shared,
   entryPoints: {
@@ -122,6 +126,7 @@ const gl = {
   format: 'esm',
   splitting: true,
   chunkNames: 'javascripts/gl/chunks/[name]-[hash]',
+  plugins: [modelsPlugin, shadersPlugin],
 };
 
 // The notices name the version of every npm package that the built files contain, and repeat its license file. Both are

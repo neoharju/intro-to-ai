@@ -221,13 +221,14 @@ export function createSession(random = Math.random) {
     session.budget = 0;
   }
 
-  // Moves at the speed of the controls for `dt` milliseconds (at most 400 moves at once); returns how many.
+  // Moves at the speed of the controls for `dt` milliseconds (at most 1000 moves at once: a second at the highest speed);
+  // returns how many.
   function advance(dt) {
     let steps = 0;
 
     session.budget += (dt / 1000) * MOVES_PER_SECOND[session.params.speed - 1];
 
-    while (session.budget >= 1 && steps < 400) {
+    while (session.budget >= 1 && steps < 1000) {
       session.budget -= 1;
       steps += 1;
       move();

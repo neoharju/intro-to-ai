@@ -13,9 +13,16 @@
 // A frame is drawn only when something changed (the camera moves or sways, the scene is running, the size or the
 // theme changed): a figure at rest under reduced motion costs nothing.
 //
-// The resolution of the scene follows the time the GPU takes: when frames take more than 85 % of the screen's
-// interval, the scene is rendered at a lower scale (down to half, and scaled up by the composite), and back up when
-// there is room again.
+// The picture is always the same, however busy the computer is: nothing of it is given up for speed. And the scene keeps real
+// time: it moves on by the time that has passed since the last frame, up to a second, so that a late one does not slow it down.
+//
+// A scene with water sets engine.reflection (its height, and where it lies): before the colour pass the scene is drawn again,
+// mirrored in the water and only as far as the water can show it, at half the resolution, into a texture on unit 2 that the
+// water samples at its own pixel (mirror.js; scene.draw('reflection')).
+//
+// What makes it fast is that nothing is drawn that cannot be seen: engine.sees tells a scene whether any of a ball lies in what the
+// pass at hand shows; and what of a scene never moves can be left to settled(), which draws it into the shadow map once (and again
+// after engine.shadowsMoved(true)).
 //
 // The context can be lost at any moment (the GPU was reset, or the browser reclaimed it), also before the first frame.
 // The page then hides the canvas, which would turn black; once the context is back, everything on the GPU is made again
@@ -25,22 +32,30 @@ import { createCamera } from './camera';
 import { studio as makeStudio } from './environment';
 import { createMesh, createProgram, drawMesh, finishProgram } from './gpu';
 import { quad } from './geometry';
+import { createMirror } from './mirror';
+import { MIST_UNIT } from './mist';
 import { createPost } from './post';
 import { createShadows } from './shadow';
+import { sides, within } from './sight';
 import { FRAME, FRAME_FLOATS, HEADER, LIGHTING, OUTPUT, SHADOW_FRAGMENT } from './shaders';
 import { createText } from './text';
 import { isSoftware, rendererName } from '../../renderer-name';
 
-// Texture units: post-processing uses 0 and 1, the scenes 2 to 4, the glyph atlas 5, the shadow map 6 and 7.
+// Texture units: post-processing uses 0 and 1, the scenes 2 to 4 (2 is the reflection, when a scene has one) and 8
+// and up, the glyph atlas 5, the shadow map 6 and 7.
 const SHADOW_UNITS = { uShadowMap: 6, uShadowDepth: 7 };
 const DEBUG_FRAMES = 4096;
 // The cadence cap, as for the header (hero-render.js): a frame is drawn no sooner than GAP after the last one, so
 // a screen of up to 100 Hz gets every frame and a faster one every second (third, fourth) frame: 60 to 100 frames
 // a second. Everything moves by time, not by frame, so the cap changes no speed.
 const GAP = 9.2;
-// At most this many pixels in the scene's target (about 1920 x 1250): a very large canvas at a high pixel ratio
-// renders at a lower scale and is scaled up by the composite.
+// At most this many pixels in the scene's target (about 1920 x 1250): a very large canvas at a high pixel ratio is drawn smaller,
+// and scaled up by the composite.
 const MAX_PIXELS = 2.4e6;
+// The scene moves on by this much at most from one frame to the next (ms): what takes longer was a pause, more often than not.
+const LONGEST = 1000;
+// The corners of the picture.
+const SCREEN = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 // How long a lost context has to come back while the figure is on screen. After a reset of the GPU the browser tries
 // again about once a second; one that it took because the page has too many does not come back by itself.
 const RESTORE_WAIT = 5000;
@@ -67,8 +82,9 @@ in vec3 vWorld;
 void main() {
   vec2 q = abs(vWorld.xz - uFootprint.xy) - uFootprint.zw;
   float outside = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-  // Shadows reach only so far from what stands on the floor: beyond, the floor is lit without asking.
-  float shadow = outside > uFootprint2.z ? 1.0 : mix(1.0, shadowAt(vWorld, vec3(0.0, 1.0, 0.0)), uShadow.w);
+  // Shadows reach only so far from what stands on the floor: beyond, the floor is lit without asking (a quad of pixels at a time, for
+  // its four share what they find).
+  float shadow = shared(vec2(outside)).x > uFootprint2.z ? 1.0 : mix(1.0, shadowAt(vWorld, vec3(0.0, 1.0, 0.0)), uShadow.w);
   float contact = 1.0 - uFootprint2.x * exp(-max(outside, 0.0) / uFootprint2.y);
   vec2 d = vWorld.xz - uFootprint.xy;
   float pool = 1.0 + uFloor.z * exp(-dot(d, d) / (uFloor.y * uFloor.y));
@@ -117,20 +133,23 @@ export function createEngine(canvas, options, post) {
     intervals: new Float32Array(DEBUG_FRAMES), cpu: new Float32Array(DEBUG_FRAMES), gpu: new Float32Array(DEBUG_FRAMES),
     draws: new Float32Array(DEBUG_FRAMES), count: 0, gpuCount: 0, drawCalls: 0,
   } : null;
-  // A ring of timer queries, reused: one in flight per frame, read a few frames later.
+  // A ring of timer queries, for the debug report only: one in flight per frame, read a few frames later.
   const queries = [];
+  // The programs that are still being compiled, and what is to be drawn once when they are there (program, link and once below).
   const pending = [];
+  const paintings = [];
   const settings = { exposure: 1, bloom: 0, vignette: 0, seed: 0 };
   // The figure's messages that arrive while the scene's module is still loading.
   const early = [];
-  // The scene's module, the glyph atlas and what the scene starts with, once they are there.
+  // The scene's module, what it has loaded, the glyph atlas and what the scene starts with, once they are there.
   let parts = null;
   let gpu = null;
   let scene = null;
   let camera = null;
   let text = null;
-  // The page's colours that the scene wears.
+  // The page's colours that the scene wears, and the setting for reduced motion that it goes by.
   let dressed = null;
+  let calm = false;
   // How often the GPU's side was built: a build that a lost context has overtaken goes no further.
   let builds = 0;
   let lost = false;
@@ -145,20 +164,20 @@ export function createEngine(canvas, options, post) {
   let visible = false;
   let dirty = true;
   let shadowsDirty = true;
+  let settledDirty = true;
+  // The planes within which lies what can be seen in the pass that is being drawn.
+  let sight = [];
+  // Whether the frame's uniforms have been written since the GPU's side was made.
+  let written = false;
   let last = 0;
   let width = Math.max(1, options.width);
   let height = Math.max(1, options.height);
   let ratio = options.ratio || 1;
-  let scale = 1;
   let drawn = 0;
   let renderWidth = 1;
   let renderHeight = 1;
   let studio = null;
-  // The screen's interval between frames, and how loaded the GPU is (an average of its time over that interval).
-  let interval = 1000 / 60;
-  let load = 0;
-  let slow = 0;
-  let fast = 0;
+  // Whether the last frame asked for one right after it.
   let continuous = false;
   let queryHead = 0;
   let queryTail = 0;
@@ -182,7 +201,7 @@ export function createEngine(canvas, options, post) {
     width,
     height,
     ratio,
-    // The size of the scene's target in pixels (the canvas's, times the resolution scale).
+    // The size of the scene's target in pixels (the canvas's, but for a very large one).
     renderWidth: 1,
     renderHeight: 1,
     // What the scene stands on, and what the shadow map must cover (the scene sets them).
@@ -192,16 +211,30 @@ export function createEngine(canvas, options, post) {
     lightCount: 0,
     // The density of the distance haze (shaders.js, shade): 0 for none.
     fog: 0,
+    // A plane of water to reflect the scene in, or null: { height, area: [x0, z0, x1, z1], swell: how far its waves rise and fall,
+    // bend: how far they bend the image, in parts of the picture }; and whether the reflection of this frame was drawn (false
+    // if there is no water in the picture, or the driver cannot render to the texture: the water then reflects only the studio).
+    reflection: null,
+    reflected: false,
+    // By how much time this frame moves the scene on (s).
+    passed: 0,
+    // The mist that the scene stands in (mist.js), or null: a scene that has one sets it before it makes its programs.
+    mist: null,
     program,
+    link,
+    once: paint => paintings.push(paint),
     mesh: (geometry, instances) => createMesh(gl, geometry, instances),
     send: message => post({ type: 'scene', id, message }),
     redraw() {
       dirty = true;
       options.schedule();
     },
-    shadowsMoved() {
+    shadowsMoved(all = false) {
       shadowsDirty = true;
+      settledDirty = settledDirty || all;
     },
+    // Whether any of a ball (its middle, its radius) can be seen in the pass that is being drawn: a scene can leave out the rest.
+    sees: (x, y, z, r) => within(sight, x, y, z, r),
     // Draws the floor, for a scene that says it does so itself (scene.drawsFloor): after its opaque meshes, and before
     // what it blends over them. The floor's soft shadows are the dearest pixels of a frame, and this way they are
     // worked out only where the floor is seen. (Where a mesh stands on it, the mesh is in front, as in the other
@@ -217,9 +250,10 @@ export function createEngine(canvas, options, post) {
   // A program of the scene: `vertex` and `fragment` are the scene's GLSL, put after the shared code (shaders.js).
   // With `shadow`, also its variant for the shadow pass (the vertex shader with SHADOW defined, depth only).
   function program({ vertex, fragment, samplers = {}, shadow = false }) {
-    const units = { ...samplers, ...SHADOW_UNITS };
+    const units = { ...samplers, ...SHADOW_UNITS, uAir: MIST_UNIT };
     const entry = {
-      color: createProgram(gl, `${HEADER}${FRAME}${vertex}`, `${HEADER}${FRAME}${LIGHTING}${OUTPUT}${fragment}`, units),
+      color: createProgram(gl, `${HEADER}${FRAME}${vertex}`,
+        `${HEADER}${engine.mist ? '#define MIST\n' : ''}${FRAME}${LIGHTING}${OUTPUT}${fragment}`, units),
       shadow: shadow ? createProgram(gl, `${HEADER}#define SHADOW\n${FRAME}${vertex}`, SHADOW_FRAGMENT, {}) : null,
     };
 
@@ -228,6 +262,17 @@ export function createEngine(canvas, options, post) {
     if (entry.shadow) {
       pending.push(entry.shadow);
     }
+
+    return entry;
+  }
+
+  // A program of the scene without the shared code, for what it draws into textures of its own. The worker waits for it as for
+  // the others, without standing still (compiled() below). Where such a texture never changes, the scene draws it once, in a
+  // function that it gives to engine.once(): it is called when all programs are there, before the first frame.
+  function link(vertex, fragment, samplers = {}) {
+    const entry = createProgram(gl, vertex, fragment, samplers);
+
+    pending.push(entry);
 
     return entry;
   }
@@ -245,7 +290,7 @@ export function createEngine(canvas, options, post) {
     queryHead = 0;
     queryTail = 0;
 
-    while (timer && queries.length < 4) {
+    while (debug && timer && queries.length < 4) {
       queries.push(gl.createQuery());
     }
   }
@@ -258,6 +303,7 @@ export function createEngine(canvas, options, post) {
     gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
     gl.bufferData(gl.UNIFORM_BUFFER, frame.byteLength, gl.DYNAMIC_DRAW);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo);
+    written = false;
     pending.push(floorProgram);
 
     return {
@@ -268,8 +314,19 @@ export function createEngine(canvas, options, post) {
     };
   }
 
-  // The driver refused something without which nothing can be drawn: the figure falls back. A context that is being
-  // lost refuses everything too, a moment before the browser says so; then the figure is built again when it is back.
+  // The scene's side of the GPU, and what mirrors it, if it has water.
+  function createScene(made) {
+    made.gpu();
+
+    if (engine.reflection) {
+      gpu.mirror = createMirror(gl);
+      pending.push(gpu.mirror.program);
+    }
+  }
+
+  // The driver refused something without which nothing can be drawn, or the scene broke: the figure falls back. A context
+  // that is being lost refuses everything too, a moment before the browser says so; then the figure is built again when it
+  // is back.
   function refused(reason, error) {
     const build = builds;
 
@@ -294,7 +351,7 @@ export function createEngine(canvas, options, post) {
     }
   }
 
-  // Waits for every program made so far; false (and the figure falls back) if one does not link.
+  // Waits for every program made so far; false (and the figure falls back) if one does not link. Then what is drawn once is drawn.
   function finishPrograms() {
     try {
       gpu.post.finish();
@@ -302,22 +359,15 @@ export function createEngine(canvas, options, post) {
       while (pending.length) {
         finishProgram(gl, pending.shift());
       }
-
-      return true;
     } catch (error) {
       refused('shader', error);
 
       return false;
     }
-  }
 
-  function updateRenderSize() {
-    const fit = Math.min(1, scale, Math.sqrt(MAX_PIXELS / (width * height * ratio * ratio)));
+    paintings.splice(0).forEach(paint => paint());
 
-    renderWidth = Math.max(1, Math.round(width * ratio * fit));
-    renderHeight = Math.max(1, Math.round(height * ratio * fit));
-    engine.renderWidth = renderWidth;
-    engine.renderHeight = renderHeight;
+    return true;
   }
 
   function applySize() {
@@ -327,14 +377,25 @@ export function createEngine(canvas, options, post) {
     engine.height = height;
     engine.ratio = ratio;
     camera.resize(width, height);
-    updateRenderSize();
+
+    const fit = Math.min(1, Math.sqrt(MAX_PIXELS / (width * height * ratio * ratio)));
+
+    renderWidth = Math.max(1, Math.round(width * ratio * fit));
+    renderHeight = Math.max(1, Math.round(height * ratio * fit));
+    engine.renderWidth = renderWidth;
+    engine.renderHeight = renderHeight;
   }
 
-  // What a frame is drawn into: the targets, at the size of now, and the shadow map. False (and the figure falls back)
-  // if the driver cannot make them.
+  // What a frame is drawn into: the targets, at the size of now, and the shadow map (and the mist, in a scene that has one).
+  // False (and the figure falls back) if the driver cannot make the targets.
   function makeTargets() {
     if (gpu.shadows.make()) {
       shadowsDirty = true;
+      settledDirty = true;
+    }
+
+    if (engine.mist) {
+      engine.mist.make();
     }
 
     if (gpu.post.resize(renderWidth, renderHeight)) {
@@ -354,8 +415,7 @@ export function createEngine(canvas, options, post) {
     if (!visible) {
       releaseTimer = setTimeout(() => {
         if (whole) {
-          gpu.post.release();
-          gpu.shadows.release();
+          [gpu.post, gpu.shadows, gpu.mirror, engine.mist].forEach(one => one && one.release());
         }
       }, KEEP_TARGETS);
     }
@@ -389,7 +449,64 @@ export function createEngine(canvas, options, post) {
     if (gpu && studio) {
       gpu.shadows.fit(studio.light.direction, engine.bounds.center, engine.bounds.radius);
       shadowsDirty = true;
+      settledDirty = true;
     }
+  }
+
+  // The uniforms as they are now, for what is drawn from here on. (New storage each time: the GPU may still be reading
+  // what it was given before.)
+  function sendFrame() {
+    gl.bindBuffer(gl.UNIFORM_BUFFER, gpu.ubo);
+    gl.bufferData(gl.UNIFORM_BUFFER, frame, gl.DYNAMIC_DRAW);
+  }
+
+  // The scene mirrored in the water, into the reflection's texture (mirror.js), and the frame's camera put back.
+  function drawReflection() {
+    const { mirror } = gpu;
+
+    engine.reflected = mirror.aim(camera, engine.reflection, renderWidth, renderHeight) && mirror.begin(renderWidth, renderHeight);
+
+    if (!engine.reflected) {
+      return;
+    }
+
+    frame.set(mirror.view, 0);
+    frame.set(mirror.projection, 16);
+    frame.set(mirror.viewProj, 32);
+    frame[65] = mirror.eye;
+    // (The mist is worked out for the reader's own view.)
+    frame[219] = 0;
+    sendFrame();
+    sight = mirror.planes;
+    scene.draw('reflection');
+    mirror.end();
+
+    frame.set(camera.view, 0);
+    frame.set(camera.projection, 16);
+    frame.set(camera.viewProj, 32);
+    frame[65] = camera.eye[1];
+    frame[219] = misty() ? 1 : 0;
+    sendFrame();
+  }
+
+  // The shadow map, when something in it has moved: on what never moves, where the scene can draw that by itself (settled()).
+  function drawShadows() {
+    const { shadows } = gpu;
+
+    sight = [];
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+
+    if (scene.settled && settledDirty) {
+      shadows.begin(true);
+      scene.settled();
+      settledDirty = false;
+    }
+
+    shadows.begin(false, Boolean(scene.settled));
+    scene.draw('shadow');
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    shadowsDirty = false;
   }
 
   // The shared uniforms of the frame (the layout of the Frame block in shaders.js).
@@ -416,9 +533,24 @@ export function createEngine(canvas, options, post) {
     frame[172] = floor.contact; frame[173] = floor.reach; frame[174] = floor.shadowReach; frame[175] = 0;
     frame[176] = studio.exposure; frame[177] = engine.still ? 1 : 0; frame[178] = gpu.shadows.texel * 2.5; frame[179] = 0;
     frame.set(studio.sh, 180);
-    // (New storage in every frame: the GPU may still be reading the last one's.)
-    gl.bindBuffer(gl.UNIFORM_BUFFER, gpu.ubo);
-    gl.bufferData(gl.UNIFORM_BUFFER, frame, gl.DYNAMIC_DRAW);
+    frame[219] = 0;
+
+    if (misty()) {
+      engine.mist.aim(frame, 216);
+    }
+
+    sendFrame();
+  }
+
+  const misty = () => Boolean(engine.mist && engine.mist.ok);
+
+  // Draws what the scene gives as the light sees it, through another of its cameras than the shadow map's.
+  function withLight(viewProj, draw) {
+    frame.set(viewProj, 48);
+    sendFrame();
+    draw();
+    frame.set(gpu.shadows.viewProj, 48);
+    sendFrame();
   }
 
   function drawFloor() {
@@ -430,7 +562,7 @@ export function createEngine(canvas, options, post) {
   }
 
   // GPU timer queries, read a few frames late (they are asynchronous): how long the GPU took for a frame. Returns
-  // false when all four are still in flight (that frame is not timed).
+  // false when all four are still in flight, or there are none (that frame is not timed).
   function beginQuery() {
     if (!timer || queryHead - queryTail >= queries.length) {
       return false;
@@ -451,53 +583,24 @@ export function createEngine(canvas, options, post) {
       queryTail += 1;
 
       if (!disjoint) {
-        load = load * 0.9 + (ms / interval) * 0.1;
-
-        if (debug) {
-          debug.gpu[debug.gpuCount % DEBUG_FRAMES] = ms;
-          debug.gpuCount += 1;
-        }
+        debug.gpu[debug.gpuCount % DEBUG_FRAMES] = ms;
+        debug.gpuCount += 1;
       }
-    }
-  }
-
-  // The resolution follows the GPU's load (without timer queries: frames that come late).
-  function adapt(late) {
-    const heavy = timer ? load > 0.85 : late;
-    const easy = timer ? load < 0.45 : !late;
-
-    slow = heavy ? slow + 1 : 0;
-    fast = easy ? fast + 1 : 0;
-
-    let next = scale;
-
-    if (slow > 24 && scale > 0.5) {
-      next = Math.max(0.5, scale * 0.85);
-    } else if (fast > 240 && scale < 1) {
-      next = Math.min(1, scale / 0.85);
-    }
-
-    if (next !== scale) {
-      scale = next;
-      slow = 0;
-      fast = 0;
-      // The next frame makes its targets at the new size.
-      updateRenderSize();
     }
   }
 
   function render(now) {
     const t0 = debug ? performance.now() : 0;
-    const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     const gap = last ? now - last : 0;
+    // The time since the last frame; or one frame's, if the scene had come to rest (the last frame asked for no other) or was not
+    // shown.
+    const dt = last && continuous ? Math.min(gap, LONGEST) / 1000 : 1 / 60;
 
-    // The interval of the screen: the shortest recent gap between frames (frames are drawn only when needed, so
-    // longer gaps say nothing about the screen).
-    if (gap > 4) {
-      interval = gap < interval ? gap : interval + (Math.min(gap, 34) - interval) * 0.002;
-    }
-
+    readQueries();
     last = now;
+    engine.passed = dt;
+    // (What asks for another frame from here on gets it.)
+    dirty = false;
 
     const moving = camera.update(dt);
 
@@ -506,14 +609,18 @@ export function createEngine(canvas, options, post) {
       scene.hover(hover.origin, hover.direction);
     }
 
+    // (A scene may draw in its update what the frame needs, such as the light on the bed of a river: with this frame's uniforms if
+    // there are none yet.)
+    if (!written) {
+      writeFrame(now / 1000);
+      written = true;
+    }
+
     const active = scene.update ? scene.update(dt, now / 1000) : false;
 
     if ((pending.length && !finishPrograms()) || !makeTargets()) {
+      dirty = true;
       return;
-    }
-
-    if (timer) {
-      readQueries();
     }
 
     const query = beginQuery();
@@ -521,15 +628,22 @@ export function createEngine(canvas, options, post) {
     writeFrame(now / 1000);
 
     if (shadowsDirty && gpu.shadows.ok && scene.draw) {
-      gpu.shadows.begin();
-      gl.enable(gl.CULL_FACE);
-      gl.cullFace(gl.BACK);
-      scene.draw('shadow');
-      gl.disable(gl.POLYGON_OFFSET_FILL);
-      shadowsDirty = false;
+      drawShadows();
     }
 
     gpu.shadows.bind(SHADOW_UNITS.uShadowMap, SHADOW_UNITS.uShadowDepth);
+
+    sight = [];
+
+    if (misty()) {
+      engine.mist.prepare(studio.light.direction, withLight);
+      engine.mist.draw();
+    }
+
+    if (engine.reflection && scene.draw) {
+      drawReflection();
+    }
+
     gpu.post.begin(backdrop);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
@@ -537,10 +651,12 @@ export function createEngine(canvas, options, post) {
     gl.cullFace(gl.BACK);
     gl.disable(gl.BLEND);
 
-    if (!scene.drawsFloor) {
+    // (A scene with a mist draws itself what lies behind it, once it has drawn what hides that: mist.behind.)
+    if (!misty() && !scene.drawsFloor) {
       drawFloor();
     }
 
+    sight = sides(SCREEN, camera.viewProj);
     scene.draw('color');
     gl.disable(gl.BLEND);
     gl.depthMask(true);
@@ -562,9 +678,7 @@ export function createEngine(canvas, options, post) {
       gl.endQuery(timer.TIME_ELAPSED_EXT);
     }
 
-    // A late frame counts only when it followed another one at once (after a pause, a long gap is expected).
-    adapt(continuous && gap > interval * 1.6);
-    dirty = moving || active;
+    dirty = dirty || moving || active;
     continuous = dirty;
 
     if (debug) {
@@ -618,7 +732,6 @@ export function createEngine(canvas, options, post) {
       renderer: rendererName(gl),
       canvas: [canvas.width, canvas.height],
       render: [renderWidth, renderHeight],
-      scale,
       interval: summary(debug.intervals, debug.count),
       cpu: summary(debug.cpu, debug.count),
       gpu: summary(debug.gpu, debug.gpuCount),
@@ -628,8 +741,19 @@ export function createEngine(canvas, options, post) {
     };
   }
 
-  // The scene is there, and what it is drawn with: it begins (or goes on, after the context was lost), in the theme and
-  // the size of now.
+  // Tells the camera and the scene of the reader's setting for motion.
+  function setStill() {
+    camera.setStill(engine.still);
+
+    if (scene.motion && calm !== engine.still) {
+      scene.motion();
+    }
+
+    calm = engine.still;
+  }
+
+  // The scene is there, and what it is drawn with: it begins (or goes on, after the context was lost), in the theme, the
+  // size and the setting for motion of now, and from where it was: the time without a picture does not count.
   function begin() {
     applySize();
 
@@ -646,8 +770,9 @@ export function createEngine(canvas, options, post) {
       scene.resize(width, height);
     }
 
-    camera.setStill(engine.still);
+    setStill();
     fitShadows();
+    last = 0;
     started = true;
     whole = true;
     releaseTargets();
@@ -665,9 +790,9 @@ export function createEngine(canvas, options, post) {
       if (scene) {
         text.restore();
         pending.push(...text.programs);
-        scene.gpu();
+        createScene(scene);
       } else {
-        const { module, glyphs, init } = parts;
+        const { module, glyphs, init, loaded } = parts;
 
         text = createText(gl, glyphs);
         pending.push(...text.programs);
@@ -677,9 +802,11 @@ export function createEngine(canvas, options, post) {
         Object.assign(engine, { camera, text, atlas: glyphs });
         applyTheme();
 
-        const made = module.default(engine, init);
+        calm = engine.still;
 
-        made.gpu();
+        const made = module.default(engine, init, loaded);
+
+        createScene(made);
         scene = made;
       }
 
@@ -692,7 +819,7 @@ export function createEngine(canvas, options, post) {
     } catch (error) {
       // On a lost context nothing can be made. The next build does it, when the context is back.
       if (!gl.isContextLost()) {
-        throw error;
+        refused('error', error);
       }
     }
   }
@@ -708,6 +835,7 @@ export function createEngine(canvas, options, post) {
     whole = false;
     ready = false;
     pending.length = 0;
+    paintings.length = 0;
     post({ type: 'lost', id });
     awaitContext();
   });
@@ -725,7 +853,7 @@ export function createEngine(canvas, options, post) {
     gpu = null;
 
     if (parts) {
-      build().catch(error => options.fail('error', error));
+      build();
     }
   });
 
@@ -738,17 +866,24 @@ export function createEngine(canvas, options, post) {
     }
   }
 
-  // The programs of every scene are compiled while the scene's module loads.
-  if (!gl.isContextLost()) {
-    createQueries();
-    gpu = createGpu();
+  // The programs of every scene are compiled while the scene's module loads. (A context that is lost gives out nothing to
+  // make them with: then build() does it, when the context is back.)
+  try {
+    if (!gl.isContextLost()) {
+      createQueries();
+      gpu = createGpu();
+    }
+  } catch (error) {
+    if (!gl.isContextLost()) {
+      throw error;
+    }
   }
 
   return {
-    // Starts the scene once its module and the glyph atlas are there. (Without a context at that moment, it starts when
-    // the context is back.)
-    async start(module, glyphs, init) {
-      parts = { module, glyphs, init };
+    // Starts the scene once its module, what it loads and the glyph atlas are there. (Without a context at that moment, it
+    // starts when the context is back.)
+    async start(module, glyphs, init, loaded) {
+      parts = { module, glyphs, init, loaded };
 
       if (!gl.isContextLost()) {
         await build();
@@ -769,7 +904,7 @@ export function createEngine(canvas, options, post) {
       } catch (error) {
         // (A context that is lost meanwhile gives out nothing to draw with: the figure is built again when it is back.)
         if (!gl.isContextLost()) {
-          throw error;
+          refused('error', error);
         }
       }
     },
@@ -823,12 +958,7 @@ export function createEngine(canvas, options, post) {
           engine.still = message.still;
 
           if (started) {
-            camera.setStill(message.still);
-
-            if (scene.motion) {
-              scene.motion();
-            }
-
+            setStill();
             engine.redraw();
           }
 

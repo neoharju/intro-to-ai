@@ -359,8 +359,8 @@ export default function createSearchScene(engine, init) {
   // Moves the tiles on towards their goals; true while any still moves.
   function settle(dt) {
     const still = engine.still;
-    const steps = Math.min(8, Math.ceil(dt * 120));
-    const h = dt / Math.max(1, steps);
+    const steps = Math.max(1, Math.ceil(dt * 120));
+    const h = dt / steps;
     const live = search && !search.result;
     let moving = false;
 

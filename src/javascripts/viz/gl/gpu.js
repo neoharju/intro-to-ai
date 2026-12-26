@@ -116,8 +116,10 @@ export function createVertexArray(gl, attributes, indices = null) {
   return vao;
 }
 
-// A mesh from a geometry (geometry.js): positions at location 0, normals at 1, its `extra` attribute at 2, and
-// per-instance attributes from `instances` ({ buffer, stride, attributes: [{ location, size, offset }] }), if given.
+// A mesh from a geometry (geometry.js): positions at location 0, normals at 1, its `extra` attribute at 2, what its
+// skin is like at each vertex (`skin`, four numbers) at 3 and the way its hair lies (`flow`, a vector) at 4, if it has
+// them, and per-instance attributes from `instances` ({ buffer, stride, attributes: [{ location, size, offset }] }),
+// if given.
 export function createMesh(gl, geometry, instances = null) {
   const positions = createBuffer(gl, gl.ARRAY_BUFFER, geometry.positions);
   const normals = createBuffer(gl, gl.ARRAY_BUFFER, geometry.normals);
@@ -135,6 +137,15 @@ export function createMesh(gl, geometry, instances = null) {
     buffers.push(extra);
   }
 
+  [[geometry.skin, 3, 4], [geometry.flow, 4, 3]].forEach(([data, location, size]) => {
+    if (data) {
+      const buffer = createBuffer(gl, gl.ARRAY_BUFFER, data);
+
+      attributes.push({ buffer, location, size });
+      buffers.push(buffer);
+    }
+  });
+
   if (instances) {
     instances.attributes.forEach(({ location, size, offset }) => {
       attributes.push({ buffer: instances.buffer, location, size, stride: instances.stride, offset, divisor: 1 });
@@ -149,14 +160,24 @@ export function createMesh(gl, geometry, instances = null) {
   };
 }
 
-export function drawMesh(gl, mesh, instances = 0) {
+// Draws a mesh, or so many copies of it; or only `count` of its indices, from `first` on.
+export function drawMesh(gl, mesh, instances = 0, count = mesh.count, first = 0) {
+  const offset = first * (mesh.type === gl.UNSIGNED_INT ? 4 : 2);
+
   gl.bindVertexArray(mesh.vao);
 
   if (instances) {
-    gl.drawElementsInstanced(gl.TRIANGLES, mesh.count, mesh.type, 0, instances);
+    gl.drawElementsInstanced(gl.TRIANGLES, count, mesh.type, offset, instances);
   } else {
-    gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
+    gl.drawElements(gl.TRIANGLES, count, mesh.type, offset);
   }
+}
+
+// Lets the copies of a mesh begin with this one of its instances (WebGL 2 cannot be told so in the call that draws them).
+export function beginWith(gl, mesh, { buffer, stride, attributes }, instance) {
+  gl.bindVertexArray(mesh.vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  attributes.forEach(({ location, size, offset }) => gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset + instance * stride));
 }
 
 export function createTexture(gl, { width, height, internalFormat, format, type, filter = gl.LINEAR, wrap = gl.CLAMP_TO_EDGE, data = null }) {

@@ -1,5 +1,8 @@
-import { GOAL, ITEMS, NAMES, START, bfs, label, moves, neighbours, side } from './river-core';
-import { button, createLoop, el, frame, observeResize, prefersReducedMotion, stat, svg, uid } from './lib';
+import { GOAL, ITEMS, NAMES, START, bfs, label, meals, moves, neighbours, problem, side } from './river-core';
+import { mountScene } from './gl/mount';
+import {
+  button, createLoop, el, frame, observeResize, onReducedMotion, onThemeChange, prefersReducedMotion, stat, svg, uid,
+} from './lib';
 
 // The scene: two banks with the river in between; every item has a fixed place on either bank. The
 // compact layout is for narrow screens, where the wide one would shrink its labels too much.
@@ -20,6 +23,14 @@ const POSITION = new Map(LAYOUT.map(([state, column, row]) => [state, [46 + colu
 const NODE_W = 78;
 const NODE_H = 28;
 
+// Where a state that loses the game hangs from the state it was reached from: straight below it, or, on the two ways
+// round the middle, between them (both places are free).
+function deadEnd(from) {
+  const [, column, row] = LAYOUT.find(([state]) => state === from);
+
+  return [46 + column * 92, 24 + (row === 1 ? 2 : 1) * 46];
+}
+
 // Events per second while the breadth-first search is shown.
 const BFS_RATE = 1.6;
 
@@ -31,6 +42,24 @@ function notation(state, inSvg) {
     ? (inSvg ? svg('tspan', { class: 'wgc-bar' }, '|') : el('span', { class: 'wgc-bar' }, '|'))
     : (inSvg ? svg('tspan', { class: `wgc-ink--${ch}` }, ch) : el('span', { class: `wgc-ink--${ch}` }, ch))));
 }
+
+// The colours of the 2D figure and of its diagram (the --wgc-* tokens of the theme), for the 3D scene.
+function palette() {
+  const style = window.getComputedStyle(document.documentElement);
+  const read = name => style.getPropertyValue(`--wgc-${name}`).trim();
+
+  return Object.fromEntries(['bank', 'river', 'wave', 'boat', 'f', 'w', 'g', 'c'].map(name => [name, read(name)]));
+}
+
+// What a move that loses the game leaves behind, and how it ends.
+function left(state) {
+  const [first, second] = meals(state);
+
+  return second ? 'the wolf, the goat and the cabbage to themselves' : `the ${NAMES[first[0]]} alone with the ${NAMES[first[1]]}`;
+}
+
+const eaten = state => meals(state).reverse().map(([eater, food]) => `the ${NAMES[eater]} ate the ${NAMES[food]}`).join(' and ');
+const sentence = text => text[0].toUpperCase() + text.slice(1);
 
 function describe(state) {
   const names = bank => ITEMS.filter(item => side(state, item) === bank).map(item => NAMES[item]).join(', ') || 'nobody';
@@ -44,7 +73,14 @@ export default function mountRiver(figure) {
   let state = START;
   let history = [START];
   let discovered = new Set([START]);
-  let refused = 0;
+  // How many games were lost, and whether this one is (once its scene has been played: a state in which somebody is
+  // eaten is lost as soon as it is reached, but the wolf has to walk up to the goat first).
+  let losses = 0;
+  let lost = false;
+  // Whether the change of state being drawn is a move taken back (the 3D scene winds it back like a film), or a new game
+  // (which it sets up afresh).
+  let undoing = false;
+  let fresh = false;
   let visitOrder = new Map();
   let solution = [];
   let queue = null;
@@ -52,8 +88,13 @@ export default function mountRiver(figure) {
   let budget = 0;
 
   // --- scene ---
-  const scene = svg('svg', { class: 'wgc wgc-scene', role: 'img' });
-  const sceneStage = el('div', { class: 'vz-stage', style: 'padding:.5rem' }, scene);
+  // In 3D (gl/scenes/river.js) where the browser has WebGL 2; otherwise the 2D drawing below (flat()).
+  const sceneStage = el('div', { class: 'vz-stage', style: 'padding:.5rem' });
+  let scene = null;
+  let gl3d = null;
+  // The last state that the 3D scene was told, and how many it has been told: each has its number (tell()).
+  let shown = null;
+  let told = 0;
   let layout = null;
   let boat;
   let wake;
@@ -130,6 +171,21 @@ export default function mountRiver(figure) {
     });
   }
 
+  // In 2D the eater moves over to its food, which tips over (the goat) or shrinks away (the cabbage).
+  function serve(W, BANK, SLOT) {
+    const table = Object.fromEntries(meals(state).map(([eater, food]) => [eater, food]));
+    const eatenItems = Object.values(table);
+
+    ITEMS.forEach(item => {
+      const [x, y] = SLOT[table[item] || item];
+      const near = table[item] ? -30 : 0;
+
+      place(tokens[item], (side(state, item) ? W - BANK + x : x) + near, y);
+      tokens[item].classList.toggle('is-eater', Boolean(table[item]));
+      tokens[item].classList.toggle('is-eaten', eatenItems.includes(item));
+    });
+  }
+
   const chooseLayout = () => {
     const next = sceneStage.clientWidth && sceneStage.clientWidth < COMPACT_BELOW ? SCENES.compact : SCENES.wide;
 
@@ -140,7 +196,21 @@ export default function mountRiver(figure) {
     }
   };
 
-  buildScene(SCENES.wide);
+  // The 2D drawing of the scene (an SVG of the banks, the river, the boat and the four), where there is no WebGL 2.
+  function flat() {
+    gl3d = null;
+    scene = svg('svg', { class: 'wgc wgc-scene', role: 'img' });
+    sceneStage.replaceChildren(scene);
+    buildScene(SCENES.wide);
+    boatAt = null;
+    renderScene();
+    observeResize(sceneStage, chooseLayout);
+
+    // (A losing move whose end the 3D scene did not come to show.)
+    if (problem(state) && !lost) {
+      lose();
+    }
+  }
 
   // --- controls ---
   const actions = [null, 'w', 'g', 'c'].map(cargo => ({
@@ -150,6 +220,14 @@ export default function mountRiver(figure) {
   const undoButton = button('Undo', undo);
   const resetButton = button('Reset', () => { loop.stop(); restart(); render(); });
   const solveButton = button('Solve with BFS', solve, { primary: true });
+  // Over the scene when the game is lost: what happened, and the only way on (a lost game cannot be taken back).
+  const verdictText = el('p', {});
+  const againButton = button('Start again', () => {
+    restart();
+    render();
+    actions[0].node.focus({ preventScroll: true });
+  });
+  const verdict = el('div', { class: 'wgc-verdict', hidden: true }, verdictText, againButton);
 
   const loop = createLoop(figure, dt => {
     budget += (dt / 1000) * BFS_RATE;
@@ -169,14 +247,22 @@ export default function mountRiver(figure) {
     render();
   });
 
+  // Reduced motion, turned on while the search is shown: the rest of it at once.
+  onReducedMotion(reduced => {
+    if (reduced && loop.isRunning()) {
+      loop.stop();
+      finish();
+    }
+  });
+
   // --- read-outs ---
   const graph = svg('svg', { viewBox: '0 0 736 140', class: 'wgc wgc-graph', role: 'img' });
   const narration = el('p', { class: 'vz-narration', 'aria-live': 'polite', style: 'margin-top:.75rem' });
   const queueLine = el('p', { class: 'vz-note wgc-queue' });
-  const stats = { crossings: stat('Crossings'), found: stat('States found'), refused: stat('Moves not allowed') };
+  const stats = { crossings: stat('Crossings'), found: stat('States found'), losses: stat('Games lost') };
 
   body.append(
-    sceneStage,
+    el('div', { class: 'wgc-arena' }, sceneStage, verdict),
     el('div', { class: 'vz-controls' },
       el('div', { class: 'vz-group' }, actions.map(action => action.node)),
       el('div', { class: 'vz-group' }, undoButton, resetButton, solveButton)),
@@ -193,7 +279,8 @@ export default function mountRiver(figure) {
     state = START;
     history = [START];
     discovered = new Set([START]);
-    refused = 0;
+    lost = false;
+    fresh = true;
     visitOrder = new Map();
     solution = [];
     queue = null;
@@ -208,21 +295,26 @@ export default function mountRiver(figure) {
       return;
     }
 
-    if (move.problem) {
-      const bank = side(state, 'f') ? 'right' : 'left';
-
-      refused += 1;
-      narration.textContent = `Not allowed: if the farmer ${verb(cargo)}, ${move.problem} on the ${bank} bank. `
-        + `${label(move.next)} breaks the rules, so it is not a state in the diagram.`;
-      render();
-      return;
-    }
-
     const before = state;
     const revisit = history.includes(move.next);
 
+    attended = figure.contains(document.activeElement);
+
     state = move.next;
     history.push(state);
+
+    if (move.problem) {
+      // A losing move is made like any other; the scene then plays what comes of it, and says when it is over.
+      narration.textContent = `${label(before)} → ${label(state)}: the farmer ${verb(cargo)}, leaving ${left(state)}…`;
+      render();
+
+      if (!gl3d) {
+        lose();
+      }
+
+      return;
+    }
+
     discovered.add(state);
 
     const crossings = history.length - 1;
@@ -238,12 +330,32 @@ export default function mountRiver(figure) {
     render();
   }
 
+  // The game is lost: somebody was eaten. (A reader whose focus was on the figure's buttons finds it on the one that
+  // is left to press.)
+  let attended = false;
+
+  function lose() {
+    lost = true;
+    losses += 1;
+    verdictText.replaceChildren(`${sentence(eaten(state))}. `, el('b', {}, 'You lost.'));
+    narration.textContent = `${sentence(eaten(state))}: you have lost. ${label(state)} breaks the rules, so it is a dead end `
+      + 'and not one of the 10 states of the puzzle. Start again.';
+    render();
+
+    if (attended && (document.activeElement === document.body || figure.contains(document.activeElement))) {
+      againButton.focus({ preventScroll: true });
+    }
+  }
+
+  // Takes the last move back, unless it lost the game.
   function undo() {
-    if (history.length > 1) {
+    if (history.length > 1 && !problem(state)) {
       history.pop();
       state = history[history.length - 1];
       narration.textContent = `Back to ${label(state)}.`;
+      undoing = true;
       render();
+      undoing = false;
     }
   }
 
@@ -287,15 +399,20 @@ export default function mountRiver(figure) {
     });
 
     if (prefersReducedMotion()) {
-      while (events.length) {
-        events.shift()();
-      }
-
-      render();
+      finish();
     } else {
       render();
       loop.start();
     }
+  }
+
+  // The search and the farmer's way to their end, without showing how they come there.
+  function finish() {
+    while (events.length) {
+      events.shift()();
+    }
+
+    render();
   }
 
   // --- drawing ---
@@ -307,15 +424,66 @@ export default function mountRiver(figure) {
     node.style.transform = `translate(${x}px, ${y}px)`;
   }
 
+  // Tells the 3D scene a state. Its number says whether a scene that is made later (init below) was made with it.
+  function tell(message) {
+    told += 1;
+    shown = message.state;
+    gl3d.send({ type: 'state', turn: told, ...message });
+  }
+
+  // The 3D scene set up for a new game: it goes out, is put back to the start, and comes back.
+  let dimmed = null;
+
+  function renew() {
+    const canvas = sceneStage.querySelector('canvas');
+    const setUp = () => {
+      fresh = false;
+      dimmed = null;
+
+      if (gl3d) {
+        tell({ state: START, fresh: true });
+        // (A move made in the meantime.)
+        renderScene();
+      }
+    };
+
+    if (!canvas || prefersReducedMotion()) {
+      setUp();
+      return;
+    }
+
+    const out = canvas.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170, easing: 'ease-in', fill: 'forwards' });
+
+    dimmed = out;
+    out.onfinish = () => {
+      setUp();
+      canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 340, delay: 60, easing: 'ease-out', fill: 'backwards' });
+      out.cancel();
+    };
+  }
+
   function renderScene() {
+    if (!scene) {
+      // The 3D scene animates each crossing itself: it is told the new state, quickly while the search plays it.
+      if (gl3d && !dimmed) {
+        if (fresh && shown !== START) {
+          renew();
+        } else {
+          fresh = false;
+
+          if (shown !== state) {
+            tell({ state, quick: loop.isRunning(), back: undoing });
+          }
+        }
+      }
+
+      return;
+    }
+
     const { W, BANK, SLOT } = layout;
     const farmer = side(state, 'f');
 
-    ITEMS.forEach(item => {
-      const [x, y] = SLOT[item];
-
-      place(tokens[item], side(state, item) ? W - BANK + x : x, y);
-    });
+    serve(W, BANK, SLOT);
 
     const boatX = farmer ? W - BANK - layout.boat - 8 : BANK + 8;
 
@@ -335,7 +503,39 @@ export default function mountRiver(figure) {
   const edges = new Map();
   const nodes = new Map();
 
-  graph.append(edgeLayer, nodeLayer);
+  // The dead end of a game that is lost: the last state, in red, hanging from the one before it.
+  const lostLayer = svg('g');
+  let shownEnd = null;
+
+  graph.append(lostLayer, edgeLayer, nodeLayer);
+
+  function renderDeadEnd() {
+    const end = problem(state) ? state : null;
+
+    if (end === shownEnd) {
+      return;
+    }
+
+    shownEnd = end;
+
+    if (end === null) {
+      lostLayer.replaceChildren();
+      return;
+    }
+
+    const from = history[history.length - 2];
+    const [x1, y1] = POSITION.get(from);
+    const [x, y] = deadEnd(from);
+
+    lostLayer.replaceChildren(
+      svg('line', { class: 'wgc-edge is-lost', x1, y1, x2: x, y2: y }),
+      svg('g', { class: 'wgc-node is-lost' },
+        svg('rect', { x: x - NODE_W / 2, y: y - NODE_H / 2, width: NODE_W, height: NODE_H, rx: NODE_H / 2 }),
+        svg('text', { x, y: y + 0.5, class: 'wgc-notation' }, notation(end, true)),
+        svg('g', { class: 'wgc-node__badge' },
+          svg('circle', { cx: x + NODE_W / 2 - 2, cy: y - NODE_H / 2 + 1, r: 8 }),
+          svg('path', { d: `M${x + NODE_W / 2 - 5} ${y - NODE_H / 2 - 2} l6 6 m0 -6 l-6 6` }))));
+  }
 
   function renderGraph() {
     const onPath = (a, b) => {
@@ -410,7 +610,9 @@ export default function mountRiver(figure) {
     });
 
     graph.setAttribute('aria-label', `State transition diagram with ${discovered.size} of 10 states found: `
-      + `${LAYOUT.filter(([s]) => discovered.has(s)).map(([s]) => label(s)).join(', ')}.`);
+      + `${LAYOUT.filter(([s]) => discovered.has(s)).map(([s]) => label(s)).join(', ')}.`
+      + (problem(state) ? ` The last move led out of it, to ${label(state)}, where ${problem(state)}: a dead end.` : ''));
+    renderDeadEnd();
   }
 
   function render() {
@@ -423,8 +625,9 @@ export default function mountRiver(figure) {
     actions.forEach(({ cargo, node }) => {
       node.disabled = busy || state === GOAL || !available.has(cargo);
     });
-    undoButton.disabled = busy || history.length < 2;
+    undoButton.disabled = busy || history.length < 2 || Boolean(problem(state));
     solveButton.disabled = busy;
+    verdict.hidden = !lost;
 
     const chips = queue && queue.length
       ? queue.flatMap((s, i) => [i ? ', ' : '', el('span', { class: 'wgc-code' }, notation(s, false))])
@@ -434,11 +637,52 @@ export default function mountRiver(figure) {
 
     stats.crossings.set(String(history.length - 1));
     stats.found.set(`${discovered.size} of 10`);
-    stats.refused.set(String(refused));
+    stats.losses.set(String(losses));
+  }
+
+  // What a scene starts with. The first one starts with the game, and plays what the reader has done before it was there;
+  // one that takes its place, because it could not go on, is set up as the game stands (gl/mount.js).
+  let made = false;
+
+  function init() {
+    const game = made ? { at: state, turn: told, lost } : { at: START, turn: 0, lost: false };
+
+    made = true;
+
+    return { ...game, palette: palette() };
+  }
+
+  gl3d = mountScene(sceneStage, {
+    scene: 'river',
+    label: 'The farmer, the wolf, the goat and the cabbage on the banks of a river, seen in 3D, with the boat. Tap a piece on '
+      + "the farmer's bank to take it across, or the boat or the farmer to cross alone. Drag, or use the arrow keys, to turn "
+      + 'the view; + and − zoom, 0 resets.',
+    aspect: 0.5,
+    minHeight: 240,
+    maxHeight: 440,
+    init,
+    still: 'river',
+    onMessage: message => {
+      if (message.type === 'take' && !loop.isRunning() && state !== GOAL) {
+        cross(message.cargo);
+      } else if (message.type === 'lost' && message.state === state && !lost) {
+        lose();
+      }
+    },
+    onFallback: flat,
+  });
+
+  if (gl3d) {
+    shown = START;
+    onThemeChange(() => {
+      if (gl3d) {
+        gl3d.send({ type: 'palette', palette: palette() });
+      }
+    });
+  } else {
+    flat();
   }
 
   restart();
   render();
-
-  observeResize(sceneStage, chooseLayout);
 }

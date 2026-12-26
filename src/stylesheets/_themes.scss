@@ -174,8 +174,9 @@ $dark: (
   }
 
   // Course pictures are mostly drawings on white or transparent backgrounds: they sit on a light sheet
-  // of paper, slightly dimmed, instead of glaring (or vanishing) on the dark page.
-  .material img {
+  // of paper, slightly dimmed, instead of glaring (or vanishing) on the dark page. (The picture that a 3D scene
+  // waits with is drawn for the dark page: _viz3d.scss.)
+  .material img:not(.vz-gl__still) {
     padding: .4rem;
     background-color: #eef1f6;
     border-radius: var(--radius-sm);

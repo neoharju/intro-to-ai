@@ -207,8 +207,11 @@ async function open(browser, page, { viewport, simple = false }) {
 // console. (Without a graphics card that can take a while. A figure that needs longer than this is not checked, and named.)
 async function start3d(tab, page) {
   for (const stage of await tab.$$('.vz-gl')) {
-    await stage.scrollIntoViewIfNeeded();
-    await tab.waitForFunction(node => !node.classList.contains('vz-gl') || node.querySelector('canvas.is-ready'), stage, { timeout: 90000 })
+    // (Not scrollIntoViewIfNeeded, which waits for two frames in which the stage holds still, and gives up after 30 seconds: while
+    // a scene is drawn without a graphics card, the frames of the page can be long in coming. So the page is also asked four times
+    // a second, and not at each of its frames.)
+    await stage.evaluate(node => node.scrollIntoView({ block: 'center' }));
+    await tab.waitForFunction(node => !node.classList.contains('vz-gl') || node.querySelector('canvas.is-ready'), stage, { timeout: 90000, polling: 250 })
       .catch(async () => {
         const name = await stage.evaluate(node => node.closest('figure').dataset.viz);
 
@@ -250,7 +253,7 @@ async function wideFormulas(tab) {
   let wide = [];
 
   // The formulas that came into view are fitted after the next layout (math-fit.js). A busy machine may take longer for that.
-  for (let look = 0; look < 5 && (!look || wide.length); look++) {
+  for (let look = 0; look < 12 && (!look || wide.length); look++) {
     await tab.waitForTimeout(800);
     wide = await tab.evaluate(() => [...document.querySelectorAll('div.math, p.math')]
       .filter(math => math.offsetParent !== null)

@@ -6,8 +6,9 @@
 //      whose first step averages with Karis's weights so that a single bright sample does not flicker, then a tent
 //      upsample added back level by level);
 //   4. the composite turns the light into the colours of the screen (exposure, a little bloom, a vignette in the
-//      dark theme, AgX, the sRGB curve, dithering against banding) at the canvas's own resolution, so that the
-//      scene can be rendered smaller when frames are slow (engine.js) and scaled up here.
+//      dark theme, AgX, the sRGB curve, dithering against banding) at the canvas's own resolution: a scene that is
+//      drawn smaller, as its canvas is very large (engine.js), is scaled up here, with a filter that keeps its edges
+//      (Catmull-Rom, in nine taps).
 //
 // Without EXT_color_buffer_float (rare with WebGL 2) the target is RGBA8: the compressed colours (shaders.js) still
 // fit in it, and the frame does without bloom.
@@ -97,6 +98,7 @@ uniform float uExposure;
 uniform float uBloomStrength;
 uniform float uVignette;
 uniform float uSeed;
+uniform bool uScaled;
 in vec2 vUv;
 out vec4 outColor;
 
@@ -104,8 +106,28 @@ vec3 toSrgb(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 
+// The scene scaled up: a cubic through its pixels, not a line. (The middle two of each four are read at once, between them.)
+vec3 enlarged() {
+  vec2 size = vec2(textureSize(uScene, 0));
+  vec2 p = vUv * size;
+  vec2 c = floor(p - 0.5) + 0.5;
+  vec2 f = p - c;
+  vec2 w0 = f * (f * (1.0 - 0.5 * f) - 0.5);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+  vec2 w3 = f * f * (0.5 * f - 0.5);
+  vec2 w1 = 1.0 - w0 - w3;
+  vec2 a = (c - 1.0) / size;
+  vec2 b = (c + w2 / w1) / size;
+  vec2 d = (c + 2.0) / size;
+  vec3 sum = (texture(uScene, vec2(a.x, a.y)).rgb * w0.x + texture(uScene, vec2(b.x, a.y)).rgb * w1.x + texture(uScene, vec2(d.x, a.y)).rgb * w3.x) * w0.y
+    + (texture(uScene, vec2(a.x, b.y)).rgb * w0.x + texture(uScene, b).rgb * w1.x + texture(uScene, vec2(d.x, b.y)).rgb * w3.x) * w1.y
+    + (texture(uScene, vec2(a.x, d.y)).rgb * w0.x + texture(uScene, vec2(b.x, d.y)).rgb * w1.x + texture(uScene, d).rgb * w3.x) * w3.y;
+
+  return clamp(sum, 0.0, 0.999);
+}
+
 void main() {
-  vec3 color = decode(texture(uScene, vUv).rgb);
+  vec3 color = decode(uScaled ? enlarged() : texture(uScene, vUv).rgb);
 
   if (uBloomStrength > 0.0) {
     color = mix(color, texture(uBloom, vUv).rgb, uBloomStrength);
@@ -196,6 +218,8 @@ export function createPost(gl, caps) {
 
     release();
     size = { width, height };
+    // (On a unit that no program of a scene reads.)
+    gl.activeTexture(gl.TEXTURE15);
 
     const format = hdr ? gl.RGBA16F : gl.RGBA8;
     const samples = Math.min(4, caps.maxSamples);
@@ -296,6 +320,7 @@ export function createPost(gl, caps) {
     gl.uniform1f(composite.uniforms.uBloomStrength, useBloom ? bloom / levels.length : 0);
     gl.uniform1f(composite.uniforms.uVignette, vignette);
     gl.uniform1f(composite.uniforms.uSeed, seed);
+    gl.uniform1i(composite.uniforms.uScaled, size.width < canvasWidth ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

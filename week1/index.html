@@ -94,7 +94,7 @@
           <p class="page-hero__eyebrow"><b>Week 1</b><span>of 7</span></p>
           <h1 class="page-hero__title">Philosophy, problem solving as search, games</h1>
           <ul class="page-hero__meta" aria-label="About this page">
-            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 5 min read</li>
+            <li><i class="fa-regular fa-clock" aria-hidden="true"></i>1 h 6 min read</li>
             <li><i class="fa fa-pencil" aria-hidden="true"></i>7 exercises</li>
             <li class="page-hero__progress"><i class="fa fa-check" aria-hidden="true"></i>0 of 7 done</li>
           </ul>
@@ -1272,11 +1272,15 @@
 
         <figure class="viz" data-viz="river">
           <figcaption class="viz__caption">
-            Try the puzzle yourself first. Choose who rides with the farmer, and every new state you reach is added
-            to the diagram below the river. A move that would leave the wolf with the goat, or the goat with the
-            cabbage, is refused, because such a state isn't part of the search space. Then press
-            <b>Solve with BFS</b> and watch breadth-first search, which we meet in the next section, visit the states
-            in order (the numbers) with its queue, <code>node_list</code>, and follow the path it finds.
+            Try the puzzle yourself first. Choose who rides with the farmer (with the buttons, or by tapping a piece on
+            the farmer's bank, or the boat to cross alone), and every new state you reach is added to the diagram
+            below the river. (The river is live: move the pointer over the water, or tap it, and it ripples. And if you
+            want to look the wolf in the eye, point at it and zoom in, by pinching or with Ctrl and the wheel, and drag to
+            walk round it.) Nothing stops you from making a terrible mistake: leave the wolf alone with the goat, or the
+            goat alone with the cabbage, and nature takes its course. You have then lost, and there is nothing for it but
+            to start again. The state you reached is a dead end, drawn in red because it isn't part of the search space.
+            Then press <b>Solve with BFS</b> and watch breadth-first search, which we meet in the next section, visit the
+            states in order (the numbers) with its queue, <code>node_list</code>, and follow the path it finds.
           </figcaption>
         </figure>
 

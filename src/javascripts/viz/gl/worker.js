@@ -6,7 +6,9 @@
 // The same module runs on the page in a browser whose workers cannot draw (host.js imports it and calls
 // createRuntime): then the figures are drawn on the page's own thread, with the same code.
 //
-// The scene of each figure is a module of its own (scenes/*.js), loaded when its figure is built. Messages:
+// The scene of each figure is a module of its own (scenes/*.js), loaded when the page has the figure. A scene that needs
+// more than its code (the river: its models) exports load(), which is called when the reader is near, and gets what comes of
+// it when it is made. Messages:
 //
 //   to here:   prepare { scene, font } (a figure will need them: the reader is not near it yet),
 //              create { id, canvas, scene, width, height, ratio, colors, dark, still, font, init, debug, software },
@@ -20,7 +22,8 @@
 import { createEngine } from './engine';
 import { createAtlas } from './text';
 
-const SCENES = {
+// (A map: the name of a scene comes in a message, and an object would also find what every object has, such as "constructor".)
+const SCENES = new Map(Object.entries({
   qlearning: () => import('./scenes/qlearning'),
   boids: () => import('./scenes/boids'),
   mlp: () => import('./scenes/mlp'),
@@ -28,7 +31,9 @@ const SCENES = {
   specgaming: () => import('./scenes/specgaming'),
   logreg: () => import('./scenes/logreg'),
   collapse: () => import('./scenes/collapse'),
-};
+  drift: () => import('./scenes/drift'),
+  river: () => import('./scenes/river'),
+}));
 
 export function createRuntime(post) {
   const engines = new Map();
@@ -112,11 +117,18 @@ export function createRuntime(post) {
     post({ type: 'fail', id, reason, state });
   }
 
-  // What a figure needs besides its canvas: its scene's module, and the glyph atlas that all of them share.
-  function load({ scene, font }) {
+  // What a figure needs besides its canvas: its scene's module, with what the scene loads itself if `all` is asked for, and
+  // the glyph atlas that all of them share.
+  async function load({ scene, font }, all = false) {
+    const getScene = SCENES.get(scene);
+
+    if (typeof getScene !== 'function') {
+      throw new Error(`there is no scene “${scene}”`);
+    }
+
     atlas = atlas || createAtlas(font);
 
-    return Promise.all([SCENES[scene](), atlas]);
+    return Promise.all([getScene().then(async module => [module, all && module.load ? await module.load() : null]), atlas]);
   }
 
   async function create(message) {
@@ -139,10 +151,10 @@ export function createRuntime(post) {
     list.push(engine);
 
     try {
-      const [module, glyphs] = await load(message);
+      const [[module, loaded], glyphs] = await load(message, true);
 
       if (engines.get(id) === engine) {
-        await engine.start(module, glyphs, message.init);
+        await engine.start(module, glyphs, message.init, loaded);
       }
     } catch (error) {
       fail(id, 'error', error);

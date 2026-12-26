@@ -51,10 +51,10 @@ Compared with the original material:
   week, from search algorithms and alpha-beta pruning to attention and Q-learning. The figures run the
   algorithms described in the text, in the browser; their code is in `src/javascripts/viz/`. A figure is
   built when it comes near the screen or when the browser is idle (`mountAll` in `viz/lib.js`), so it does
-  not hold up the loading of the page, and its animation runs only while it is on screen. Seven of them are
-  real-time 3D scenes drawn in a worker (see "The 3D figures" below): the search of Week 1, logistic regression
-  (Week 3), the multilayer perceptron (Week 4), Q-learning and the boids (Week 6), and the race of specification
-  gaming and model collapse (Week 7).
+  not hold up the loading of the page, and its animation runs only while it is on screen. Nine of them are
+  real-time 3D scenes drawn in a worker (see "The 3D figures" below): the river crossing and the search of Week 1,
+  logistic regression (Week 3), the multilayer perceptron (Week 4), Q-learning, the boids and dead reckoning
+  (Week 6), and the race of specification gaming and model collapse (Week 7).
 - **Practice quiz:** `quiz/` has 20 multiple-choice questions for each week and 11 from the 2025 sample
   exam, each with an explanation.
 - **Extra sections on cost and performance:** Weeks 4 and 5 end with optional sections on time and memory
@@ -107,7 +107,7 @@ Compared with the original material:
 
 ## The 3D figures
 
-Seven figures are drawn in 3D, where their ideas are spatial: logistic regression (Week 3) as the model's
+Nine figures are drawn in 3D, where their ideas are spatial: logistic regression (Week 3) as the model's
 probability over the plane of its two features, a ramp that turns and sharpens as the model trains, cut by a pane of
 glass at the height of the threshold, so that moving the threshold visibly changes nothing of the model, only which
 points (they sit on the surface at their predicted p) lie above the glass; Q-learning (Week 6) as a board of columns,
@@ -123,9 +123,18 @@ and Week 7's race as a small track that a kart drives, with the checkered finish
 glows while it is lit and fills a ring as it recharges, the race that we meant painted as a dashed line (it fades
 ahead once the kart leaves it), the route that the plan will drive as orange beads, and the value of the plan on every
 cell; and model collapse (Week 7) as a landscape of ridges, the distribution of each generation behind the next,
-from the original at the back to the newest in front, so that the tails erode generation after generation. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays as their
-fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
-without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`.
+from the original at the back to the newest in front, so that the tails erode generation after generation; the river
+crossing of Week 1 as a stretch of a small river between meadows, with the four of the puzzle and their boat to the
+proportions of the real things (see [The river crossing](#the-river-crossing)); and dead reckoning of Week 6 as six
+toy rovers that drive the plan on a floor marked out in sides of 50 cm, their wheels rolling, the plan laid as tape and the start
+painted as a target; the lead rover's trail is coloured by its error (blue, then aqua, amber and red), a translucent
+ghost drives where the robot believes it is with its error in centimetres beside it, an ellipse of two standard
+deviations (from the covariance of the six positions) grows while they drive blind and snaps tight at each position
+fix, where the lead rover flashes a beacon with a line to the corner it aims for, and red lines join where each
+stopped to the start. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays
+as their fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
+without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`, which leaves out the comments
+and the indentation of the shaders (`scripts/shaders.mjs`).
 
 **Where each part runs.**
 
@@ -134,7 +143,7 @@ without a library, built into `javascripts/gl/` by its own entry in `scripts/bui
   page is about to be built; host.js forwards the reader's pointer, wheel, touch and keys, the canvas's size and
   pixel ratio (at most 2), whether it is on screen and the tab shown, the colour theme and the reduced-motion
   setting as messages, and passes the scene's read-outs back to the figure. It hands the canvas over when the reader is
-  within two screens of the figure: a page has up to two of them, each takes a context, its programs and tens of
+  within two screens of the figure: a page has up to three of them, each takes a context, its programs and tens of
   megabytes of the GPU's memory, and some readers never get there. Until then the worker only loads what the figure
   will need (the scene's module and the letters).
 - *A module worker* (`javascripts/gl/worker.js`), one for all the 3D figures of a page, gets each figure's canvas
@@ -160,32 +169,40 @@ without a library, built into `javascripts/gl/` by its own entry in `scripts/bui
 
 **The frame.** The scene is drawn into a multisampled HDR target (RGBA16F, 4 samples) with a physically based
 material for diagrams: a GGX specular lobe on a soft diffuse. It is lit by a key light with soft shadows (a
-1024 x 1024 shadow map with percentage-closer soft shadows, drawn again only when something in it has moved), up to
-four point lights (the glow of the goal, the pit and the agent), and a studio environment of five spherical
-Gaussians, whose specular light has closed forms for any roughness (the split-sum approximation without a cubemap)
-and whose diffuse light is projected once onto nine spherical harmonics. What is opaque is drawn first, then the
-floor, then what blends over both: the floor's soft shadows are the dearest pixels of a frame, and this way they are
-worked out only where the floor is seen. The floor is the colour of the figure's
-stage, so the scene stands on the page: the tone curve is run backwards on the CPU to find the light that comes
-out as exactly that colour, which only shadows darken. Then bloom (a chain of 13-tap downsamples, the first with
-Karis's weights, and tent upsamples), AgX tone mapping and dithering. Labels and numbers are drawn from a
-signed-distance-field atlas that the worker makes from the site's Inter (loaded with `FontFace`), so they stay
-sharp at any size and angle. The light theme is a high-key white studio with soft grey shadows and little glow;
-the dark theme a low-key one with a blue rim light, a pool of light on the floor and glowing emissive parts.
+1024 x 1024 shadow map with percentage-closer soft shadows, drawn again only when something in it has moved; the four
+pixels of a quad turn their samples to different angles and share what they find through the screen-space
+derivatives, which takes the grain out of wide penumbras without more samples), up to four point lights (the glow of
+the goal, the pit and the agent), and a studio environment of five spherical Gaussians, whose specular light has
+closed forms for any roughness (the split-sum approximation without a cubemap) and whose diffuse light is projected
+once onto nine spherical harmonics. What is opaque is drawn first, then the floor, then what blends over both: the
+floor's soft shadows are the dearest pixels of a frame, and this way they are worked out only where the floor is seen.
+The floor is the colour of the figure's stage, so the scene stands on the page: the tone curve is run backwards on the
+CPU to find the light that comes out as exactly that colour, which only shadows darken. Then bloom (a chain of 13-tap
+downsamples, the first with Karis's weights, and tent upsamples), AgX tone mapping and dithering. Labels and numbers
+are drawn from a signed-distance-field atlas that the worker makes from the site's Inter (loaded with `FontFace`), so
+they stay sharp at any size and angle. The light theme is a high-key white studio with soft grey shadows and little
+glow; the dark theme a low-key one with a blue rim light, a pool of light on the floor and glowing emissive parts.
 
 **What keeps frames cheap.** A frame is drawn only when something changed (the camera moves or sways, a
 simulation runs, the size or the theme changed), never sooner than 9.2 ms after the last one (the header's rule:
 every frame of a screen of up to 100 Hz, every second or third of a faster one), and not at all while the figure
-is off screen or the tab hidden. The scene's resolution follows the GPU's time (timer queries where the browser
-has them, frames that come late otherwise), down to half, with at most 2.4 million pixels whatever the canvas.
-Nothing is allocated in a frame: the scenes write into typed arrays made once. The flock's 3000 birds find their
-neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them; when its
-steps take longer than the frames, it slows down rather than falling behind. What changes in every frame (the
-uniforms, the birds) is written into new storage each time, because the GPU may still be reading the last frame's.
-The driver compiles a figure's programs on its own threads, and the worker asks now and then whether they are done
-instead of waiting for them, so that one figure's start does not stop another. A figure that has been off screen for
-three seconds gives back its targets and its shadow map, most of what it takes of the GPU's memory, and its next
-frame makes them again; its programs and meshes stay.
+is off screen or the tab hidden. The picture never depends on how busy the computer is: its resolution is that of the
+screen (with at most two pixels to each CSS pixel and at most 2.4 million in all, which only a very large canvas
+exceeds; a filter that keeps edges, Catmull-Rom, scales that one up), and nothing of it is given up for speed. What is
+saved is only what nobody can see: figures, plants, grass and ground outside the picture, the ground under the water and
+the grass (drawn last, where the depth test skips what is hidden), the parts of a reflection that the water does not
+show; and in the shaders whatever counts for nothing where it is: pores and threads finer than the pixels, the earth
+under closed turf, the mist before it begins. What never changes is worked out once: the shadows of what stands still,
+and how the sward varies over the meadow. A scene moves on by the time that has passed since the last frame, up to a
+second, so that a late one does not slow it down; what is worked out step by step catches up too, the waves of the river
+and the flock by a quarter of a second at most, and the flock only as long as its steps leave time for the frame. The
+scenes write into typed arrays made once, which leaves little to the garbage collector. The flock's 3000 birds find their
+neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them. What changes in
+every frame (the uniforms, the birds) is written into new storage each time, because the GPU may still be reading the
+last frame's. The driver compiles a figure's programs on its own threads, and the worker asks now and then whether they
+are done instead of waiting for them, so that one figure's start does not stop another. A figure that has been off
+screen for three seconds gives back its targets and its shadow map (and the river its reflection and its mist), most of
+what it takes of the GPU's memory, and its next frame makes them again; its programs and meshes stay.
 
 **Fallbacks.** Where the browser cannot start the module worker or hand a canvas over, or where the worker gets
 no WebGL 2 context, the same scene is drawn on the page's own thread (`worker.js` imported by host.js, on a new
@@ -198,8 +215,9 @@ canvas, which would turn black. When the browser restores the context, everythin
 scene goes on where it was, or starts, if it was lost before its first frame. If it does not come back within five
 seconds while the reader is looking, the 2D picture takes over. Whatever takes over goes on from there: with the
 controls as they are at that moment, and with what the scene had reached (the walls that the reader drew, the network
-as far as it was trained), which the worker sends along when it gives up. Only a flock is scattered anew, and a
-worker that breaks as a whole takes what it knew with it.
+as far as it was trained, the rovers as far as they had driven), which the worker sends along when it gives up. The game
+at the river is the page's, so it goes on as it stands, and a meal that nobody has seen yet is still served. Only a flock
+is scattered anew, and a worker that breaks as a whole takes what it knew with it.
 
 **Accessibility and preferences.** Each canvas has an `aria-label` that describes the scene and the keys; it is
 focusable, and the arrow keys turn the view, + and − zoom and 0 or Home go back. The wheel zooms only with Ctrl
@@ -229,11 +247,16 @@ const scene = mountScene(stage, {
   label: 'What the canvas shows, and its keys',
   aspect: 0.62, minHeight: 260, maxHeight: 520,
   init: () => ({ params }),               // what a scene starts with: asked for each time one is made
+  still: 'qlearning',                     // optional: a picture to wait with (see The river crossing)
   onMessage: message => { /* the scene's read-outs */ },
   onFallback: state => { /* no 3D: build the 2D figure into the stage, from what the scene had reached */ },
 });
 scene.send({ type: 'params', params });  // anything the scene understands
 ```
+
+What the figure has sent before a scene was made comes after its `init`, which knows it already: a message that must not
+be played twice has a number (the moves at the river, the drives of the rovers, every restart of the search), and `init`
+says which was the last.
 
 `mountScene` returns null where WebGL 2 does not exist at all; then the figure builds its 2D drawing at once. A
 play button (`playButton` of `viz/lib.js`) takes `remoteLoop(scene.send)`, which tells the scene `run { running }`
@@ -244,14 +267,17 @@ In the worker, a scene is a module in `src/javascripts/viz/gl/scenes/`, listed i
 exports `camera`, the options of its orbit camera (`target`, `points` that must stay in view, `azimuth`,
 `elevation`, `sway`, …) or a function of the canvas's width that returns them, and by default a function
 `createScene(engine, init)` that returns the scene. `init` is what the figure's `init` gave, and in `init.state` what
-the scene had reached that this one takes the place of, if there was one:
+the scene had reached that this one takes the place of, if there was one. If a scene needs more than its code before it
+can start, its module also exports an async function `load()`, which is called when the reader is near, and whose result
+comes as a third argument. The scene:
 
 | Member | Called |
 | --- | --- |
 | `gpu()` | to make its GPU resources: at the start and again after a lost context |
 | `message(message)` | with each message of the figure |
 | `update(dt, time)` | before each frame: moves the simulation on; returns true while it needs more frames |
-| `draw(pass)` | to draw, in the pass `'shadow'` (depth only) and then `'color'` |
+| `draw(pass)` | to draw, in the pass `'shadow'` (depth only), in `'reflection'` if there is water in the picture (`engine.reflection`, below), and then in `'color'` |
+| `settled()` | optional: draws into the shadow map what never moves, once, and again after `engine.shadowsMoved(true)`; `draw('shadow')` then draws only the rest, on top of it |
 | `overlay(width, height)` | optional: draws what is flat on the screen, after tone mapping |
 | `hover(origin, direction)`, `tap(origin, direction)` | optional: the ray under the pointer or a tap |
 | `press(origin, direction, pointer)`, `drag(…)`, `release(cancelled)` | optional: a scene that is drawn on; a press it takes (`true`) drags in the scene instead of turning the camera, and a second finger lets it go (`release(true)`) |
@@ -264,20 +290,137 @@ the scene had reached that this one takes the place of, if there was one:
 `lightCount`), what it stands on (`floor`) and what the shadows must cover (`bounds`), `program({ vertex, fragment,
 shadow })`, which puts the shared GLSL of `shaders.js` in front of the scene's own (the uniforms of the frame, the
 material model `shade()`, the soft shadows `shadowAt()`, and `writeColor()` for the HDR target) and makes the
-variant of the shadow pass, and `text`, batches of labels and numbers. `props.js` draws many copies of a mesh in
+variant of the shadow pass, `link(vertex, fragment, samplers)`, a program without all that for what the scene draws into
+textures of its own, `once(paint)`, which calls `paint()` when all these programs are compiled, before the first frame, to
+draw a texture that never changes, and `text`, batches of labels and numbers. (A scene never links a program by itself: the
+worker would stand still until it is compiled, and with it the page's other figures.) `props.js` draws many copies of a mesh in
 one call (markers, arrows, an agent), `lines.js` lines of a given width in CSS pixels, `geometry.js` makes
-the meshes, and `spring.js` moves values on critically damped springs, as `createSpring` of `viz/lib.js` does on
-the page.
+the meshes (and `shapes.js` turns profiles on a lathe, sweeps tubes along paths and makes tori and leaves, and
+merges meshes into one, tagging each part with a joint and a material), `figures.js` draws such a mesh as an
+articulated figure in one call (a skeleton of up to fifteen bones posed on the CPU by angles or by rotations, each
+vertex skinned by two of them in the vertex shader; squash and stretch, a tilt, sixteen materials with sheen, glow,
+light through thin leaves and a procedural detail drawn as colour and relief: wood, leather, stone; a vertex can lie
+between two materials; the figures of a scene share one program, but one with a skin of its own brings the GLSL for it),
+`hair.js` grows hair on it, `sculpt.js` sculpts characters from smooth shapes, `quadruped.js` and `biped.js` let them walk,
+turn and leap on planned footprints, `motion.js` does the rest of what a man does (he stoops, steps over something, jumps for
+joy; arms and legs that reach by inverse kinematics), `pace.js` does long work a little at a time, and `spring.js` moves
+values on critically damped springs, as `createSpring` of `viz/lib.js` does on the page.
+A scene with water sets `engine.reflection` (the height of its plane, and where it lies), and the engine draws the scene again before its
+colour pass, mirrored in that plane, clipped to what lies above it (an oblique near plane) and only as far as the water shows it, at half
+the resolution, into a texture that the water samples at its own pixels (`mirror.js`). A scene with mist sets `engine.mist` (`mist.js`): then every program of the scene that ends in
+`writeColor()` stands in it, and `writeFading()` lets the edges of what it stands on dissolve in it.
 
 **Measuring.** With `introai-gl-debug` set to `1` in `localStorage`, each renderer records the intervals between
 its frames, its CPU and GPU times (timer queries) and its draw calls, and `await window.IntroAI.gl.report()`
-returns them; `window.IntroAI.gl.lose()` loses every figure's context and restores it half a second later, to try
-the recovery (`lose(1e9)`: never). With `introai-gl-mode` set to `page`, the figures are drawn on the page's thread
+returns them, for every figure that the page has been scrolled near; `window.IntroAI.gl.lose()` loses their contexts and
+restores them half a second later, to try the recovery (`lose(1e9)`: never). With `introai-gl-mode` set to `page`, the figures are drawn on the page's thread
 instead of the worker, to compare the two under load (for example a long task of 50 ms every 100 ms on the page).
 With `introai-gl-software` set to `1`, they are also drawn where the processor stands in for the graphics card, as on
 the machine that runs the checks, and so are the header and the course map. Without it, such a renderer is refused, and
 the 2D drawings take its place: by the browser (`failIfMajorPerformanceCaveat`), or by its name where the browser
 ignores that option, as Firefox does (`src/javascripts/renderer-name.js`).
+
+### The river crossing
+
+The largest of the scenes is the river of Week 1 (`scenes/river.js`), modelled in metres.
+
+**The four.** A grey wolf (`wolf.js`), 0.78 m at the shoulder, a white goat (`goat.js`) and a cabbage (`cabbage.js`), each
+to the proportions and the colours measured in a photograph, and a farmer in his fifties, 1.75 m tall (`farmer/`). The
+animals and the man are sculpted (`sculpt.js`, `clay.js`): ellipsoids, rounded boxes and rounded cones melted into one
+smooth body with a smooth minimum, as clay is worked, a bone melting only into the bone it is joined to, carved where they
+need it, painted with soft, ragged edges, and turned into a mesh by surface nets, the heads and the hands on finer grids
+than the bodies. Their skeletons bend at the knee, the stifle, the hock and the elbow. Their eyes are wet balls between
+lids, and the iris lies behind the cornea as in life: the ray from the reader's eye is refracted there and followed to it
+(`cornea` in `skins.js`). The wolf has a tongue and teeth, the goat a bar of a pupil, ringed horns, a thin beard and
+cloven hooves. Light goes some millimetres through the farmer's skin, so that his ears and his nose glow at the edge of
+their shade and his neck does not. His shirt and dungarees are sculpted loose and then drape over him in a small
+simulation of cloth (`cloth.js`: position-based dynamics), so that they buckle into folds where real clothes have too much
+length; what is sewn or buttoned on lies on them. The cabbage is wrapped leaf by leaf; its veins are grown as a leaf grows
+them and painted once on the GPU (`venation.js`), and it can be eaten down to the stump. Every model is shaded by how much
+of the sky each of its points sees (`occlusion.js`).
+
+**Their hair** (`hair.js`). The coats of the wolf and the goat, and the farmer's hair and beard, are thousands of curved
+strips, each a wisp of nine hairs, drawn in one instanced call: an undercoat, and over it guard hairs, the wolf's pale along
+the middle and dark at the tip, gathered into locks. The smaller an animal is on the screen, the fewer and the wider the
+wisps: 15 360 on the wolf when the scene starts, up to 36 000 when the reader comes near, which are planted then, some in
+each frame.
+
+**Made when the site is built.** To sculpt, to drape and to shade the four takes far longer than a reader should wait, so
+`npm run build` does it, once: a scene that says `import wolf from 'model:wolf'` gets the address of the finished model
+(`scripts/models.mjs`, a plugin of esbuild). A model is made lighter within limits that nobody sees
+(`scripts/models/simplify.mjs`: edge after edge collapses, and each step is checked against the sculpture for its place,
+its normal, its bones and its colours) and packed (`scripts/models/pack.mjs`; `packed.js` reads it): the triangles by how
+the mesh is wound up along its border, the points by how far off a guess from their neighbours is, all of it through an
+adaptive range coder. The four take 660 kB in `javascripts/models/`. Each file begins with a fingerprint of the code that
+made it, and a build makes only those again whose code has changed.
+
+**The banks.** The trees and bushes (`foliage.js`) are grown when the scene starts: limbs divide towards clumps of leaves
+(space colonization), and their thickness follows from the twigs they carry. The leaves are instanced cards cut out by a
+small atlas painted on the GPU, which stores each leaf's tilt, tone and edge rather than a picture. Each is lit by the sun
+through the shadow map, by the sky it sees past the rest of the crown, and by light coming through the leaf. The meadow
+(`meadow.js`) is a tile of turf of some fifteen thousand blades, painted once on the GPU in the same way, and on it stand
+tufts of real blades that bend in the wind. The stones, the cattails and the flowers are in `riverside.js`, the boat, its
+oars, the fish and the water lilies in `characters.js`. At night fireflies blink over the river, and by day pollen drifts.
+The ground fades into the page at its edges.
+
+**The water** is drawn as water is seen: the surface is a wave equation simulated on the GPU (128 × 384 half floats, two
+textures in turn), carried downstream and reflected at the shores, which the boat, the oars, those who board, a leaping
+fish and the reader's pointer (moved over the water, or a tap) disturb, leaving foam. The scene is reflected in it (drawn
+again, mirrored in the water's plane, the waves bending the image), and the bed is seen through it (the refracted ray
+marched against the riverbed's heightmap), lit by caustics that a second pass computes from the simulated surface each
+frame (Evan Wallace's method: each cell of a fine grid of the surface lands on the bed brighter as it lands smaller) and
+shadowed by the boat. In the same way the light that the waves mirror is followed up to the side of the boat
+(`glimmer.js`), where a net of it dances over the planks. The water absorbs red first, so that the bed turns green and
+dark with depth, and Fresnel's law weighs the reflection against what is seen through.
+
+**The mist** (`mist.js`) lies over the far end of the river and between the trees, and the light falls through it in
+shafts. How much of the light comes as far as each place is worked out once, into a texture of three dimensions, from a
+depth map of the trees; the mist itself drifts, and is added up in each frame along the reader's rays in a second such
+texture that fills the camera's view (a froxel grid of 160 × 96 × 56, the law of Beer and Lambert integrated within each
+cell, seven cells filled by one draw into several targets). Every surface looks itself up there at its own distance.
+Nothing in it is random, so nothing has to be averaged over frames, and a picture that stands still is right at once.
+Where the driver cannot draw to float textures there is no mist.
+
+**What they do.** They idle while they wait (the wolf pants and wags, the goat chews) and move at the pace of the real
+things, on their feet: where each foot will stand is planned before they set out, on whatever the ground is like there,
+and it stays where it is until it is lifted again; the body goes from footprint to footprint, and two-bone inverse
+kinematics bends the legs between the two (`quadruped.js` for the animals, `biped.js` for the farmer). An animal walks
+down to the boat in a four-beat walk, leaps in over its end and the rower's thwart and hops over the other thwart to the
+far end, looking where it goes. The farmer follows well behind it, lifts one foot after the other over the end of the boat
+(`motion.js`), walks to his thwart, turns, step by step, and sits down facing the bank they leave. The boat has a rowing
+station at each end, with a pair of oars of its own that lies along the sides, on the thwarts, while nobody rows there. He
+takes the two by their grips, swings them out into the oarlocks and rows, his hands on the grips (two-bone inverse
+kinematics), his legs stretched out, leaning into each stroke, the blades dipping on the drive; and as the boat glides in
+he swings them back and lays them down. On the other side the animal leaps out first, and he stands up, walks to the end
+of the boat stepping high over the thwarts and climbs out. With the cabbage he stoops for it, carries it in both hands,
+sets it down behind his seat, and at the other bank in its place.
+
+Such a crossing takes about twenty seconds (with the cabbage some twenty-five), and nobody has to wait for its end: the
+next move can be made at any time, and the one before it is then finished quickly, like a film wound forward. A move taken
+back is wound back in the same way. A move that breaks the rules can be made, and loses the game (`meal.js`): once the
+boat has left, the wolf stalks up to the goat and bites, and the goat falls over on its side, or the goat eats the
+cabbage. The page then says so and offers a new game, and the diagram shows the state as a dead end. The goal makes the
+four jump for joy, and a tap on a character or the boat makes that move (while the search plays its path they only hop in,
+cross and hop out).
+
+**Looking at them from near.** Zooming goes to what the reader points at, an animal or a place on the ground, and turning
+the view then circles that; on the way out it comes back to where it started (`roam` in the options of the camera,
+`camera.look` for what is under a ray, `camera.subject` for what the keyboard zooms to). A tree that comes between the reader
+and what they look at loses its leaves and goes, and comes back when it is no longer in the way (`clear` in `foliage.js`); its
+shadow stays.
+
+**Its start.** The scene starts, and loads its models, only when the reader is within two screens of it. Until it is there, a
+picture of its first frame stands in its place (`still` in the options of `mountScene`; `javascripts/stills/`: by day and by
+night, wide and narrow), and moves that the reader makes meanwhile are played once it is. What it works out before it can
+start (the models unpacked, the coats planted, the trees grown) is written as generators that yield now and then, and runs a
+few milliseconds at a time (`pace.js`), so that the page's other 3D figures go on meanwhile, as does the page itself in a
+browser whose workers cannot draw. After a change to how the scene looks at its start, take the pictures again, on a computer
+with a GPU:
+
+```bash
+npm run build
+npm run stills
+```
 
 ## Simplified English
 
@@ -679,10 +822,11 @@ the repository as it is, one for the site with its formulas typeset in advance, 
 - `npm run budgets`: every script, stylesheet and page is within its size budget (see "Performance");
 - `npm run check` (`scripts/check-pages.mjs`) loads every page in Chromium, on a desktop and at phone width
   (390 px), with the simplified English off and on. It fails on errors in the console, uncaught
-  exceptions, requests that the Content-Security-Policy blocks, formulas that KaTeX cannot typeset,
-  duplicate ids, links to pages, files or anchors that do not exist, pages wider than the phone, a header or a course
-  map that does not follow the setting for reduced motion, an index of the search that does not match the pages, and a
-  service worker that does not install or does not show a page again without a connection;
+  exceptions, requests that the Content-Security-Policy blocks, 3D figures whose shaders do not compile,
+  formulas that KaTeX cannot typeset, duplicate ids, links to pages, files or anchors that do not exist, pages wider
+  than the phone, a header or a course map that does not follow the setting for reduced motion, an index of the search
+  that does not match the pages, and a service worker that does not install or does not show a page again without a
+  connection;
 - the site with its formulas typeset in advance (`npm run prerender`) is built, and goes through the budgets and the page
   check as well (`npm run budgets -- --root=_site`, `npm run check -- --root=_site`);
 - the image of the `Dockerfile` is built and started, and the same page check loads every page from it, under the
@@ -876,6 +1020,8 @@ npm run build
 ```
 
 Then commit everything that has changed: `javascripts/`, `stylesheets/` and `fonts/vendor/`, what the pages take from them
-(the addresses of the fonts), `sw.js` and, after an update of a package, its version and license in
-`THIRD_PARTY_NOTICES.txt`.
+(the addresses of the fonts), `sw.js`, whose version changes with them, and, after an update of a package, its version and
+license in `THIRD_PARTY_NOTICES.txt`. The build also makes the models of the river crossing (`javascripts/models/`) when
+their code has changed; the pictures in `javascripts/stills/` are taken by `npm run stills` (see
+[The river crossing](#the-river-crossing)).
 

@@ -99,7 +99,8 @@ jobs:
 
       # The list has every file that npm run build and npm run simple write (scripts/build.mjs, sync.mjs, starter.mjs
       # and simple.mjs), but for the dates that sync.mjs fills in in src/simple/*.txt: those are sources, which no
-      # package changes. The patch goes into the index of git only (--cached), so that no file of it is ever in the
+      # package changes. (The models of the 3D scenes are made anew when esbuild writes their code in another way:
+      # scripts/models.mjs.) The patch goes into the index of git only (--cached), so that no file of it is ever in the
       # working tree.
       - name: Only files that the build writes have changed
         env:
@@ -117,6 +118,7 @@ jobs:
             'fonts/vendor/*.woff2'
             index.html '*/index.html'
             'javascripts/*.js' 'javascripts/chunks/*.js' 'javascripts/gl/*.js' 'javascripts/gl/chunks/*.js'
+            'javascripts/models/*.bin'
             pages.json search.json sw.js
             simple.json '*/simple.json'
             'stylesheets/*.css'
@@ -125,7 +127,7 @@ jobs:
           # Files come and go only in the folders where their names have a hash, and all are plain files: no links, no
           # programs.
           summary=$(git diff --cached --summary --no-renames)
-          odd=$(grep -vE '^ (create|delete) mode 100644 (fonts/vendor|javascripts/chunks|javascripts/gl/chunks)/' <<< "$summary" || true)
+          odd=$(grep -vE '^ (create|delete) mode 100644 (fonts/vendor|javascripts/chunks|javascripts/gl/chunks|javascripts/models)/' <<< "$summary" || true)
           if [ -n "$others$odd" ]; then
             printf '%s\n' "$others" "$odd"
             echo "::error::The build has changed something that an update of packages does not change, so nothing is committed. If the build writes a new file now, add it to the list in .github/workflows/rebuild.yml."
