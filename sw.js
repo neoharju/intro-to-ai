@@ -9,12 +9,14 @@
 //     version has taken over, the router changes page with an ordinary page load (main.js).
 //   - SHELL, the files that every page needs (the styles, the scripts, the text font, pages.json), is stored
 //     when the service worker is installed.
-//   - Pages, the simplified English, the scripts of the weeks and the pictures are stored when they are first
-//     loaded, and then come from the store. Nothing in the store can be out of date: a change would have made
-//     a new version. The browser looks for a new sw.js on every page load (the router, which changes page
-//     without one, asks too: main.js).
-//   - What the service worker stores comes from the server, not from the browser's HTTP cache, which may
-//     still hold the files of the previous version for up to 10 minutes after a new one is published.
+//   - Pages, the simplified English, the index of the search, the scripts of the weeks and the pictures are stored
+//     when they are first loaded, and then come from the store. Nothing in the store can be out of date: a change
+//     would have made a new version. The browser looks for a new sw.js on every page load; the router, which changes
+//     page without one, asks for it at most every 30 minutes (main.js). Until then the reader stays with the
+//     version that they have, all of it.
+//   - What the service worker stores has been asked of the server (cache: 'no-cache', answered "not modified" for a
+//     file that the browser has already), never just taken from the browser's HTTP cache, which may still hold the
+//     files of the previous version for up to 10 minutes after a new one is published.
 //   - Not stored: anything but GET, other sites, the downloads (files/), requests for part of a file, and what
 //     the page asks for with cache: 'no-cache' (it comes from the network, and from the store only offline).
 //
@@ -24,14 +26,12 @@ const SHELL = ["stylesheets/main.css","stylesheets/math.css","javascripts/theme.
 const CACHE = `introai-${VERSION}`;
 const SCOPE = new URL('./', self.location.href);
 
-// On the first visit, the browser has just loaded the shell: it is taken from its HTTP cache. A new version
-// takes it from the server (the HTTP cache may still hold the files of the old one).
+// The shell. On the first visit the browser has just loaded these files, and the server only confirms them.
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
-    const update = (await caches.keys()).some(key => key.startsWith('introai-'));
     const cache = await caches.open(CACHE);
 
-    await cache.addAll(SHELL.map(path => new Request(new URL(path, SCOPE).href, { cache: update ? 'reload' : 'default' })));
+    await cache.addAll(SHELL.map(path => new Request(new URL(path, SCOPE).href, { cache: 'no-cache' })));
     await self.skipWaiting();
   })());
 });
@@ -108,8 +108,8 @@ async function respond(request) {
 }
 
 // The first page of the first visit was loaded before the service worker existed: it sends the addresses of
-// the page and of the files it loaded (main.js), which are stored from the browser's HTTP cache, without
-// loading them again.
+// the page and of the files it loaded (main.js), which are stored here, without loading again what the server
+// confirms.
 self.addEventListener('message', event => {
   const { data } = event;
 
@@ -128,7 +128,7 @@ self.addEventListener('message', event => {
         return;
       }
 
-      const response = await fetch(keyed);
+      const response = await fetch(keyed, { cache: 'no-cache' });
 
       if (response.ok && response.status === 200 && response.type === 'basic' && !response.redirected) {
         await cache.put(keyed, response);
