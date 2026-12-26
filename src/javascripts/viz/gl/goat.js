@@ -486,6 +486,7 @@ float bareness() {
 void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detailed, inout float relief, inout float ao) {
   if (vMaterial == 0 || vMaterial == 5 || vMaterial == 11 || vMaterial == 12) {
     float bare = bareness();
+    float pixel = length(fwidth(vLocal));
 
     // (At its edges none of the colour of what it borders on.)
     colour = uColor[vMaterial];
@@ -497,7 +498,7 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
 
     // The bare skin of the nose, the lips and the lids: pink, in pebbles, blotched with grey.
     if (bare > 0.0) {
-      float pebbles = noise3(vLocal * 800.0) * (1.0 - smoothstep(0.12, 0.4, length(fwidth(vLocal)) * 800.0));
+      float pebbles = fading(vLocal * 800.0, pixel * 800.0, 0.12, 0.4);
       float blotch = noise3(vLocal * 95.0 + 3.0);
 
       under *= mix(vec3(1.0), vec3(0.55, 0.52, 0.52), smoothstep(0.55, 0.8, blotch)) * mix(0.75, 1.2, noise3(vLocal * 190.0)) * (0.8 + 0.4 * pebbles);

@@ -79,22 +79,42 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
   vec3 p = vLocal;
   float pixel = length(fwidth(p));
   float cloud = noise3(p * vec3(2.6, 9.0, 2.6) + 4.0);
-  float brush = mix(noise3(p * vec3(14.0, 330.0, 330.0)), 0.5, smoothstep(0.0008, 0.0026, pixel));
-  float runs = noise3(vec3(p.x * 46.0, p.y * 3.0, 1.0)) * 0.6 + noise3(vec3(p.x * 120.0, p.y * 5.0, 5.0)) * 0.4;
-  float seam = abs(fract(p.y * 14.0 + 0.5) - 0.5) / 14.0;
-  float worn = noise3(p * vec3(5.0, 11.0, 5.0) + 17.0) + 0.24 * exp(-seam * 260.0) + 0.2 * smoothstep(1.2, 1.7, abs(p.x)) - 0.26;
-  float chips = noise3(p * vec3(34.0, 120.0, 34.0) + 8.0) * 0.6 + noise3(p * vec3(110.0, 330.0, 110.0)) * 0.4;
+  float brush = 0.5;
+  float runs = 0.0;
+  float chips = 0.0;
   float grey = dot(colour.rgb, vec3(0.3, 0.55, 0.15));
+
+  // (What is finer than the pixels is not worked out; and the runs are not above where they begin.)
+  if (pixel < 0.0026) {
+    brush = mix(noise3(p * vec3(14.0, 330.0, 330.0)), 0.5, smoothstep(0.0008, 0.0026, pixel));
+  }
+
+  if (p.y < 0.3) {
+    runs = noise3(vec3(p.x * 46.0, p.y * 3.0, 1.0)) * 0.6 + noise3(vec3(p.x * 120.0, p.y * 5.0, 5.0)) * 0.4;
+  }
+
+  if (pixel < 0.004) {
+    float seam = abs(fract(p.y * 14.0 + 0.5) - 0.5) / 14.0;
+    float worn = noise3(p * vec3(5.0, 11.0, 5.0) + 17.0) + 0.24 * exp(-seam * 260.0) + 0.2 * smoothstep(1.2, 1.7, abs(p.x)) - 0.26;
+
+    chips = noise3(p * vec3(34.0, 120.0, 34.0) + 8.0) * 0.6 + noise3(p * vec3(110.0, 330.0, 110.0)) * 0.4;
+    chips = smoothstep(0.0, 0.03, chips - 0.96 + 0.52 * worn) * (1.0 - smoothstep(0.0012, 0.004, pixel));
+  }
 
   colour.rgb = mix(colour.rgb, vec3(grey * 1.5), 0.16 * smoothstep(0.02, 0.3, p.y) * (0.5 + cloud));
   colour.rgb *= (0.8 + 0.3 * cloud) * (0.93 + 0.14 * brush) * (1.0 - 0.22 * smoothstep(0.55, 0.85, runs) * smoothstep(0.3, 0.1, p.y));
-  chips = smoothstep(0.0, 0.03, chips - 0.96 + 0.52 * worn) * (1.0 - smoothstep(0.0012, 0.004, pixel));
   colour.rgb = mix(colour.rgb, vec3(0.3, 0.22, 0.15) * (0.7 + 0.5 * brush), 0.85 * chips);
   colour.a = mix(colour.a + 0.16 * (cloud - 0.4), 0.85, chips);
 
   // The dark line that the water has left where it stands, and what is wet of it now.
   float high = (vWorld.y - ${f(level)}) / ${f(scale)};
-  float ragged = 0.016 * (noise3(vec3(p.x * 9.0, 2.0, p.z)) - 0.5) + 0.007 * (noise3(vec3(p.x * 60.0, 3.0, p.z)) - 0.5);
+  float ragged = 0.0;
+
+  // (They wander up and down by less than twelve millimetres.)
+  if (p.y < 0.062 || high < 0.036) {
+    ragged = 0.016 * (noise3(vec3(p.x * 9.0, 2.0, p.z)) - 0.5) + 0.007 * (noise3(vec3(p.x * 60.0, 3.0, p.z)) - 0.5);
+  }
+
   float stain = smoothstep(0.05, 0.012, p.y + ragged);
   float wet = smoothstep(0.024, 0.01, high + ragged);
 
@@ -106,6 +126,9 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
 
 vec3 finish(vec3 n, vec3 v, float shadow) {
   float high = (vWorld.y - ${f(level)}) / ${f(scale)};
+  vec2 q = vec2(vLocal.x / ${f(2 * HULL.length)} + 0.5, high / ${f(HIGH)});
+  // (Worked out under the water too: a pixel at the waterline takes the difference to its neighbour there.)
+  vec2 texels = fwidth(q) * vec2(${WIDTH}.0, ${HEIGHT}.0);
 
   if (vMaterial != 0 || vLocal.z < 0.0 || high < 0.0) {
     return vec3(0.0);
@@ -114,8 +137,6 @@ vec3 finish(vec3 n, vec3 v, float shadow) {
   // (The water mirrors two hundredths of the light that falls on it at this slant. It is given more here, for the eye makes more of
   // what moves.
   // The map is read no finer than a pixel is, nor than the light is sharp: the sun and the moon are discs, not points.)
-  vec2 q = vec2(vLocal.x / ${f(2 * HULL.length)} + 0.5, high / ${f(HIGH)});
-  vec2 texels = fwidth(q) * vec2(${WIDTH}.0, ${HEIGHT}.0);
   float net = textureLod(uGlimmer, q, max(1.0, log2(max(texels.x, texels.y)))).r * ${f(MOST)};
 
   return paint / PI * uLightColor.rgb * uLightDir.w * uLightDir.y * net * 0.14;

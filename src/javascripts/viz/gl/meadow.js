@@ -6,9 +6,12 @@
 // so are not seen to end where the turf goes on.
 //
 // The blades are lit at their vertices: a blade is a pixel or two wide, and so the light changes along it, not across.
-import { createBuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from './gpu';
+//
+// Two things are worked out only once: how the sward changes over the meadow (younger here, drier there), which is painted on a
+// map; and in which piece of the meadow each tuft stands, so that the pieces out of the picture are not drawn.
+import { beginWith, createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from './gpu';
 import { linearRgb } from './math';
-import { HEADER, SKY } from './shaders';
+import { FULLSCREEN, HEADER, SKY } from './shaders';
 
 // The tile: its size in pixels and in the scene's units, its texture unit, how many blades are painted on it and in how
 // many tufts (a square number).
@@ -20,6 +23,16 @@ const CLUMPS = 81;
 // How many blades a tuft has, and how many numbers it is given.
 const BLADES = 9;
 export const TUFT = 8;
+// The sward's map: its texture unit, and how many of its pixels go to one of the scene's units.
+const MAP_UNIT = 13;
+const FINE = 120;
+// How wide a piece of the meadow is, in the scene's units; and how far a blade can reach from its foot: as many times its
+// tuft's height, and a little (half its own width).
+const PIECE = 0.7;
+const REACH = 2.7;
+const SPARE = 0.04;
+// So many tufts between two pieces in sight are drawn with them, rather than the two apart.
+const FEW = 60;
 
 // Random numbers from a seed (O'Neill's PCG), the same on every GPU.
 const RANDOM = `
@@ -97,16 +110,36 @@ void main() {
 }
 `;
 
-// The sward at a place: how young it is, how dry, and how deep its green. Then the colour of a blade of it, from how light
-// it is and its own part (0 to 1, the last being straw). (noise(p) is the scene's: smooth noise in the plane, from 0 to 1.)
+// The sward's map: how young it is at a place, how dry, and how deep its green. (noise(p) is the scene's: smooth noise in the
+// plane, from 0 to 1. uField: where the meadow begins, and 1 / its size.)
+const MAP_FRAGMENT = noise => `${HEADER}
+${noise}
+in vec2 vUv;
+uniform vec4 uField;
+out vec4 outColor;
+
+void main() {
+  vec2 p = uField.xy + vUv / uField.zw;
+
+  outColor = vec4(noise(p * 0.8 + 7.0) * 0.55 + noise(p * 2.9) * 0.45, noise(p * 1.5 + 3.0) * 0.65 + noise(p * 5.3 + 1.0) * 0.35,
+    noise(p * 1.9 + 11.0) * 0.6 + noise(p * 7.7 + 5.0) * 0.4, 1.0);
+}
+`;
+
+// The sward at a place, from its map. Then the colour of a blade of it, from how light it is and its own part (0 to 1, the last
+// being straw).
 const SWARD = `
 uniform vec3 uLeaf;
 uniform vec3 uYoung;
 uniform vec3 uStraw;
+uniform sampler2D uSward;
+uniform vec4 uField;
 
 vec3 sward(vec2 p) {
-  return vec3(noise(p * 0.8 + 7.0) * 0.55 + noise(p * 2.9) * 0.45, smoothstep(0.5, 0.78, noise(p * 1.5 + 3.0) * 0.65 + noise(p * 5.3 + 1.0) * 0.35),
-    noise(p * 1.9 + 11.0) * 0.6 + noise(p * 7.7 + 5.0) * 0.4);
+  vec3 s = texture(uSward, (p - uField.xy) * uField.zw).rgb;
+
+  // (Only some of it is dry: so steep a step would lose too much on the map.)
+  return vec3(s.x, smoothstep(0.5, 0.78, s.y), s.z);
 }
 
 vec3 blade(float light, float own, vec3 s) {
@@ -248,12 +281,44 @@ function tuftMesh() {
   return { positions: new Float32Array(positions), normals: new Float32Array(positions.length), indices: new Uint16Array(indices), extra: null };
 }
 
+// Sorts the first `most` tufts of a list into the pieces of the meadow, row after row of them: the tufts in that order, and of each
+// piece which of them are its own and the ball that holds all their blades.
+function cut(list, most, [x0, z0], height) {
+  const lots = new Map();
+
+  for (let i = 0; i < most; i++) {
+    const tuft = list.subarray(i * TUFT, (i + 1) * TUFT);
+    const [row, column] = [tuft[1] - z0, tuft[0] - x0].map(v => Math.floor(v / PIECE));
+    const key = row * 1000 + column;
+
+    lots.set(key, lots.get(key) || []);
+    lots.get(key).push(tuft);
+  }
+
+  const data = new Float32Array(most * TUFT);
+  let first = 0;
+  const pieces = [...lots].sort((a, b) => a[0] - b[0]).map(([, own]) => {
+    const feet = own.map(([x, z]) => [x, height(x, z), z]);
+    const middle = [0, 1, 2].map(k => (Math.min(...feet.map(p => p[k])) + Math.max(...feet.map(p => p[k]))) / 2);
+    const radius = Math.max(...feet.map((p, i) => Math.hypot(...p.map((v, k) => v - middle[k])) + REACH * own[i][2] + own[i][5])) + SPARE;
+
+    own.forEach((tuft, i) => data.set(tuft, (first + i) * TUFT));
+    first += own.length;
+
+    return { first: first - own.length, count: own.length, x: middle[0], y: middle[1], z: middle[2], radius };
+  });
+
+  return { data, pieces };
+}
+
 // The meadow of a scene. `tufts` are lists of tufts, TUFT numbers each (x, z, height, turn, seed from 0 to 1, how far apart its
 // blades stand, how far they lean, how dry it is), in a random order: those at the water, which are seen in it, and the
-// others. `land` is the scene's GLSL: noise(p), ground(p), sheltered(p), edgeFade(p) and sunlit(world).
-export function createMeadow(engine, { land, tufts }) {
+// others. `area`: how far the ground goes, [x0, z0, x1, z1]; `height(x, z)`: how high it is. `noise` is the scene's GLSL for
+// noise(p), and `land` that for ground(p), sheltered(p), edgeFade(p) and sunlit(world).
+export function createMeadow(engine, { noise, land, area, height, tufts }) {
   const { gl } = engine;
   const colors = {};
+  const field = [area[0], area[1], 1 / (area[2] - area[0]), 1 / (area[3] - area[1])];
   let gpu = null;
 
   // Paints the tile, its edges smoothed in a multisampled buffer.
@@ -300,14 +365,75 @@ export function createMeadow(engine, { land, tufts }) {
     return tile;
   }
 
+  // Paints the sward's map.
+  function survey() {
+    const [width, height] = [area[2] - area[0], area[3] - area[1]].map(v => Math.round(v * FINE));
+
+    gl.activeTexture(gl.TEXTURE0 + MAP_UNIT);
+
+    const map = createTexture(gl, { width, height, internalFormat: gl.RGB10_A2, format: gl.RGBA, type: gl.UNSIGNED_INT_2_10_10_10_REV });
+    const target = createFramebuffer(gl, map);
+    const { program, uniforms } = finishProgram(gl, createProgram(gl, FULLSCREEN, MAP_FRAGMENT(noise)));
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.viewport(0, 0, width, height);
+    [gl.DEPTH_TEST, gl.CULL_FACE, gl.BLEND].forEach(state => gl.disable(state));
+    gl.useProgram(program);
+    gl.uniform4fv(uniforms.uField, field);
+    gl.bindVertexArray(null);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(target);
+    gl.deleteProgram(program);
+
+    return map;
+  }
+
   const wear = uniforms => {
     gl.uniform3fv(uniforms.uLeaf, colors.leaf);
     gl.uniform3fv(uniforms.uYoung, colors.young);
     gl.uniform3fv(uniforms.uStraw, colors.straw);
+    gl.uniform4fv(uniforms.uField, field);
+    gl.activeTexture(gl.TEXTURE0 + MAP_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, gpu.map);
   };
 
+  // The first `most` tufts of a list, but for the pieces out of sight. (Those that follow one another go in one call, and so do
+  // two with only a few tufts between them.)
+  function drawTufts(lot, most) {
+    if (lot.most !== most) {
+      const { data, pieces } = cut(lot.list, most, area, height);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, lot.instances.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      Object.assign(lot, { most, pieces });
+    }
+
+    let from = 0;
+    let end = 0;
+
+    for (let i = 0; i <= lot.pieces.length; i++) {
+      const piece = lot.pieces[i];
+
+      if (piece && !engine.sees(piece.x, piece.y, piece.z, piece.radius)) {
+        continue;
+      }
+
+      if (end && (!piece || piece.first - end > FEW)) {
+        beginWith(gl, lot.mesh, lot.instances, from);
+        drawMesh(gl, lot.mesh, end - from);
+        end = 0;
+      }
+
+      if (piece) {
+        from = end ? from : piece.first;
+        end = piece.first + piece.count;
+      }
+    }
+  }
+
   return {
-    samplers: { uTurf: UNIT },
+    samplers: { uTurf: UNIT, uSward: MAP_UNIT },
     // The colours of the grass, after a photograph of a meadow in June; by night cooler.
     dress(dark) {
       Object.entries({ leaf: '#7d8f35', young: '#afbd52', straw: '#c8b47c' }).forEach(([key, hex]) => {
@@ -319,14 +445,16 @@ export function createMeadow(engine, { land, tufts }) {
 
       gpu = {
         tile: paint(),
-        program: engine.program({ vertex: blades(land), fragment: BLADE_FRAGMENT, samplers: { uGround: 8 } }).color,
-        tufts: tufts.map(data => ({
-          count: data.length / TUFT,
-          mesh: createMesh(gl, mesh, {
-            buffer: createBuffer(gl, gl.ARRAY_BUFFER, data), stride: TUFT * 4,
+        map: survey(),
+        program: engine.program({ vertex: blades(`${noise}${land}`), fragment: BLADE_FRAGMENT, samplers: { uGround: 8, uSward: MAP_UNIT } }).color,
+        tufts: tufts.map(list => {
+          const instances = {
+            buffer: createBuffer(gl, gl.ARRAY_BUFFER, list), stride: TUFT * 4,
             attributes: [{ location: 3, size: 4, offset: 0 }, { location: 4, size: 4, offset: 16 }],
-          }),
-        })),
+          };
+
+          return { list, instances, mesh: createMesh(gl, mesh, instances), most: 0, pieces: [] };
+        }),
       };
     },
     // The turf and its colours, for a program of the scene (the one in use) that has TURF.
@@ -345,7 +473,7 @@ export function createMeadow(engine, { land, tufts }) {
       gl.uniform1f(uniforms.uWind, engine.still ? 0 : 0.5);
       gl.uniform1f(uniforms.uWide, 1 / Math.sqrt(share));
       gl.disable(gl.CULL_FACE);
-      gpu.tufts.slice(0, pass === 'reflection' ? 1 : 2).forEach(({ mesh, count }) => drawMesh(gl, mesh, Math.ceil(count * share)));
+      gpu.tufts.slice(0, pass === 'reflection' ? 1 : 2).forEach(lot => drawTufts(lot, Math.ceil((lot.list.length / TUFT) * share)));
       gl.enable(gl.CULL_FACE);
     },
   };

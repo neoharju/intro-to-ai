@@ -1,4 +1,4 @@
-import{q as f,s as m,t as d}from"./chunk-SMGDX6LF.js";var s=12,F=`
+import{q as f,s as m,t as d}from"./chunk-VUQCYYFU.js";var s=12,F=`
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 3) in vec4 aPlace;

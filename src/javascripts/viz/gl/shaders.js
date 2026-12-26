@@ -271,6 +271,12 @@ vec3 throughMist(vec3 color) {
   }
 
   float deep = (1.0 / gl_FragCoord.w - uMist.x) * uMist.y;
+
+  // (In front of where the mist begins there is none.)
+  if (deep <= 0.0) {
+    return color;
+  }
+
   vec4 mist = textureLod(uAir, vec3(gl_FragCoord.xy * uViewport.zw, deep - 0.5 / uMist.z), 0.0);
 
   mist = mix(vec4(0.0, 0.0, 0.0, 1.0), mist, clamp(deep * uMist.z, 0.0, 1.0));
@@ -308,7 +314,7 @@ void writeFading(vec3 color, float there, float alpha) {
 #ifdef MIST
   color = throughMist(color);
 #endif
-  writeBare(mix(nothing(), color, there), alpha);
+  writeBare(there < 1.0 ? mix(nothing(), color, there) : color, alpha);
 }
 `;
 

@@ -58,7 +58,7 @@ import { quad } from '../geometry';
 import { createGrove, growPlants } from '../foliage';
 import { GLIMMER_UNIT, createGlimmer, painted } from '../glimmer';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from '../gpu';
-import { linearRgb, srgbRgb } from '../math';
+import { linearRgb, normalize, srgbRgb } from '../math';
 import { createMeadow, TURF } from '../meadow';
 import { createMist } from '../mist';
 import { fetchModel, meshOf } from '../models';
@@ -84,6 +84,8 @@ const Z0 = -5.2;
 const Z1 = 4.4;
 const GX = 240;
 const GZ = 230;
+// How many of its cells a patch of the ground's mesh has.
+const PATCH = [8, 23];
 // How far in from its edges the ground fades into the page: gradually at the far edge, like haze in the distance.
 const FADE = 1.3;
 const FADE_FAR = 3.4;
@@ -96,6 +98,8 @@ const CAUSTICS_H = 768;
 const SIM_STEP = 1 / 60;
 const SOURCES = 8;
 const WAVE_HEIGHT = 0.3;
+// The waves rise and fall by less than this (the deepest trough, 0.049, is the one that the boat's bow digs).
+const SWELL = 0.06;
 // The boat's lane across the river, where it lies at each bank (x from its middle, in the scene's units), and how
 // high its floorboards are.
 const BOAT_Z = 0.78;
@@ -282,8 +286,11 @@ function ground(x, z) {
   return (HEIGHTS[k] * (1 - u) + HEIGHTS[k + 1] * u) * (1 - v) + (HEIGHTS[k + GX + 1] * (1 - u) + HEIGHTS[k + GX + 2] * u) * v;
 }
 
-// The ground's mesh: its grid's points at their heights, with normals from the differences of their neighbours.
-function groundMesh() {
+// The ground's mesh: its grid's points at their heights, with normals from the differences of their neighbours. Its triangles come
+// patch by patch, row after row of them, so that those that cannot be seen are left out: of each patch, which indices are its own,
+// its corners (the least and the greatest x, y and z), the ball it lies in, and the cone of its normals: its axis and how far they
+// go from that. (Made a little at a time: pace.js.)
+function* groundMesh() {
   const positions = new Float32Array((GX + 1) * (GZ + 1) * 3);
   const normals = new Float32Array((GX + 1) * (GZ + 1) * 3);
   const indices = new Uint16Array(GX * GZ * 6);
@@ -307,18 +314,52 @@ function groundMesh() {
     }
   }
 
+  const patches = [];
   let o = 0;
 
-  for (let j = 0; j < GZ; j++) {
-    for (let i = 0; i < GX; i++) {
-      const k = j * (GX + 1) + i;
+  for (let row = 0; row < GZ; row += PATCH[1]) {
+    for (let column = 0; column < GX; column += PATCH[0]) {
+      const first = o;
 
-      indices.set([k, k + GX + 1, k + 1, k + 1, k + GX + 1, k + GX + 2], o);
-      o += 6;
+      for (let j = row; j < row + PATCH[1]; j++) {
+        for (let i = column; i < column + PATCH[0]; i++) {
+          const k = j * (GX + 1) + i;
+
+          indices.set([k, k + GX + 1, k + 1, k + 1, k + GX + 1, k + GX + 2], o);
+          o += 6;
+        }
+      }
+
+      patches.push(patchOf(positions, indices.subarray(first, o), first));
     }
+
+    yield;
   }
 
-  return { positions, normals, indices, extra: null };
+  return { positions, normals, indices, extra: null, patches };
+}
+
+function patchOf(positions, own, first) {
+  const point = k => Array.from(positions.subarray(k * 3, k * 3 + 3));
+  const points = Array.from(own, point);
+  const [least, most] = [Math.min, Math.max].map(pick => [0, 1, 2].map(k => pick(...points.map(p => p[k]))));
+  const middle = least.map((v, k) => (v + most[k]) / 2);
+  const faces = [];
+
+  for (let i = 0; i < points.length; i += 3) {
+    const [a, b, c] = points.slice(i, i + 3);
+    const [u, v] = [b, c].map(p => p.map((w, k) => w - a[k]));
+
+    faces.push(normalize([0, 0, 0], [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]));
+  }
+
+  const axis = normalize([0, 0, 0], faces.reduce((sum, n) => sum.map((v, k) => v + n[k]), [0, 0, 0]));
+
+  return {
+    first, count: own.length, least, most, middle,
+    radius: Math.max(...points.map(p => Math.hypot(...p.map((v, k) => v - middle[k])))),
+    axis, spread: Math.acos(Math.min(1, ...faces.map(n => n.reduce((sum, v, k) => sum + v * axis[k], 0)))),
+  };
 }
 
 // A plane of nx by nz quads over [-1, 1] in x and z, facing up (the water's surface; the caustics' grid).
@@ -651,8 +692,8 @@ void main() {
   vec2 p = vWorld.xz;
   float above = vWorld.y - ${f(LEVEL)};
   float pixel = max(length(dFdx(p)), length(dFdy(p)));
-  float crumbs = noise(p * 24.0) * 0.3 + noise(p * 67.0) * 0.4 + mix(noise(p * 151.0), 0.5, smoothstep(0.2, 0.6, pixel * 151.0)) * 0.3;
-  float ragged = 0.03 * (noise(p * 7.0) - 0.5) + 0.03 * (noise(p * 23.0) - 0.5);
+  // (Where the land is higher than this the ragged edges of the shore do not come.)
+  float ragged = above < 0.12 ? 0.03 * (noise(p * 7.0) - 0.5) + 0.03 * (noise(p * 23.0) - 0.5) : 0.0;
   Turf grass = turf(p, sward(p));
   // How bare the ground is.
   float bare = smoothstep(0.2, 0.6, 1.0 - smoothly.y);
@@ -665,31 +706,39 @@ void main() {
 
   bare = max(bare, 1.0 - smoothstep(0.02, 0.085, above + ragged));
 
-  float grown = smoothstep(-0.14, 0.14, grass.light * 0.75 + 0.12 - 1.1 * bare + 0.25 * (crumbs - 0.5));
-  // The earth, and the sand and the gravel at the water.
-  float beach = 1.0 - smoothstep(0.015, 0.05, above + 0.7 * ragged);
-  vec3 earth = mix(mix(uSoil, uMud, 0.35 + 0.4 * noise(p * 5.0)), uSand * vec3(0.8, 0.77, 0.72), beach) * (0.5 + 0.85 * crumbs);
+  float turfy = grass.light * 0.75 + 0.12 - 1.1 * bare;
+  float grown = 1.0;
+  vec3 earth = vec3(0.0);
   vec3 n = smoothly;
 
-  if (above < 0.14 && grown < 0.99) {
-    // (Gravel finer than the pixels is only its mean.)
-    vec4 fine = pebbles(p * 83.0 + 7.0);
-    vec4 coarse = pebbles(p * 34.0);
-    float strewn = noise(p * 4.3 + 9.0);
+  // The earth, and the sand and the gravel at the water. (Where the turf is closed, whatever the crumbs, it does not show.)
+  if (turfy < 0.265) {
+    float crumbs = noise(p * 24.0) * 0.3 + noise(p * 67.0) * 0.4 + (pixel * 151.0 < 0.6 ? mix(noise(p * 151.0), 0.5, smoothstep(0.2, 0.6, pixel * 151.0)) : 0.5) * 0.3;
+    float beach = 1.0 - smoothstep(0.015, 0.05, above + 0.7 * ragged);
 
-    earth *= 1.0 - 0.35 * strewn;
+    grown = smoothstep(-0.14, 0.14, turfy + 0.25 * (crumbs - 0.5));
+    earth = mix(mix(uSoil, uMud, 0.35 + 0.4 * noise(p * 5.0)), uSand * vec3(0.8, 0.77, 0.72), beach) * (0.5 + 0.85 * crumbs);
 
-    for (int k = 0; k < 2; k++) {
-      vec4 one = k == 0 ? fine : coarse;
-      float sharp = pixel * (k == 0 ? 83.0 : 34.0);
-      float strong = step(one.y, k == 0 ? 0.45 + 0.5 * strewn : 0.2 + 0.6 * strewn) * (1.0 - 0.75 * smoothstep(0.25, 0.6, sharp));
-      float there = strong * smoothstep(-2.0 * sharp, max(0.1, 2.0 * sharp), one.x);
-      vec3 rock = mix(uStone, uSand, 0.6 * fract(one.y * 7.3)) * mix(0.4, 1.15, fract(one.y * 13.7));
+    if (above < 0.14 && grown < 0.99) {
+      // (Gravel finer than the pixels is only its mean.)
+      vec4 fine = pebbles(p * 83.0 + 7.0);
+      vec4 coarse = pebbles(p * 34.0);
+      float strewn = noise(p * 4.3 + 9.0);
 
-      // (In the shade at its foot; on it the light changes from side to side.)
-      earth *= 1.0 - 0.5 * strong * smoothstep(-1.1, 0.0, one.x);
-      earth = mix(earth, rock * (0.8 + 0.4 * crumbs) * mix(0.55, 1.0, smoothstep(0.0, 0.5, one.x)), there);
-      n = normalize(n + vec3(one.z, 0.0, one.w) * 1.5 * there);
+      earth *= 1.0 - 0.35 * strewn;
+
+      for (int k = 0; k < 2; k++) {
+        vec4 one = k == 0 ? fine : coarse;
+        float sharp = pixel * (k == 0 ? 83.0 : 34.0);
+        float strong = step(one.y, k == 0 ? 0.45 + 0.5 * strewn : 0.2 + 0.6 * strewn) * (1.0 - 0.75 * smoothstep(0.25, 0.6, sharp));
+        float there = strong * smoothstep(-2.0 * sharp, max(0.1, 2.0 * sharp), one.x);
+        vec3 rock = mix(uStone, uSand, 0.6 * fract(one.y * 7.3)) * mix(0.4, 1.15, fract(one.y * 13.7));
+
+        // (In the shade at its foot; on it the light changes from side to side.)
+        earth *= 1.0 - 0.5 * strong * smoothstep(-1.1, 0.0, one.x);
+        earth = mix(earth, rock * (0.8 + 0.4 * crumbs) * mix(0.55, 1.0, smoothstep(0.0, 0.5, one.x)), there);
+        n = normalize(n + vec3(one.z, 0.0, one.w) * 1.5 * there);
+      }
     }
   }
 
@@ -940,12 +989,24 @@ float march(vec3 p, vec3 r) {
 // The riverbed: sand rippled across the current, mud at the edge, pebbles towards the banks, weed in the deep.
 vec3 bedColor(vec2 p, float depth) {
   float ripples = sin(p.y * 46.0 + noise(p * 5.0) * 5.0) * 0.5 + 0.5;
-  vec3 sand = uSand * (0.82 + 0.12 * ripples + 0.12 * noise(p * 90.0));
-  float stones = smoothstep(0.55, 0.75, noise(p * 26.0)) * (1.0 - smoothstep(0.08, 0.25, depth));
-  vec3 color = mix(sand, uStone * (0.7 + 0.5 * noise(p * 60.0)), stones);
-  float weed = smoothstep(0.55, 0.8, noise(p * 3.0 + 11.0)) * smoothstep(0.12, 0.3, depth);
+  vec3 color = uSand * (0.82 + 0.12 * ripples + 0.12 * noise(p * 90.0));
 
-  color = mix(color, uWeed * (0.7 + 0.5 * noise(p * 40.0)), weed * 0.8);
+  // (Neither is worked out where there is none.)
+  if (depth < 0.25) {
+    float stones = smoothstep(0.55, 0.75, noise(p * 26.0)) * (1.0 - smoothstep(0.08, 0.25, depth));
+
+    if (stones > 0.0) {
+      color = mix(color, uStone * (0.7 + 0.5 * noise(p * 60.0)), stones);
+    }
+  }
+
+  if (depth > 0.12) {
+    float weed = smoothstep(0.55, 0.8, noise(p * 3.0 + 11.0)) * smoothstep(0.12, 0.3, depth);
+
+    if (weed > 0.0) {
+      color = mix(color, uWeed * (0.7 + 0.5 * noise(p * 40.0)), weed * 0.8);
+    }
+  }
 
   return mix(uMud * 0.6, color, smoothstep(0.0, 0.035, depth));
 }
@@ -972,13 +1033,12 @@ void main() {
   vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
   vec3 v = normalize(uCamera.xyz - vWorld);
   float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-  vec3 reflected = sky(reflect(-v, n));
+  // (The sky, where nothing stands before it.)
+  vec4 image = uWater.y > 0.5 ? texture(uReflection, gl_FragCoord.xy * uViewport.zw + n.xz * 0.045) : vec4(0.0);
+  vec3 reflected = image.rgb / max(1.0 - max(max(image.r, image.g), image.b), 0.02);
 
-  if (uWater.y > 0.5) {
-    vec4 mirrored = texture(uReflection, gl_FragCoord.xy * uViewport.zw + n.xz * 0.045);
-    vec3 decoded = mirrored.rgb / max(1.0 - max(max(mirrored.r, mirrored.g), mirrored.b), 0.02);
-
-    reflected = mix(reflected, decoded, mirrored.a);
+  if (image.a < 1.0) {
+    reflected = mix(sky(reflect(-v, n)), reflected, image.a);
   }
 
   vec3 ray = refract(-v, n, 0.75);
@@ -1010,11 +1070,21 @@ void main() {
 
   color += brdf(glint, n, v, L, uLightColor.rgb * uLightDir.w) * shadow;
 
-  float churn = noise(vec2(p.x * 16.0, p.y * 9.0 - t * 0.9)) * 0.6 + noise(vec2(p.x * 37.0, p.y * 23.0 - t * 1.7)) * 0.4;
-  float bubbles = noise(p * vec2(58.0, 42.0) + vec2(0.0, -t * 0.4)) * 0.6 + noise(p * 131.0) * 0.4;
-  float foam = (1.0 - smoothstep(0.0, 0.006, depthHere + (churn - 0.5) * 0.006)) * 0.75;
+  float foam = 0.0;
 
-  foam = max(foam, smoothstep(0.3, 0.75, state.b * 1.3 + (bubbles - 0.5) * 0.9) * 0.8 * smoothstep(0.02, 0.12, state.b));
+  // (At the shore; and where something has churned the water up.)
+  if (depthHere < 0.009) {
+    float churn = noise(vec2(p.x * 16.0, p.y * 9.0 - t * 0.9)) * 0.6 + noise(vec2(p.x * 37.0, p.y * 23.0 - t * 1.7)) * 0.4;
+
+    foam = (1.0 - smoothstep(0.0, 0.006, depthHere + (churn - 0.5) * 0.006)) * 0.75;
+  }
+
+  if (state.b > 0.02) {
+    float bubbles = noise(p * vec2(58.0, 42.0) + vec2(0.0, -t * 0.4)) * 0.6 + noise(p * 131.0) * 0.4;
+
+    foam = max(foam, smoothstep(0.3, 0.75, state.b * 1.3 + (bubbles - 0.5) * 0.9) * 0.8 * smoothstep(0.02, 0.12, state.b));
+  }
+
   foam = max(foam, smoothstep(0.5, 1.0, steep) * 0.5);
 
   vec3 lit = (irradiance(vec3(0.0, 1.0, 0.0)) + uLightColor.rgb * uLightDir.w * max(L.y, 0.0) * shadow) / PI;
@@ -1210,6 +1280,7 @@ export async function load() {
       farmer: [farmer, yield* FARMER.coat(farmer)],
       plants: yield* growPlants(),
       banks: yield* RIVERSIDE.meshes(SCENERY),
+      ground: yield* groundMesh(),
     };
   }());
 }
@@ -1306,7 +1377,8 @@ export default function createRiverScene(engine, init, made) {
   engine.floor.shadowReach = 0.01;
   engine.bounds.center = [0, 0.2, -0.3];
   engine.bounds.radius = 3.7;
-  engine.reflection = { height: LEVEL };
+  // (The waves rise and fall by less than this, and are never steeper than a half: see how the water's shader looks into it.)
+  engine.reflection = { height: LEVEL, area: [-SX, Z0, SX, Z1], swell: SWELL, bend: 0.0225 };
 
   // The grass, the reeds and the fireflies, sown from a fixed seed: tufts over the meadow (long in one place and short in
   // another, low where the four wait and walk, sparse towards the water and in the mist), and taller ones at the feet of
@@ -1389,7 +1461,7 @@ export default function createRiverScene(engine, init, made) {
 
     return lots.map(lot => new Float32Array(lot));
   }());
-  const meadow = createMeadow(engine, { land: `${NOISE}${GROUND}${SUNLIT}`, tufts });
+  const meadow = createMeadow(engine, { noise: NOISE, land: `${GROUND}${SUNLIT}`, area: [X0, Z0, X1, Z1], height: ground, tufts });
 
   // The worn ground: where each of the four waits on each bank, where they step into the boat, and the way between.
   [...ITEMS.flatMap(item => [-1, 1].map(s => [s * SLOT[item][0], SLOT[item][1], 0.17, 0.25])),
@@ -2886,14 +2958,15 @@ export default function createRiverScene(engine, init, made) {
     gl.activeTexture(gl.TEXTURE8);
     gl.bindTexture(gl.TEXTURE_2D, gpu.groundMap);
 
-    for (let s = 0; s < steps; s++) {
+    for (let s = steps - 1; s >= 0; s--) {
+      disturb(s * SIM_STEP);
       gl.uniform4fv(u.uSource, sources);
       gl.activeTexture(gl.TEXTURE9);
       gl.bindTexture(gl.TEXTURE_2D, sim.textures[sim.current]);
       gl.bindFramebuffer(gl.FRAMEBUFFER, sim.framebuffers[1 - sim.current]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       sim.current = 1 - sim.current;
-      // A source acts for one step; the boat's wake is written again every step while it rows.
+      // (A source acts for one step.)
       sources.fill(0);
     }
 
@@ -2943,18 +3016,19 @@ export default function createRiverScene(engine, init, made) {
     gl.bindTexture(gl.TEXTURE_2D, sim ? sim.textures[sim.current] : gpu.flat);
   }
 
-  // What disturbs the water this step: the boat as it rows (a wave at its bow, foam at its stern) and its oars as
-  // they dip.
-  function disturb() {
+  // What disturbs the water in one step of its waves, so many seconds `ago`: the boat as it rows (a wave at its bow, foam at its
+  // stern) and its oars as they dip.
+  function disturb(ago) {
     if (rowing && crossing && crossing.rate > 0) {
       const direction = Math.sign(crossing.to - crossing.from);
+      const then = stroke - STROKE * crossing.rate * ago;
 
       splash(boatX + direction * BOAT_HALF * 0.85, BOAT_Z, 3.2, -0.006);
       splash(boatX - direction * BOAT_HALF * 0.95, BOAT_Z, 2.2, 0.0022);
 
       // The blades catching the water.
-      if (Math.abs(Math.cos(stroke) + 0.6) < 0.055) {
-        const angle = SWEEP.middle + SWEEP.wide * Math.sin(stroke);
+      if (Math.abs(Math.cos(then) + 0.6) < 0.055) {
+        const angle = SWEEP.middle + SWEEP.wide * Math.sin(then);
 
         [1, -1].forEach(s => {
           const [lx, , lz] = oarlock(s, crossing.from);
@@ -2963,6 +3037,131 @@ export default function createRiverScene(engine, init, made) {
         });
       }
     }
+  }
+
+  // The patches of the ground that can be seen in this pass: not those out of the picture; nor, for the reader, those that lie
+  // under the water all over, as they see them; nor, in the mirror, those that turn their backs.
+  function shownGround(pass) {
+    const [ex, ey, ez] = engine.camera.eye;
+    // Whether the ways from the eye to all corners of a patch go through the water, whatever its waves do.
+    const under = ({ least, most }) => most[1] < LEVEL - SWELL && [LEVEL - SWELL, LEVEL + SWELL].every(y => ey > y
+      && [least, most].every(([x]) => [least, most].every(([, , z]) => [least, most].every(([, deep]) => {
+        const t = (ey - y) / (ey - deep);
+        const [cx, cz] = [ex + (x - ex) * t, ez + (z - ez) * t];
+
+        return Math.abs(cx) < SX && cz > Z0 && cz < Z1;
+      }))));
+    const turned = ({ middle, radius, axis, spread }) => {
+      const d = [ex - middle[0], 2 * LEVEL - ey - middle[1], ez - middle[2]];
+      const far = Math.hypot(...d);
+
+      return far > radius && Math.acos((d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2]) / far) - spread > Math.PI / 2 + Math.asin(radius / far);
+    };
+
+    return gpu.ground.patches.filter(patch => engine.sees(...patch.middle, patch.radius) && !(pass === 'reflection' ? turned : under)(patch));
+  }
+
+  function drawGround(pass) {
+    const { program: { color: { program, uniforms: u } }, mesh } = gpu.ground;
+    const shown = shownGround(pass);
+
+    gl.useProgram(program);
+    meadow.bind(u);
+    gl.uniform3fv(u.uSoil, c.soil);
+    gl.uniform3fv(u.uMud, c.mud);
+    gl.uniform3fv(u.uSand, c.sand);
+    gl.uniform3fv(u.uStone, c.stone);
+    gl.uniform4fv(u.uWorn, worn);
+
+    // (Those that follow one another in one go.)
+    for (let i = 0; i < shown.length;) {
+      const { first } = shown[i];
+      let end = first;
+
+      while (i < shown.length && shown[i].first === end) {
+        end += shown[i].count;
+        i += 1;
+      }
+
+      drawMesh(gl, mesh, 0, end - first, first);
+    }
+  }
+
+  function drawReeds() {
+    const reed = gpu.reeds.program.color;
+
+    gl.useProgram(reed.program);
+    gl.uniform1f(reed.uniforms.uTime, engine.still ? 0 : time);
+    gl.uniform1f(reed.uniforms.uWind, engine.still ? 0 : 0.25);
+    gl.uniform1f(reed.uniforms.uLean, 0.2);
+    gl.uniform3fv(reed.uniforms.uBase, c.reedBase);
+    gl.uniform3fv(reed.uniforms.uTip, c.reedTip);
+    gl.uniform3fv(reed.uniforms.uDry, c.reedDry);
+    gl.disable(gl.CULL_FACE);
+    drawMesh(gl, gpu.reeds.mesh, REEDS);
+    gl.enable(gl.CULL_FACE);
+  }
+
+  // The water, on the reflection (unit 2, bound by the engine), the caustics (3), the waves (4) and the ground (8).
+  function drawWater() {
+    const entry = gpu.water.program.color;
+    const u = entry.uniforms;
+
+    gl.useProgram(entry.program);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, caustics ? caustics.texture : gpu.even);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, sim ? sim.textures[sim.current] : gpu.flat);
+    water[1] = engine.reflected ? 1 : 0;
+    water[2] = caustics ? 1 : 0;
+    gl.uniform4fv(u.uWater, water);
+    gl.uniform1f(u.uHasWaves, sim ? 1 : 0);
+    gl.uniform2f(u.uTexel, 1 / SIM_W, 1 / SIM_H);
+    gl.uniform3fv(u.uScatter, c.scatter);
+    gl.uniform3fv(u.uAbsorb, c.absorb);
+    gl.uniform3fv(u.uFoam, c.foam);
+    gl.uniform3fv(u.uSand, c.sand);
+    gl.uniform3fv(u.uMud, c.mud);
+    gl.uniform3fv(u.uStone, c.stone);
+    gl.uniform3fv(u.uWeed, c.weed);
+    gl.uniform3fv(u.uFirst, engine.camera.first);
+    drawMesh(gl, gpu.water.mesh);
+  }
+
+  // The lilies, on the waves, seen from both sides.
+  function drawLilies() {
+    const lily = gpu.lily.program.color;
+
+    gl.useProgram(lily.program);
+    gl.uniform1f(lily.uniforms.uHasWaves, sim ? 1 : 0);
+    gl.uniform2f(lily.uniforms.uTexel, 1 / SIM_W, 1 / SIM_H);
+    gl.uniform1f(lily.uniforms.uTime, engine.still ? 0 : time);
+    gl.uniform3fv(lily.uniforms.uPad, c.pad);
+    gl.uniform3fv(lily.uniforms.uPetal, c.petal);
+    gl.uniform3fv(lily.uniforms.uHeart, c.heart);
+    gl.disable(gl.CULL_FACE);
+    drawMesh(gl, gpu.lily.mesh, LILIES.length);
+    gl.enable(gl.CULL_FACE);
+  }
+
+  // The fireflies at night, adding light (and blooming); pollen by day.
+  function drawFlies() {
+    const fly = gpu.flies.program.color;
+    const dark = engine.dark;
+
+    gl.useProgram(fly.program);
+    gl.uniform1f(fly.uniforms.uTime, engine.still ? 0 : time);
+    gl.uniform1f(fly.uniforms.uSize, dark ? 0.035 : 0.014);
+    gl.uniform1f(fly.uniforms.uBlink, dark && !engine.still ? 1 : 0);
+    gl.uniform4f(fly.uniforms.uColor, dark ? 2.2 : 1, dark ? 2.6 : 0.98, dark ? 0.7 : 0.9, dark ? 0 : 0.7);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    drawMesh(gl, gpu.flies.mesh, FLIES);
+    gl.enable(gl.CULL_FACE);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
   }
 
   theme();
@@ -2983,7 +3182,8 @@ export default function createRiverScene(engine, init, made) {
       gpu = {
         groundMap,
         ground: {
-          mesh: createMesh(gl, groundMesh()),
+          mesh: createMesh(gl, made.ground),
+          patches: made.ground.patches,
           program: engine.program({ vertex: GROUND_VERTEX, fragment: GROUND_FRAGMENT, samplers: { uGround: 8, ...meadow.samplers } }),
         },
         reeds: {
@@ -3119,19 +3319,15 @@ export default function createRiverScene(engine, init, made) {
       water[0] = time;
       engine.mist.drift.set(engine.still ? [0, 0, 0] : [0.011 * time, 0.002 * time, 0.006 * time]);
 
-      // The waves: a step a 60th of a second (at most three a frame), not at all under reduced motion.
+      // The waves: a step a 60th of a second (at most a quarter of a second in one frame), not at all under reduced motion.
       if (gpu && sim && !engine.still) {
-        owed = Math.min(3, owed + dt / SIM_STEP);
+        owed = Math.min(15, owed + dt / SIM_STEP);
 
-        let steps = 0;
+        const steps = Math.floor(owed);
 
-        while (owed >= 1) {
-          owed -= 1;
-          steps += 1;
-        }
+        owed -= steps;
 
         if (steps) {
-          disturb();
           simulate(steps);
         }
       } else if (gpu && pending) {
@@ -3145,7 +3341,7 @@ export default function createRiverScene(engine, init, made) {
       pending = 0;
 
       if (animating || changed) {
-        engine.shadowsMoved();
+        engine.shadowsMoved(!grove.settled());
       }
 
       const moving = changed;
@@ -3155,13 +3351,20 @@ export default function createRiverScene(engine, init, made) {
       // The water and the characters live whenever the reader allows motion.
       return !engine.still || animating || moving;
     },
+    // What never moves, for the shadow map (drawn again only when the reader comes so near, or goes so far, that other twigs show).
+    settled() {
+      scenery.forEach(figure => figure.draw('shadow'));
+      grove.draw('shadow');
+    },
+    // From near to far, roughly, so that what is hidden is not shaded first and then covered: at the end the ground, most of which
+    // lies under the grass and the water (which is drawn with its bed). It is seen only where it is nearer than they are, not where
+    // it lies as deep, at their edges.
     draw(pass) {
       if (!gpu) {
         return;
       }
 
-      const color = pass !== 'shadow';
-      const reflection = pass === 'reflection';
+      const color = pass === 'color';
 
       gl.activeTexture(gl.TEXTURE8);
       gl.bindTexture(gl.TEXTURE_2D, gpu.groundMap);
@@ -3173,106 +3376,35 @@ export default function createRiverScene(engine, init, made) {
       farmer.draw(pass);
       boat.draw(pass);
       oars.forEach(oar => oar.draw(pass));
-
-      if (color) {
-        if (!reflection) {
-          lid.draw(pass);
-        }
-
-        const entry = gpu.ground.program.color;
-        const u = entry.uniforms;
-
-        gl.useProgram(entry.program);
-        meadow.bind(u);
-        gl.uniform3fv(u.uSoil, c.soil);
-        gl.uniform3fv(u.uMud, c.mud);
-        gl.uniform3fv(u.uSand, c.sand);
-        gl.uniform3fv(u.uStone, c.stone);
-        gl.uniform4fv(u.uWorn, worn);
-        drawMesh(gl, gpu.ground.mesh);
-      }
-
       fish.draw(pass);
-      scenery.forEach(figure => figure.draw(pass));
-      grove.draw(pass);
 
-      if (!color) {
+      if (pass === 'shadow') {
         return;
       }
 
-      meadow.draw(pass);
-
-      const reed = gpu.reeds.program.color;
-
-      gl.useProgram(reed.program);
-      gl.uniform1f(reed.uniforms.uTime, engine.still ? 0 : time);
-      gl.uniform1f(reed.uniforms.uWind, engine.still ? 0 : 0.25);
-      gl.uniform1f(reed.uniforms.uLean, 0.2);
-      gl.uniform3fv(reed.uniforms.uBase, c.reedBase);
-      gl.uniform3fv(reed.uniforms.uTip, c.reedTip);
-      gl.uniform3fv(reed.uniforms.uDry, c.reedDry);
-      gl.disable(gl.CULL_FACE);
-      drawMesh(gl, gpu.reeds.mesh, REEDS);
-      gl.enable(gl.CULL_FACE);
-
-      if (!reflection) {
-        // The water, on the reflection (unit 2, bound by the engine), the caustics (3), the waves (4) and the ground (8).
-        const entry = gpu.water.program.color;
-        const u = entry.uniforms;
-
-        gl.useProgram(entry.program);
-        gl.activeTexture(gl.TEXTURE3);
-        gl.bindTexture(gl.TEXTURE_2D, caustics ? caustics.texture : gpu.even);
-        gl.activeTexture(gl.TEXTURE4);
-        gl.bindTexture(gl.TEXTURE_2D, sim ? sim.textures[sim.current] : gpu.flat);
-        water[1] = engine.reflected ? 1 : 0;
-        water[2] = caustics ? 1 : 0;
-        gl.uniform4fv(u.uWater, water);
-        gl.uniform1f(u.uHasWaves, sim ? 1 : 0);
-        gl.uniform2f(u.uTexel, 1 / SIM_W, 1 / SIM_H);
-        gl.uniform3fv(u.uScatter, c.scatter);
-        gl.uniform3fv(u.uAbsorb, c.absorb);
-        gl.uniform3fv(u.uFoam, c.foam);
-        gl.uniform3fv(u.uSand, c.sand);
-        gl.uniform3fv(u.uMud, c.mud);
-        gl.uniform3fv(u.uStone, c.stone);
-        gl.uniform3fv(u.uWeed, c.weed);
-        gl.uniform3fv(u.uFirst, engine.camera.first);
-        drawMesh(gl, gpu.water.mesh);
-
-        // The lilies, on the waves, seen from both sides.
-        const lily = gpu.lily.program.color;
-
-        gl.useProgram(lily.program);
-        gl.uniform1f(lily.uniforms.uHasWaves, sim ? 1 : 0);
-        gl.uniform2f(lily.uniforms.uTexel, 1 / SIM_W, 1 / SIM_H);
-        gl.uniform1f(lily.uniforms.uTime, engine.still ? 0 : time);
-        gl.uniform3fv(lily.uniforms.uPad, c.pad);
-        gl.uniform3fv(lily.uniforms.uPetal, c.petal);
-        gl.uniform3fv(lily.uniforms.uHeart, c.heart);
-        gl.disable(gl.CULL_FACE);
-        drawMesh(gl, gpu.lily.mesh, LILIES.length);
-        gl.enable(gl.CULL_FACE);
+      if (color) {
+        lid.draw(pass);
       }
 
-      // The fireflies at night, adding light (and blooming); pollen by day.
-      const fly = gpu.flies.program.color;
-      const dark = engine.dark;
+      scenery.forEach(figure => figure.draw(pass));
+      grove.draw(pass);
+      meadow.draw(pass);
+      drawReeds();
 
-      gl.useProgram(fly.program);
-      gl.uniform1f(fly.uniforms.uTime, engine.still ? 0 : time);
-      gl.uniform1f(fly.uniforms.uSize, dark ? 0.035 : 0.014);
-      gl.uniform1f(fly.uniforms.uBlink, dark && !engine.still ? 1 : 0);
-      gl.uniform4f(fly.uniforms.uColor, dark ? 2.2 : 1, dark ? 2.6 : 0.98, dark ? 0.7 : 0.9, dark ? 0 : 0.7);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.disable(gl.CULL_FACE);
-      drawMesh(gl, gpu.flies.mesh, FLIES);
-      gl.enable(gl.CULL_FACE);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
+      if (color) {
+        drawWater();
+        drawLilies();
+      }
 
+      gl.depthFunc(gl.LESS);
+      drawGround(pass);
+      gl.depthFunc(gl.LEQUAL);
+
+      if (color) {
+        engine.mist.behind();
+      }
+
+      drawFlies();
     },
     overlay(width, height) {
       writeTags();

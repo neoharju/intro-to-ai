@@ -228,10 +228,10 @@ export function createTrainer() {
     }
   }
 
-  // Trains for `dt` milliseconds at EPOCHS_PER_SECOND (at most 30 epochs at once); false once the training is
+  // Trains for `dt` milliseconds at EPOCHS_PER_SECOND (at most a second's worth at once); false once the training is
   // over (MAX_EPOCHS).
   function advance(dt) {
-    trainer.owed = Math.min(30, trainer.owed + (dt / 1000) * EPOCHS_PER_SECOND);
+    trainer.owed = Math.min(EPOCHS_PER_SECOND, trainer.owed + (dt / 1000) * EPOCHS_PER_SECOND);
 
     while (trainer.owed >= 1 && trainer.epoch < MAX_EPOCHS) {
       trainer.owed -= 1;

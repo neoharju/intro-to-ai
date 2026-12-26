@@ -16,6 +16,8 @@ const IDLE_AFTER = 3.5;
 const KEY_TURN = 0.2;
 const KEY_TILT = 0.1;
 const KEY_ZOOM = 1.18;
+// How fast the turning after a flick dies away (per second).
+const SLOWING = 3.2;
 
 // A point of normalized device coordinates back into the world, through the inverse of the view-projection.
 function unproject(m, nx, ny, z, out) {
@@ -388,8 +390,10 @@ export function createCamera({
     let moving = false;
 
     if (spin && !dragging) {
-      goal.azimuth += spin * dt;
-      spin *= Math.exp(-3.2 * dt);
+      const left = Math.exp(-SLOWING * dt);
+
+      goal.azimuth += (spin * (1 - left)) / SLOWING;
+      spin *= left;
 
       if (Math.abs(spin) < 0.01) {
         spin = 0;

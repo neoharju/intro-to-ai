@@ -6,9 +6,9 @@
 //      whose first step averages with Karis's weights so that a single bright sample does not flicker, then a tent
 //      upsample added back level by level);
 //   4. the composite turns the light into the colours of the screen (exposure, a little bloom, a vignette in the
-//      dark theme, AgX, the sRGB curve, dithering against banding) at the canvas's own resolution, so that the
-//      scene can be rendered smaller when frames are slow (engine.js) and scaled up here, with a filter that keeps its
-//      edges (Catmull-Rom, in nine taps).
+//      dark theme, AgX, the sRGB curve, dithering against banding) at the canvas's own resolution: a scene that is
+//      drawn smaller, as its canvas is very large (engine.js), is scaled up here, with a filter that keeps its edges
+//      (Catmull-Rom, in nine taps).
 //
 // Without EXT_color_buffer_float (rare with WebGL 2) the target is RGBA8: the compressed colours (shaders.js) still
 // fit in it, and the frame does without bloom.

@@ -124,10 +124,10 @@ export function createModel(seed = 3) {
     model.history.ys.push(lossAndGradient(model.points, model.w));
   }
 
-  // Trains for `dt` milliseconds at ITERATIONS_PER_SECOND (at most 8 iterations at once); false once the training is
+  // Trains for `dt` milliseconds at ITERATIONS_PER_SECOND (at most a second's worth at once); false once the training is
   // over (MAX_ITERATIONS).
   function advance(dt) {
-    model.owed = Math.min(8, model.owed + (dt / 1000) * ITERATIONS_PER_SECOND);
+    model.owed = Math.min(ITERATIONS_PER_SECOND, model.owed + (dt / 1000) * ITERATIONS_PER_SECOND);
 
     while (model.owed >= 1 && model.iterations < MAX_ITERATIONS) {
       model.owed -= 1;
