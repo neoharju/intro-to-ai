@@ -1,5 +1,6 @@
 # On every push and pull request: the committed files are what the sources build, and every page loads in
-# Chromium without errors (scripts/check-pages.mjs). See "Checks" in README.md.
+# Chromium without errors (scripts/check-pages.mjs), from the files and from the image of the Dockerfile. See "Checks"
+# in README.md.
 name: Check
 
 on:
@@ -66,3 +67,36 @@ jobs:
           npm run prerender
           npm run budgets -- --root=_site
           npm run check -- --root=_site
+
+  # The image of the Dockerfile, as compose.yaml runs it: it has every file that the pages ask for, under the headers of
+  # docker/nginx.conf. (The service worker and the router's list of pages do without a word when their files are missing.)
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install the build tools
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Build the image and start it
+        run: docker compose up --build --detach --wait --wait-timeout 120
+
+      - name: Every page of the image loads without problems
+        run: npm run check -- --url=http://localhost:4567/
+
+      - name: What the server said
+        if: failure()
+        run: docker compose logs --no-color
