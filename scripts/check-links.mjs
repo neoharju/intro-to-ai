@@ -184,10 +184,13 @@ if (reportFile && broken.length) {
   const run = process.env.GITHUB_RUN_ID
     ? ` ([run](${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}))`
     : '';
+  // An @name in an address could notify the person of that name from the issue, so it is broken up in the text (with a space
+  // of no width, as in .github/workflows/upstream.yml); the link itself is whole.
+  const shown = url => (url.includes('@') ? `[${url.replaceAll('@', '@\u200b')}](<${url}>)` : `<${url}>`);
   const table = list => [
     '| Link | Answer | In |',
     '| --- | --- | --- |',
-    ...list.map(([url, result]) => `| <${url}> | ${result.detail} | ${[...links.get(url)].join(', ')} |`),
+    ...list.map(([url, result]) => `| ${shown(url)} | ${result.detail} | ${[...links.get(url)].join(', ')} |`),
   ].join('\n');
 
   await writeFile(reportFile, [
