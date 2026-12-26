@@ -60,7 +60,7 @@ import { quad } from '../geometry';
 import { createGrove, growPlants } from '../foliage';
 import { GLIMMER_UNIT, createGlimmer, painted } from '../glimmer';
 import { createBuffer, createFramebuffer, createMesh, createTexture, drawMesh } from '../gpu';
-import { linearRgb, normalize, srgbRgb } from '../math';
+import { linearRgb, normalize } from '../math';
 import { createMeadow, TURF } from '../meadow';
 import { createMist } from '../mist';
 import { fetchModel, meshOf } from '../models';
@@ -125,9 +125,8 @@ const WAYS = {
 const BODY = { w: quadruped(WOLF.skeleton, WOLF.feet), g: quadruped(GOAT.skeleton, GOAT.feet) };
 // The sizes of the characters: modelled in metres, they are at M; the cabbage (0.36 m across) is grown to 0.42 m.
 const SIZE = { f: M, w: M, g: M, c: (0.42 / 0.36) * M };
-// The heights of their tops, for their tags.
-const TOP_OF = { f: 1.87 * M, w: 0.98 * M, g: 0.98 * M, c: 0.4 * M };
-const NAMES = { f: 'farmer', w: 'wolf', g: 'goat', c: 'cabbage' };
+// How far up the picture reaches on the banks: to the crown of the farmer's hat, and some air above it.
+const HEADROOM = 1.87 * M + 0.3;
 // A crossing, at the pace of the real things: how fast the animals walk (scene units a second: the wolf 1.4 m/s, the goat
 // 1.1 m/s) and how many seconds a cycle of their legs lasts; how long the farmer takes to step into the boat or out of it, to sit
 // down and to stand up, to stoop for the cabbage, and to row; how fast the strokes come (radians a second); the quick crossings
@@ -512,7 +511,7 @@ export function camera(width) {
     target: [0, 0.08, 0.3],
     points: [
       [-2.24, LEVEL, -0.7], [2.24, LEVEL, -0.7], [-2.24, LEVEL, 1.42], [2.24, LEVEL, 1.42],
-      [-SLOT.f[0], TOP_OF.f + 0.3, SLOT.f[1]], [SLOT.f[0], TOP_OF.f + 0.3, SLOT.f[1]],
+      [-SLOT.f[0], HEADROOM, SLOT.f[1]], [SLOT.f[0], HEADROOM, SLOT.f[1]],
     ],
     margin: narrow ? 0.86 : 0.95,
     azimuth: 0,
@@ -1321,9 +1320,6 @@ export default function createRiverScene(engine, init, made) {
     within: [[X0, LEVEL, Z0], [X1, 2.7, Z1]], from: -0.2, beyond: 4, cast: () => grove.draw('shadow', 0.16), air: AIR,
   });
 
-  const tags = engine.text.batch(56);
-  const tagDraw = { world: false, screenWidth: 1, screenHeight: 1, halo: new Float32Array(4), haloWidth: 0.2 };
-  const tagColor = Object.fromEntries([...ITEMS, 'ink'].map(key => [key, new Float32Array(3)]));
   const water = new Float32Array(4);
   const sources = new Float32Array(SOURCES * 4);
   const worn = new Float32Array(12 * 4);
@@ -1496,7 +1492,6 @@ export default function createRiverScene(engine, init, made) {
     c.heart = lin('#f3c63c');
     c.red = lin(colors.red);
     c.warm = lin(colors.yellow);
-    c.ink = lin(dark ? colors.text : colors.ink);
     c.item = Object.fromEntries(ITEMS.map(item => [item, lin(colour(item, '#888888'))]));
 
     WOLF.dress(figures.w, dark);
@@ -1532,10 +1527,6 @@ export default function createRiverScene(engine, init, made) {
 
     all.forEach(figure => figure.rim.set(rim));
     figures.c.rim.fill(0);
-    srgbRgb(dark ? colors.surface : colors.surface2, tagDraw.halo);
-    tagDraw.halo[3] = 0.92;
-    ITEMS.forEach(item => srgbRgb(colour(item, '#888888'), tagColor[item]));
-    srgbRgb(dark ? colors.text : colors.ink, tagColor.ink);
     engine.fog = dark ? 0.02 : 0;
 
     // By night the mist is brighter than the page, in the moonlight, and dark in the shade of the trees. By day it is as bright as
@@ -2629,87 +2620,6 @@ export default function createRiverScene(engine, init, made) {
     }
   }
 
-  // The tags: where each is on the screen (in CSS pixels, y up), half the width of its name, how far that has gone aside,
-  // and how much of its letter and of its name is shown.
-  const tagOf = Object.fromEntries(ITEMS.map(item => [item, { across: 0, up: 0, half: 22, aside: 0, letter: 1, name: 1 }]));
-  const NAME_AT = [-1, 10];
-  const MOST_ASIDE = 14;
-  let tagged = 0;
-
-  // How far a part of the tag `a` (`half` pixels to either side of its place and `at` that far above it) must go aside to
-  // be clear of a part of the tag `b`: 0 if it is.
-  function crowded(a, half, at, b, half2, at2) {
-    const dx = a.across - b.across;
-    const most = half + half2 + 2 - Math.abs(dx);
-
-    return most > 0 && a.up + at[0] < b.up + at2[1] && b.up + at2[0] < a.up + at[1] ? (dx < 0 ? -most : most) : 0;
-  }
-
-  // Over each character its letter (as in the states of the diagram) and its name under it, in pixels; on a phone's
-  // narrow scene, where the names would crowd the characters, the letter alone. Where two come to lie over each other, as
-  // when somebody walks by, the later in the order of ITEMS gives way: its name goes aside, or fades with its letter. And
-  // the cabbage has no tag where that would hide what one looks at: the man who has it in his hands, or the goat eating it.
-  function writeTags() {
-    const ratio = engine.ratio;
-    const named = engine.width >= 520;
-    const letterAt = named ? [16, 26] : [3, 13];
-    const m = engine.camera.viewProj;
-    const ease = engine.still ? 1 : 1 - Math.exp(-9 * Math.max(0, time - tagged));
-
-    tags.clear();
-    tagged = time;
-
-    for (let k = 0; k < ITEMS.length; k++) {
-      const item = ITEMS[k];
-      const p = pose[item];
-      const tag = tagOf[item];
-      // (The goat's is over its back, behind its horns: over its middle it would hide the cabbage on a phone.)
-      const behind = item === 'g' ? 0.11 : 0;
-      const x = p.x - Math.sin(p.yaw) * behind;
-      const z = p.z - Math.cos(p.yaw) * behind;
-      // (Lower over a goat that lies.)
-      const y = p.y + (p.fall ? 0 : p.lift) + TOP_OF[item] * (1 - 0.62 * p.slump) + 0.05;
-      const w = m[3] * x + m[7] * y + m[11] * z + m[15];
-      let letter = item === 'c' && (p.carried || pose.f.holding || pose.g.graze > 0.3 || (meal && meal.eaten)) ? 0 : 1;
-      let aside = 0;
-
-      // (Behind the reader it is in nobody's way.)
-      tag.across = w > 0 ? (((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) * engine.width) / 2 : 1e9;
-      tag.up = (((m[1] * x + m[5] * y + m[9] * z + m[13]) / w + 1) * engine.height) / 2;
-
-      for (let j = 0; j < k; j++) {
-        const other = tagOf[ITEMS[j]];
-
-        if (crowded(tag, 6, letterAt, other, 6, letterAt) || (named && crowded(tag, 6, letterAt, other, other.half, NAME_AT))) {
-          letter = 0;
-        }
-
-        [crowded(tag, tag.half, NAME_AT, other, 6, letterAt), crowded(tag, tag.half, NAME_AT, other, other.half, NAME_AT)].forEach(most => {
-          aside = Math.abs(most) > Math.abs(aside) ? most : aside;
-        });
-      }
-
-      const name = Math.abs(aside) > MOST_ASIDE ? 0 : letter;
-
-      tag.letter += (letter - tag.letter) * ease;
-      tag.name += (name - tag.name) * ease;
-      tag.aside += (Math.max(-MOST_ASIDE, Math.min(MOST_ASIDE, aside)) - tag.aside) * ease;
-
-      if (tag.letter > 0.02) {
-        tags.text(item, x, y, z, 17 * ratio, tagColor[item], 0.5, named ? 0.95 : 0.2, tag.letter);
-      }
-
-      if (named && tag.name > 0.02) {
-        tag.half = 5.5 * tags.text(NAMES[item], x, y, z, 11 * ratio, tagColor.ink, 0.5 - tag.aside / (2 * tag.half), 0.15, 0.9 * tag.name);
-      }
-    }
-
-    // The banks' names, at the front of each bank (in front of a goat that lies there).
-    tags.text('left bank', -1.8, groundHeight(-1.8, 1.7), 1.7, 12 * ratio, tagColor.ink, 0.5, -0.36, 0.7);
-    tags.text('right bank', 1.8, groundHeight(1.8, 1.7), 1.7, 12 * ratio, tagColor.ink, 0.5, -0.36, 0.7);
-  }
-
-
   // How far along a ray (origin o, unit direction d) it enters a sphere, or Infinity.
   function enters(o, d, x, y, z, radius) {
     const ox = o[0] - x;
@@ -3426,12 +3336,6 @@ export default function createRiverScene(engine, init, made) {
       }
 
       drawFlies();
-    },
-    overlay(width, height) {
-      writeTags();
-      tagDraw.screenWidth = width;
-      tagDraw.screenHeight = height;
-      tags.draw(tagDraw);
     },
     resize() {
       changed = true;
