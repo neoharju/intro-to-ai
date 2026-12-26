@@ -29,7 +29,9 @@
 // law weighs the reflection against what is seen through. The banks are a heightfield of meadow, mud and pebbles at
 // the waterline, with thousands of blades of grass and reeds swaying in the wind, stones, cattails, flowers, oaks
 // and bushes (foliage.js), and water lilies riding the waves; at night (the dark theme) fireflies blink over the
-// river, and by day pollen drifts. The ground fades into the page at its edges. A tree that comes between the reader and the
+// river, and by day pollen drifts. The waves also throw light up on the side of the boat (glimmer.js), and mist lies between
+// the trees and over the far end of the river, with shafts of light in it (mist.js). The ground fades into the page at its edges,
+// and into the mist. A tree that comes between the reader and the
 // river, as they turn the view, loses its leaves and goes, and comes back when it is no longer in the way.
 //
 // The puzzle itself stays on the page (river-core.js, the code of the 2D figure); the scene is told each new state.
@@ -54,9 +56,11 @@ import { planMeal } from '../meal';
 import { ankleOf, bow, CHEER, cheer, legTo, reach, stepOver, stoop } from '../motion';
 import { quad } from '../geometry';
 import { createGrove, growPlants } from '../foliage';
+import { GLIMMER_UNIT, createGlimmer, painted } from '../glimmer';
 import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from '../gpu';
 import { linearRgb, srgbRgb } from '../math';
 import { createMeadow, TURF } from '../meadow';
+import { createMist } from '../mist';
 import { fetchModel, meshOf } from '../models';
 import { unhurried } from '../pace';
 import { LEAPS, REST, footing, lastsLeap, leap as leapOf, legsOn, quadruped, setOut, sway, tread, walkThrough } from '../quadruped';
@@ -497,6 +501,20 @@ vec2 fineWaves(vec2 p, float t, float scale) {
 }
 `;
 
+// The slope of the water at a place, as the light sees it that makes the caustics and is thrown up on the boat.
+const WAVES = `
+uniform sampler2D uWaves;
+uniform vec2 uTexel;
+uniform float uTime;
+${FINE_WAVES}
+vec2 slopeOf(vec2 p) {
+  vec2 uv = waterUv(p);
+
+  return vec2(texture(uWaves, uv + vec2(uTexel.x, 0.0)).r - texture(uWaves, uv - vec2(uTexel.x, 0.0)).r,
+    texture(uWaves, uv + vec2(0.0, uTexel.y)).r - texture(uWaves, uv - vec2(0.0, uTexel.y)).r) * ${f(WAVE_HEIGHT)} / (2.0 * ${SIM_TEXEL}) + fineWaves(p, uTime, 1.0);
+}
+`;
+
 const NOISE = `
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -678,7 +696,7 @@ void main() {
   m.ao = sheltered(p) * mix(1.0, 0.45 + 0.5 * min(grass.light, 1.0), grown);
   mirrored = mix(0.7, 0.3, grown);
   n = normalize(mix(n, vec3(smoothly.x, 0.0, smoothly.z) + grass.n, grown));
-  writeColor(mix(uFog.rgb, shade(m, vWorld, n, v, meadowSun(vWorld, smoothly)), edgeFade(p)), 1.0);
+  writeFading(shade(m, vWorld, n, v, meadowSun(vWorld, smoothly)), edgeFade(p), 1.0);
 }
 `;
 
@@ -747,7 +765,7 @@ void main() {
 
   // Light through the blade towards its tip.
   color += m.albedo * max(dot(-v, uLightDir.xyz), 0.0) * vHeight * 0.35 * uLightColor.rgb * uLightDir.w * shadow;
-  writeColor(mix(uFog.rgb, color, edgeFade(vWorld.xz)), 1.0);
+  writeFading(color, edgeFade(vWorld.xz), 1.0);
 }
 `;
 
@@ -802,11 +820,8 @@ void main() {
 // pixels), and the cells add up where the light is focused.
 const CAUSTICS_VERTEX = `
 layout(location = 0) in vec3 aPosition;
-uniform sampler2D uWaves;
-uniform vec2 uTexel;
-uniform float uTime;
 ${GROUND}
-${FINE_WAVES}
+${WAVES}
 out vec3 vBefore;
 out vec3 vAfter;
 
@@ -826,11 +841,7 @@ void main() {
   vec2 uv = aPosition.xz * 0.5 + 0.5;
   vec3 p = vec3(mix(${f(-SX)}, ${f(SX)}, uv.x), ${f(LEVEL)}, mix(${f(Z0)}, ${f(Z1)}, uv.y));
   float h = texture(uWaves, uv).r * ${f(WAVE_HEIGHT)};
-  vec2 slope = vec2(texture(uWaves, uv + vec2(uTexel.x, 0.0)).r - texture(uWaves, uv - vec2(uTexel.x, 0.0)).r,
-    texture(uWaves, uv + vec2(0.0, uTexel.y)).r - texture(uWaves, uv - vec2(0.0, uTexel.y)).r) * ${f(WAVE_HEIGHT)} / (2.0 * ${SIM_TEXEL});
-
-  slope += fineWaves(p.xz, uTime, 1.0);
-
+  vec2 slope = slopeOf(p.xz);
   vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
   vec3 light = -uLightDir.xyz;
 
@@ -1001,7 +1012,7 @@ void main() {
 
   vec3 lit = (irradiance(vec3(0.0, 1.0, 0.0)) + uLightColor.rgb * uLightDir.w * max(L.y, 0.0) * shadow) / PI;
 
-  writeColor(mix(uFog.rgb, mix(color, uFoam * lit, foam), edgeFade(p)), 1.0);
+  writeFading(mix(color, uFoam * lit, foam), edgeFade(p), 1.0);
 }
 `;
 
@@ -1114,10 +1125,12 @@ void main() {
     aFly.y + 0.22 * cos(t * 1.1) + 0.08 * cos(t * 2.7));
   vec3 right = vec3(uView[0][0], uView[1][0], uView[2][0]);
   vec3 up = vec3(uView[0][1], uView[1][1], uView[2][1]);
+  // (A point of light is a glow as wide on the picture from near as it is from further off, and none right before the eye.)
+  float away = length(centre - uCamera.xyz);
 
-  vGlow = mix(0.8, 0.15 + 0.85 * pow(max(0.0, sin(uTime * (1.1 + aFly.w * 0.8) + aFly.w * 40.0)), 4.0), uBlink);
+  vGlow = mix(0.8, 0.15 + 0.85 * pow(max(0.0, sin(uTime * (1.1 + aFly.w * 0.8) + aFly.w * 40.0)), 4.0), uBlink) * smoothstep(0.12, 0.45, away);
   vCorner = aPosition.xz;
-  gl_Position = uViewProj * vec4(centre + (right * aPosition.x + up * aPosition.z) * uSize, 1.0);
+  gl_Position = uViewProj * vec4(centre + (right * aPosition.x + up * aPosition.z) * uSize * min(1.0, away / 2.2), 1.0);
 }
 `;
 
@@ -1134,7 +1147,20 @@ void main() {
     discard;
   }
 
-  writeColor(uColor.rgb * a, a * uColor.a);
+  writeBare(uColor.rgb * a, a * uColor.a);
+}
+`;
+
+// The mist: round about, where the land ends, among the trees; not over the four and the river, and always beyond what the reader
+// looks at, from wherever they look. It is thickest low over the ground, where it drifts in wisps.
+const AIR = `
+float density(vec3 p, float beyond) {
+  float high = max(p.y - ${f(LEVEL)}, 0.0);
+  float edge = min(min(p.x - ${f(X0)}, ${f(X1)} - p.x), min(p.z - ${f(Z0)}, ${f(Z1)} - p.z));
+  float there = (1.0 - smoothstep(1.2, 4.0, edge)) * smoothstep(-0.2, 1.4, beyond);
+  float wisps = puffs(p * vec3(0.16, 0.3, 0.16) + uDrift) * 0.62 + puffs(p * vec3(0.43, 0.8, 0.43) - uDrift * 1.7) * 0.38;
+
+  return there * (0.05 * exp(-0.4 * high) + 0.2 * exp(-1.6 * high) * (0.35 + 1.1 * smoothstep(0.36, 0.7, wisps)));
 }
 `;
 
@@ -1189,7 +1215,10 @@ export default function createRiverScene(engine, init, made) {
     c: CABBAGE.create(engine, ...made.c),
   };
   const farmer = FARMER.create(engine, ...made.farmer);
-  const boat = createFigure(engine, BOAT.mesh());
+  const glimmer = createGlimmer(engine, {
+    water: `${GROUND}${WAVES}`, samplers: { uWaves: 4, uGround: 8 }, set: setWaves, grid: plane(256, 64), scale: M,
+  });
+  const boat = createFigure(engine, BOAT.mesh(), { skin: painted(LEVEL, M), samplers: { uGlimmer: GLIMMER_UNIT }, bind: () => glimmer.bind() });
   const lid = createFigure(engine, BOAT.lid(), { mask: true });
   const oarMesh = OAR.mesh();
   // (A pair for the rowing station at the left end of the boat, and one for that at the right end.)
@@ -1206,6 +1235,11 @@ export default function createRiverScene(engine, init, made) {
   });
 
   const all = [...Object.values(figures), farmer, boat, lid, ...oars, fish, ...scenery, grove];
+
+  engine.mist = createMist(engine, {
+    within: [[X0, LEVEL, Z0], [X1, 2.7, Z1]], from: -0.2, beyond: 4, cast: () => grove.draw('shadow', 0.16), air: AIR,
+  });
+
   const tags = engine.text.batch(56);
   const tagDraw = { world: false, screenWidth: 1, screenHeight: 1, halo: new Float32Array(4), haloWidth: 0.2 };
   const tagColor = Object.fromEntries([...ITEMS, 'ink'].map(key => [key, new Float32Array(3)]));
@@ -1421,6 +1455,14 @@ export default function createRiverScene(engine, init, made) {
     ITEMS.forEach(item => srgbRgb(colour(item, '#888888'), tagColor[item]));
     srgbRgb(dark ? colors.text : colors.ink, tagColor.ink);
     engine.fog = dark ? 0.02 : 0;
+
+    // By night the mist is brighter than the page, in the moonlight, and dark in the shade of the trees. By day it is as bright as
+    // the page, which lights it from all sides, and thin, so that the trees keep their colours.
+    const page = engine.studio.backdrop;
+
+    engine.mist.sun.set(dark ? [0.36, 0.46, 0.66] : page.map(v => v * 0.5));
+    engine.mist.sky.set(dark ? [0.045, 0.055, 0.09] : page.map((v, i) => v * [0.53, 0.55, 0.57][i]));
+    engine.mist.thick = dark ? 1 : 0.3;
     changed = true;
   }
 
@@ -2858,10 +2900,16 @@ export default function createRiverScene(engine, init, made) {
     gl.activeTexture(gl.TEXTURE9);
     gl.bindTexture(gl.TEXTURE_2D, null);
 
+    lightUp();
+  }
+
+  // The caustics on the bed and the light on the boat, for the water as it is now.
+  function lightUp() {
     if (caustics) {
       drawCaustics();
     }
 
+    glimmer.draw(boatX, LEVEL, BOAT_Z);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
@@ -2880,14 +2928,19 @@ export default function createRiverScene(engine, init, made) {
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(caustics.program.program);
-    gl.uniform2f(u.uTexel, 1 / SIM_W, 1 / SIM_H);
-    gl.uniform1f(u.uTime, engine.still ? 0 : time);
-    gl.activeTexture(gl.TEXTURE4);
-    gl.bindTexture(gl.TEXTURE_2D, sim ? sim.textures[sim.current] : gpu.flat);
+    setWaves(u);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     drawMesh(gl, caustics.mesh);
     gl.disable(gl.BLEND);
+  }
+
+  // What the light finds on the water, for the caustics and for what is thrown up on the boat.
+  function setWaves(u) {
+    gl.uniform2f(u.uTexel, 1 / SIM_W, 1 / SIM_H);
+    gl.uniform1f(u.uTime, engine.still ? 0 : time);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, sim ? sim.textures[sim.current] : gpu.flat);
   }
 
   // What disturbs the water this step: the boat as it rows (a wave at its bow, foam at its stern) and its oars as
@@ -2961,6 +3014,8 @@ export default function createRiverScene(engine, init, made) {
       };
       sim = createSim();
       caustics = createCaustics();
+      glimmer.gpu();
+      engine.mist.gpu();
       all.forEach(figure => figure.gpu());
       meadow.gpu();
       pending = 1;
@@ -3062,6 +3117,7 @@ export default function createRiverScene(engine, init, made) {
       place();
       grove.clear(engine.still ? 0 : dt);
       water[0] = time;
+      engine.mist.drift.set(engine.still ? [0, 0, 0] : [0.011 * time, 0.002 * time, 0.006 * time]);
 
       // The waves: a step a 60th of a second (at most three a frame), not at all under reduced motion.
       if (gpu && sim && !engine.still) {
@@ -3081,11 +3137,8 @@ export default function createRiverScene(engine, init, made) {
       } else if (gpu && pending) {
         if (sim) {
           simulate(1);
-        } else if (caustics) {
-          drawCaustics();
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-          gl.enable(gl.DEPTH_TEST);
-          gl.enable(gl.CULL_FACE);
+        } else {
+          lightUp();
         }
       }
 

@@ -1,7 +1,7 @@
 // Loads every page of the site in Chromium and fails if a reader would meet a problem:
 //
 //   - an error in the console, an uncaught exception, a missing file or a request that the
-//     Content-Security-Policy blocked;
+//     Content-Security-Policy blocked, or a 3D figure that failed where the browser can draw it;
 //   - a formula that KaTeX could not typeset (shown in red) or that was not typeset at all;
 //   - two elements with the same id, or a link to a page, a file or an anchor (#id, ../week4/#id) that is
 //     not there;
@@ -127,7 +127,8 @@ async function open(page, { viewport, simple = false }) {
 
   tab.on('pageerror', error => problems.push(`uncaught exception: ${error.message}`));
   tab.on('console', message => {
-    if (message.type() === 'error') {
+    // (A 3D figure that cannot be drawn only warns, and its 2D version stands in for it: src/javascripts/viz/gl/.)
+    if (message.type() === 'error' || (message.type() === 'warning' && message.text().includes('3D figure'))) {
       // For a file that did not load, the location is the file.
       const { url } = message.location();
 
@@ -148,6 +149,20 @@ async function open(page, { viewport, simple = false }) {
   await tab.waitForTimeout(300);
 
   return { context, tab, problems };
+}
+
+// Goes to every 3D figure, for some wait until a reader is near, and has it start: a shader that does not compile says so in the
+// console. (Without a graphics card that can take a while. A figure that needs longer than this is not checked, and named.)
+async function start3d(tab, page) {
+  for (const stage of await tab.$$('.vz-gl')) {
+    await stage.scrollIntoViewIfNeeded();
+    await tab.waitForFunction(node => !node.classList.contains('vz-gl') || node.querySelector('canvas.is-ready'), stage, { timeout: 90000 })
+      .catch(async () => {
+        const name = await stage.evaluate(node => node.closest('figure').dataset.viz);
+
+        console.log(`  (${page}: the 3D figure “${name}” had not started after 90 seconds, and was not checked)`);
+      });
+  }
 }
 
 // What the page shows: formulas, ids and links (absolute URLs).
@@ -180,15 +195,23 @@ async function wideFormulas(tab) {
       .forEach(toggle => toggle.click());
     document.querySelectorAll('details:not([open]) > summary').forEach(summary => summary.click());
   });
-  // The formulas that came into view are fitted after the next layout (math-fit.js).
-  await tab.waitForTimeout(800);
 
-  return tab.evaluate(() => [...document.querySelectorAll('div.math, p.math')]
+  const wide = () => tab.evaluate(() => [...document.querySelectorAll('div.math, p.math')]
     .filter(math => math.offsetParent !== null)
     .filter(math => (math.classList.contains('is-narrow')
       ? [...math.querySelectorAll(':scope > .katex-rows > .katex-display')]
       : [...math.querySelectorAll(':scope > .katex-display')]).some(box => box.scrollWidth > box.clientWidth + 1))
     .map(math => `a formula needs scrolling sideways: ${(math.getAttribute('data-tex') || '').trim().slice(0, 60)}`));
+  let found = [];
+
+  // The formulas that came into view are fitted after the next layout (math-fit.js), which a busy computer can be late with: only
+  // what stays too wide is a problem.
+  for (let round = 0; round < 12 && (round === 0 || found.length); round++) {
+    await tab.waitForTimeout(800);
+    found = await wide();
+  }
+
+  return found;
 }
 
 function overflow(tab) {
@@ -235,11 +258,12 @@ for (const [page, config] of Object.entries(site.pages)) {
   const desktop = await open(page, { viewport: DESKTOP });
   const seen = await inspect(desktop.tab);
 
-  desktop.problems.forEach(problem => add(problem, 'desktop'));
   seen.katex.forEach(error => add(`formula error: ${error}`, 'desktop'));
   seen.untypeset.forEach(tex => add(`formula not typeset: ${tex}`, 'desktop'));
   seen.duplicates.forEach(id => add(`duplicate id: ${id}`, 'desktop'));
   (await wideFormulas(desktop.tab)).forEach(line => add(line, 'desktop'));
+  await start3d(desktop.tab, page);
+  desktop.problems.forEach(problem => add(problem, 'desktop'));
   await desktop.context.close();
 
   const links = new Set(seen.links);

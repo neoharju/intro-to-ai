@@ -3,13 +3,12 @@
 import { C, E, add, after, cross, cut, dot, ease, eyeAxes, eyeball, eyelids, clamp, lerp as mix, mul, pair, unit } from '../clay';
 import { onto, trim } from '../cloth';
 import { along } from '../hair';
-import { bounced, cellsOf, openness } from '../occlusion';
+import { bounced, cellsOf, openness, spread } from '../occlusion';
 import { noise, sculpt } from '../sculpt';
-import { ARM, EYES, OUT, SKELETON, laid } from './bones';
+import { ARM, EYE, EYES, OUT, SKELETON, laid } from './bones';
 
 // The head is modelled round the point between the eyes, level with them and above the ears' openings (x to the side, y up,
 // z towards the nose), and stands at EYES.
-const EYE = { at: s => add(EYES, [0.0318 * s, 0, 0.0655]), radius: 0.0121, axis: s => unit([0.03 * s, -0.03, 1]), slant: 0.04 };
 const LIDS = {
   outer: 0.0142, inner: 0.0152, upper: 0.0036, lower: 0.0043,
   rows: [[-0.0004, 0.0001, 10], [0.0003, 0.0009, 10], [0.0011, 0.0014, 10], [0.0011, 0.0014, 11], [0.0026, 0.0016, 11], [0.0043, 0.0014, 11], [0.0062, 0.0012, 11], [0.0082, 0.001, 11]],
@@ -37,7 +36,7 @@ function headShapes() {
     E([0, -0.066, 0.04], [0.0375, 0.0355, 0.042], 0.02, 3, 0),
     E([0, -0.1005, 0.0795], [0.0165, 0.0115, 0.0118], 0.012, 3, 0),
     // The flesh of the cheeks, and what fills the lips from behind.
-    ...pair(E([0.033, -0.043, 0.0525], [0.0185, 0.022, 0.02], 0.018, 3, 0)),
+    ...pair(E([0.0345, -0.0395, 0.053], [0.02, 0.0245, 0.0205], 0.018, 3, 0)),
     E([0, -0.0575, 0.0755], [0.0255, 0.0185, 0.0183], 0.014, 3, 0),
     // The sockets, and in them the lids over the balls, opened again; the fold of skin over each, and what lies below.
     ...pair(cut(E([0.0315, -0.0005, 0.083], [0.0185, 0.0122, 0.0135], 0.01, 3))),
@@ -61,7 +60,7 @@ function headShapes() {
     ...pair({ ...cut(C([0, -0.0645, 0.1], [0.0255, -0.0652, 0.0832], [0.001, 0.0008], 0.0025, 3)), layer: 3 }),
     cut(E([0, -0.083, 0.0985], [0.0165, 0.0045, 0.0085], 0.01, 3)),
     // The fold from the wing of the nose to the corner of the mouth.
-    ...pair(cut(C([0.017, -0.0345, 0.0945], [0.031, -0.0635, 0.0812], [0.002, 0.0026], 0.009, 3))),
+    ...pair(cut(C([0.0185, -0.037, 0.0975], [0.031, -0.0635, 0.0812], [0.0014, 0.0026], 0.011, 3))),
     // The neck, its muscles from behind the ears to the collarbones, and the throat.
     C([0, -0.235, -0.047], [0, -0.075, -0.016], [0.056, 0.05], 0.02, 3, 0),
     ...pair(C([0.05, -0.045, -0.03], [0.014, -0.212, 0.008], [0.0105, 0.0095], 0.014, 3, 0)),
@@ -131,7 +130,7 @@ export function head(over) {
     trim(skull, ([, y, z]) => z > 0.018 && y > 1.51),
     // (Below the collar only what is inside it and what the open shirt shows.)
     trim(back, ([x, y, z]) => (z < 0.0195 || y < 1.512) && (y > 1.476 || (y > 1.39 && (Math.hypot(x / 0.066, (z + 0.036) / 0.064) < 1 || (z > -0.04 && Math.abs(x) < 0.07))))),
-    ...[1, -1].map(s => carried(sculpt({ shapes: earShapes(s), step: 0.0018, skeleton: SKELETON }))),
+    ...[1, -1].map(s => ({ ...carried(sculpt({ shapes: earShapes(s), step: 0.0018, skeleton: SKELETON })), off: 0.0001 })),
     ...[1, -1].flatMap(s => [
       eyeball(EYE.at(s), EYE.radius, EYE.axis(s), s, EYE.slant, 3, 3),
       eyelids(EYE.at(s), EYE.radius, EYE.axis(s), s, EYE.slant, LIDS, 3, lay),
@@ -144,7 +143,7 @@ export function head(over) {
   return {
     field: skull.field,
     meshes: parts.filter(mesh => !isEye(mesh)).map(mesh => {
-      const open = openness(mesh, cells, { reach: 14 }).map(v => Math.max(0.3, v));
+      const open = spread(openness(mesh, cells, { reach: 14 }).map(v => Math.max(0.3, v)), mesh.indices);
 
       return { ...mesh, open, skin: complexion(mesh, open) };
     }),
@@ -215,10 +214,11 @@ export function complexion({ positions, normals, extra, flow }, open) {
 
     tone = mix(mix(mix(tone, [0.62, 0.52, 0.47], arm), [0.78, 0.68, 0.66], palm * 0.8), [0.54, 0.38, 0.34], 0.6 * (flow ? flow[v * 3 + 1] : 0));
 
-    tone = mix(mix(tone, [0.72, 0.55, 0.55], lip), [0.3, 0.27, 0.27], 0.8 * hair);
+    tone = mix(mix(tone, [0.72, 0.55, 0.55], lip), [0.2, 0.23, 0.26], 0.85 * hair);
 
     if (material === 10) {
-      tone = [0.82, 0.52, 0.48];
+      // (The rims of the lids are pale and pink; the upper one is in the shade of its lashes.)
+      tone = p[1] > 0 ? [0.6, 0.45, 0.44] : [0.84, 0.66, 0.65];
     }
 
     const kept = bounced(open[v], [0.62, 0.42, 0.32]);
@@ -247,7 +247,7 @@ export function style(point, n, bone, material) {
     } : null;
   }
 
-  if (bone !== 3 || (material !== 0 && material !== 11)) {
+  if (bone !== 3 || (material !== 0 && material !== 11 && material !== 10)) {
     return null;
   }
 
@@ -262,16 +262,17 @@ export function style(point, n, bone, material) {
     return { under: 0.25, hang: 0.12, stray: 0.35, clump: 0.3, deep: 0.55, plain: true, light, dark, mean, skin: [1, 1, 1, 0], ...how, flow: along(how.flow, n) };
   };
 
-  if (material === 11) {
-    // The lashes: from the rim of each lid, forward and away from the eye, longer above and towards the outer corner.
+  if (material === 10 || material === 11) {
+    // The lashes: from the edge of each lid, forward and away from the eye, longer above and towards the outer corner; above they
+    // are so close that they hide its rim.
     const [look, e, f] = eyeAxes(EYE.axis(side), side, EYE.slant);
     const to = add(point, mul(EYE.at(side), -1));
     const [a, b, c] = [e, f, look].map(axis => dot(to, axis));
     const upper = b > 0;
     const gap = (upper ? LIDS.upper : LIDS.lower) * (1 - Math.min(1, Math.abs(a) / (a < 0 ? LIDS.inner : LIDS.outer)) ** 1.8);
 
-    return c > 0 && Math.abs(b) - gap < 0.0017 && a > -0.0115 && a < 0.0138 ? grown({
-      density: upper ? 7 : 2.5, length: upper ? 0.0048 + 0.0016 * ease(0, 0.01, a) : 0.003, width: 0.0002, lift: upper ? 0.55 : 0.4, hang: 0, clump: 0, stray: 0.12, under: 0, deep: 1,
+    return c > 0 && (material === 11 || upper) && Math.abs(b) - gap < 0.0015 && Math.abs(b) - gap > 0.0004 && a > -0.0115 && a < 0.0138 ? grown({
+      density: upper ? 12 : 4, length: upper ? 0.0048 + 0.0016 * ease(0, 0.01, a) : 0.003, width: 0.0002, lift: upper ? 0.55 : 0.4, hang: 0, clump: 0, stray: 0.12, under: 0, deep: 1,
       flow: add(mul(f, upper ? 1 : -1), mul(e, a * 45)), light: [0.05, 0.03, 0.022], dark: [0.02, 0.013, 0.01],
     }, -1) : null;
   }

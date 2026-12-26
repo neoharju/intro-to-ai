@@ -196,7 +196,10 @@ vec2 detail(vec4 d, vec3 q) {
   return vec2(0.0, 1.0);
 }
 
-//SURFACE
+// How open a point lies to what is round about: a skin may lower it in its folds, which no light from behind the figure reaches.
+float open = 1.0;
+
+@SURFACE@
 
 void main() {
   vec3 n = normalize(vNormal);
@@ -264,7 +267,7 @@ void main() {
   color += m.albedo * surface.x * rim * (0.45 + 0.55 * shadow) * 1.6;
   // Light through thin leaves: their back, seen against the key light, glows a little.
   color += m.albedo * surface.w * max(dot(-n, uLightDir.xyz), 0.0) * uLightColor.rgb * uLightDir.w * 0.35;
-  color += uRim * rim;
+  color += uRim * rim * open;
 #ifdef SKIN
   color += finish(n, v, shadow);
 #endif
@@ -290,7 +293,7 @@ function programOf(engine, skin, coat, samplers) {
   if (!entry || !engine.gl.isProgram(entry.color.program)) {
     const defines = `${skin ? '#define SKIN\n' : ''}${coat ? '#define COAT\n' : ''}`;
 
-    entry = engine.program({ vertex: defines + VERTEX, fragment: defines + FRAGMENT.replace('//SURFACE', () => skin), samplers, shadow: true });
+    entry = engine.program({ vertex: defines + VERTEX, fragment: defines + FRAGMENT.replace('@SURFACE@', () => skin), samplers, shadow: true });
     made.set(key, entry);
   }
 

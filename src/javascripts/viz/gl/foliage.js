@@ -150,12 +150,17 @@ vec3 swayed(vec3 p) {
 }
 `;
 
-// The mist that the ground fades into lies over a plant that stands in it, thickest at its foot.
+// A plant that stands where the land ends dissolves with it, most at its foot (as much as the ground there; where the scene has no
+// mist, more), and not when the reader has gone round to that side, so that it stands before them.
 const MIST = `${PLANT}
 void writeMisty(vec3 color, float alpha, vec3 world) {
+  vec3 none = nothing();
+  bool within = uMist.w > 0.5;
+  float beyond = within ? smoothstep(-0.5, 1.5, 1.0 / gl_FragCoord.w - uMist.x) : 1.0;
+
   writeColor(mix(uFog.rgb, color, exp(-uFog.w * length(uCamera.xyz - world))), alpha);
-  outColor.rgb = mix(outColor.rgb, uFog.rgb / (1.0 + max(max(uFog.r, uFog.g), uFog.b)),
-    min(0.8, uTurn.w * (0.4 + 2.5 * exp(-6.0 * max(world.y - uPlace.y, 0.0)))));
+  outColor.rgb = mix(outColor.rgb, none / (1.0 + max(max(none.r, none.g), none.b)),
+    beyond * min(0.8, uTurn.w * (0.4 + (within ? 0.6 : 2.5) * exp(-6.0 * max(world.y - uPlace.y, 0.0)))));
 }
 `;
 
@@ -853,7 +858,8 @@ export function createGrove(engine, { trees, bushes }, models) {
         });
       });
     },
-    draw(pass) {
+    // `thin`: for the shadow map, the share of the leaves that is drawn, if not the usual.
+    draw(pass, thin = 0.65) {
       const shadow = pass === 'shadow';
       const reflection = pass === 'reflection';
       const { eye, projection } = engine.camera;
@@ -908,7 +914,7 @@ export function createGrove(engine, { trees, bushes }, models) {
         // Its size on the screen says how large a share of its sprays is drawn (the last tenth shrinks to nothing, so
         // that none comes or goes all at once).
         const count = model.sprays.length / FLOATS;
-        const share = shadow ? 0.65 : Math.min(1.1, Math.max(0.33, tallness(place) / 400)) * (reflection ? 0.4 : 1);
+        const share = shadow ? thin : Math.min(1.1, Math.max(0.33, tallness(place) / 400)) * (reflection ? 0.4 : 1);
 
         gl.uniform4fv(u.uPlace, place);
         gl.uniform4fv(u.uTurn, turn);

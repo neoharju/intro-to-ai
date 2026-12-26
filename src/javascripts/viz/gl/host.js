@@ -300,6 +300,7 @@ export function attach(stage, options) {
     stop();
     clear();
     canvas.remove();
+    stage.classList.remove('vz-gl');
     state.figures.delete(id);
     options.onFallback();
   }

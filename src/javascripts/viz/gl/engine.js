@@ -27,6 +27,7 @@ import { studio as makeStudio } from './environment';
 import { createFramebuffer, createMesh, createProgram, createRenderbuffer, createTexture, drawMesh, finishProgram } from './gpu';
 import { quad } from './geometry';
 import { mat4, multiply } from './math';
+import { MIST_UNIT } from './mist';
 import { createPost } from './post';
 import { createShadows } from './shadow';
 import { FRAME, FRAME_FLOATS, HEADER, LIGHTING, OUTPUT, SHADOW_FRAGMENT } from './shaders';
@@ -64,8 +65,9 @@ in vec3 vWorld;
 void main() {
   vec2 q = abs(vWorld.xz - uFootprint.xy) - uFootprint.zw;
   float outside = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-  // Shadows reach only so far from what stands on the floor: beyond, the floor is lit without asking.
-  float shadow = outside > uFootprint2.z ? 1.0 : mix(1.0, shadowAt(vWorld, vec3(0.0, 1.0, 0.0)), uShadow.w);
+  // Shadows reach only so far from what stands on the floor: beyond, the floor is lit without asking (a quad of pixels at a time, for
+  // its four share what they find).
+  float shadow = shared(vec2(outside)).x > uFootprint2.z ? 1.0 : mix(1.0, shadowAt(vWorld, vec3(0.0, 1.0, 0.0)), uShadow.w);
   float contact = 1.0 - uFootprint2.x * exp(-max(outside, 0.0) / uFootprint2.y);
   vec2 d = vWorld.xz - uFootprint.xy;
   float pool = 1.0 + uFloor.z * exp(-dot(d, d) / (uFloor.y * uFloor.y));
@@ -180,6 +182,8 @@ export function createEngine(canvas, options, post) {
     // drawn (false if the driver cannot render to its texture: the water then reflects only the studio).
     reflection: null,
     reflected: false,
+    // The mist that the scene stands in (mist.js), or null: a scene that has one sets it before it makes its programs.
+    mist: null,
     program,
     mesh: (geometry, instances) => createMesh(gl, geometry, instances),
     send: message => post({ type: 'scene', id, message }),
@@ -196,9 +200,10 @@ export function createEngine(canvas, options, post) {
   // A program of the scene: `vertex` and `fragment` are the scene's GLSL, put after the shared code (shaders.js).
   // With `shadow`, also its variant for the shadow pass (the vertex shader with SHADOW defined, depth only).
   function program({ vertex, fragment, samplers = {}, shadow = false }) {
-    const units = { ...samplers, ...SHADOW_UNITS };
+    const units = { ...samplers, ...SHADOW_UNITS, uAir: MIST_UNIT };
     const entry = {
-      color: createProgram(gl, `${HEADER}${FRAME}${vertex}`, `${HEADER}${FRAME}${LIGHTING}${OUTPUT}${fragment}`, units),
+      color: createProgram(gl, `${HEADER}${FRAME}${vertex}`,
+        `${HEADER}${engine.mist ? '#define MIST\n' : ''}${FRAME}${LIGHTING}${OUTPUT}${fragment}`, units),
       shadow: shadow ? createProgram(gl, `${HEADER}#define SHADOW\n${FRAME}${vertex}`, SHADOW_FRAGMENT, {}) : null,
     };
 
@@ -398,6 +403,8 @@ export function createEngine(canvas, options, post) {
     frame.set(mirrored.projection, 16);
     frame.set(mirrored.viewProj, 32);
     frame[65] = 2 * h - camera.eye[1];
+    // (The mist is worked out for the reader's own view.)
+    frame[219] = 0;
     gl.bindBuffer(gl.UNIFORM_BUFFER, gpu.ubo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frame);
 
@@ -426,6 +433,7 @@ export function createEngine(canvas, options, post) {
     frame.set(camera.projection, 16);
     frame.set(camera.viewProj, 32);
     frame[65] = camera.eye[1];
+    frame[219] = misty() ? 1 : 0;
     gl.bindBuffer(gl.UNIFORM_BUFFER, gpu.ubo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frame);
     gl.activeTexture(gl.TEXTURE2);
@@ -455,7 +463,25 @@ export function createEngine(canvas, options, post) {
     frame[172] = floor.contact; frame[173] = floor.reach; frame[174] = floor.shadowReach; frame[175] = 0;
     frame[176] = studio.exposure; frame[177] = engine.still ? 1 : 0; frame[178] = gpu.shadows.texel * 2.5; frame[179] = 0;
     frame.set(studio.sh, 180);
+    frame[219] = 0;
+
+    if (misty()) {
+      engine.mist.aim(frame, 216);
+    }
+
     gl.bindBuffer(gl.UNIFORM_BUFFER, gpu.ubo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frame);
+  }
+
+  const misty = () => Boolean(engine.mist && engine.mist.ok);
+
+  // Draws what the scene gives as the light sees it, through another of its cameras than the shadow map's.
+  function withLight(viewProj, draw) {
+    frame.set(viewProj, 48);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, gpu.ubo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frame);
+    draw();
+    frame.set(gpu.shadows.viewProj, 48);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frame);
   }
 
@@ -581,6 +607,11 @@ export function createEngine(canvas, options, post) {
 
     gpu.shadows.bind(SHADOW_UNITS.uShadowMap, SHADOW_UNITS.uShadowDepth);
 
+    if (misty()) {
+      engine.mist.prepare(studio.light.direction, withLight);
+      engine.mist.draw();
+    }
+
     if (engine.reflection && scene.draw) {
       drawReflection();
     }
@@ -591,7 +622,13 @@ export function createEngine(canvas, options, post) {
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     gl.disable(gl.BLEND);
-    drawFloor();
+
+    if (misty()) {
+      engine.mist.behind();
+    } else {
+      drawFloor();
+    }
+
     scene.draw('color');
     gl.disable(gl.BLEND);
     gl.depthMask(true);

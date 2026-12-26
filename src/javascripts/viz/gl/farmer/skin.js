@@ -1,10 +1,10 @@
 // How the farmer's surfaces look, point by point (GLSL; see `skin` in figures.js).
-import { MIRRORS } from '../skins';
-import { ARM, EYES, OUT, SHOULDER } from './bones';
+import { MIRRORS, cornea } from '../skins';
+import { ARM, EYE, EYES, OUT, SHOULDER } from './bones';
 
 const vec = p => `vec3(${p.map(v => v.toFixed(4)).join(', ')})`;
 
-export const SKIN = `${MIRRORS}
+export const SKIN = `${MIRRORS}${cornea(EYE.axis(1), EYE.slant, 0.83, 0.5)}
 const vec3 EYES = ${vec(EYES)};
 const vec3 ARM = ${vec(ARM)};
 const vec3 OUT = ${vec(OUT)};
@@ -83,32 +83,35 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     if (vMaterial != 12 && q.y > 1.5) {
       // The lines of his age: across the forehead, between the brows, from the corners of the eyes, beneath them.
       vec3 f = vec3(abs(q.x), q.yz - EYES.yz);
-      float side = f.x - 0.0475;
+      // (From the corner of the eye the face turns back to the temple.)
+      float side = 0.4 * (f.x - 0.0465) + 0.92 * (0.0665 - f.z);
       float r = length(vec2(side, f.y + 0.001));
       float a = atan(f.y + 0.001, side);
       float wave = 0.0022 * sin(q.x * 70.0) + 0.0012 * sin(q.x * 160.0 + 1.0);
 
       for (int i = 0; i < 3; i++) {
-        lines += 0.8 * groove(f.y - 0.034 - 0.0095 * float(i) - wave * (1.0 + 0.4 * float(i)), 0.0011) * smoothstep(0.052, 0.03, f.x) * step(0.04, f.z);
+        lines += (0.25 + 0.6 * noise3(vec3(q.x * 90.0, float(i) * 9.0, 2.0))) * groove(f.y - 0.034 - 0.0095 * float(i) - wave * (1.0 + 0.4 * float(i)), 0.0012) * smoothstep(0.052, 0.03, f.x) * step(0.04, f.z);
       }
 
       for (int i = 0; i < 4; i++) {
-        lines += 0.45 * groove((a + 0.7 - 0.45 * float(i) - 22.0 * r * (noise3(vec3(float(i) * 7.0, r * 90.0, 1.0)) - 0.5)) * r, 0.0005) * smoothstep(0.003, 0.007, r) * smoothstep(0.017, 0.008, r) * step(0.0, side + 0.002) * step(0.03, f.z);
+        lines += 0.3 * groove((a + 0.7 - 0.45 * float(i) - 22.0 * r * (noise3(vec3(float(i) * 7.0, r * 90.0, 1.0)) - 0.5)) * r, 0.0005) * smoothstep(0.004, 0.008, r) * smoothstep(0.019, 0.01, r) * step(0.0, side) * step(0.03, f.z);
       }
 
-      lines += 0.9 * groove(f.x - 0.0068 - 0.08 * (f.y - 0.02), 0.0009) * smoothstep(0.009, 0.014, f.y) * smoothstep(0.032, 0.024, f.y) * step(0.06, f.z);
-      lines += 0.55 * groove(f.y + 0.0105 + 6.0 * (f.x - 0.033) * (f.x - 0.033), 0.0006) * smoothstep(0.015, 0.02, f.x) * smoothstep(0.05, 0.044, f.x) * step(0.05, f.z);
-      lines += 0.4 * groove(f.y + 0.0145 + 7.0 * (f.x - 0.032) * (f.x - 0.032), 0.0006) * smoothstep(0.018, 0.024, f.x) * smoothstep(0.048, 0.04, f.x) * step(0.05, f.z);
+      lines += 0.6 * groove(f.x - 0.0068 - 0.08 * (f.y - 0.02), 0.0011) * smoothstep(0.009, 0.014, f.y) * smoothstep(0.032, 0.024, f.y) * step(0.06, f.z);
+      lines += 0.32 * groove(f.y + 0.0105 + 6.0 * (f.x - 0.033) * (f.x - 0.033), 0.001) * smoothstep(0.015, 0.02, f.x) * smoothstep(0.05, 0.044, f.x) * step(0.05, f.z);
+      lines += 0.24 * groove(f.y + 0.0145 + 7.0 * (f.x - 0.032) * (f.x - 0.032), 0.001) * smoothstep(0.018, 0.024, f.x) * smoothstep(0.048, 0.04, f.x) * step(0.05, f.z);
       lines *= 1.0 - smoothstep(0.0006, 0.0018, pixel);
     }
 
     colour.rgb *= vSkin.rgb * mix(vec3(0.93, 0.8, 0.78), vec3(1.07, 1.16, 1.16), blotch) * (0.9 + 0.12 * grain + 0.06 * pores) * (1.0 - vec3(0.1, 0.18, 0.22) * spots) * (1.0 - vec3(0.22, 0.32, 0.34) * min(1.0, lines));
     colour.a = mix(colour.a, 0.3, vSkin.w) * (0.86 + 0.3 * grain);
-    detailed.x = pores * 0.6 + grain - 1.7 * lines;
+    detailed.x = pores * 0.6 + grain - 1.3 * lines;
     relief = 0.0003;
     flesh = colour.rgb;
     // (Skin is covered with down: seen at a slant it does not mirror what lies behind it, as glass would.)
-    mirrored = 1.0 - 0.85 * smoothstep(0.35, 0.95, edge);
+    // Nor do its folds mirror the sky.
+    open = smoothstep(0.35, 0.85, dot(vSkin.rgb, vec3(0.3, 0.45, 0.25))) * (1.0 - 0.8 * min(1.0, lines));
+    mirrored = (1.0 - 0.85 * smoothstep(0.35, 0.95, edge)) * open;
   } else if (vMaterial == 1) {
     // Flannel: a tartan, whose colour lies in its threads, half of them running round him and half down; the sleeves are cut
     // on their own. Its nap, brushed up, blurs it, and it is a little worn on its folds.
@@ -135,6 +138,8 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     // (Each thread over two and under two: from close by one sees them one by one.)
     float twill = smoothstep(0.35, 0.65, abs(fract((t.x + t.y) / 0.0016) - 0.5) * 2.0);
     float near = 1.0 - smoothstep(0.00025, 0.0007, pixel);
+    // (What stands up less wide than two pixels is only a glitter to them.)
+    float nap = 1.0 - smoothstep(0.0002, 0.00085, pixel);
 
     colour.rgb = mix(warp, weft, mix(0.5, twill, near * 0.8));
 
@@ -147,7 +152,7 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     ao = vSkin.w;
     colour.rgb *= mix(0.5, 1.0, vSkin.w);
     mirrored = 0.35;
-    detailed.x = fuzz * 0.6 + twill * near * 0.5 + 0.5 * creases(q, 24.0) - 1.4 * seam;
+    detailed.x = fuzz * 0.6 * nap + twill * near * 0.5 + 0.5 * creases(q, 24.0) - 1.4 * seam * mix(0.2, 1.0, nap);
     relief = 0.0011;
   } else if (vMaterial == 2) {
     // Denim: a twill, its blue warp worn off to the white within wherever it stands out: on folds, on the knees and the
@@ -245,9 +250,9 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     relief = 0.0003;
     ao = vSkin.w;
   } else if (vMaterial == 3) {
-    // The eye: the white, with its veins and in the shade of the lids; the iris, its fibres running to the pupil, dark at
-    // its rim, and brighter where the light comes through the cornea to its lower half.
-    vec2 e = vSkin.xy;
+    // The eye: the white, with its veins and in the shade of the lids; the iris behind the cornea, its fibres running to the
+    // pupil, dark at its rim, and brighter where the light comes through the cornea to its lower half.
+    vec2 e = irisAt(normalize(uCamera.xyz - vWorld));
     float r = length(e);
     float a = atan(e.y, e.x);
     float fibres = noise3(vec3(cos(a) * 9.0, sin(a) * 9.0, r * 5.0)) * 0.55 + noise3(vec3(cos(a) * 24.0, sin(a) * 24.0, r * 9.0)) * 0.45;
@@ -255,11 +260,13 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
 
     iris *= mix(1.5, 0.35, smoothstep(-0.3, 0.33, e.y)) * (1.0 - 0.85 * smoothstep(0.38, 0.48, r)) * smoothstep(0.14, 0.175, r);
 
+    e = vSkin.xy;
+
     float veins = smoothstep(0.7, 0.85, noise3(vec3(e * 7.0, 3.0) + noise3(vec3(e * 16.0, 1.0)))) * smoothstep(0.55, 0.95, abs(e.x));
     vec3 white = mix(vec3(0.52, 0.45, 0.4), vec3(0.5, 0.25, 0.2), 0.6 * smoothstep(0.7, 1.15, abs(e.x)) + 0.3 * veins);
 
     white *= 1.0 - 0.7 * smoothstep(-0.05, 0.4, e.y);
-    colour.rgb *= mix(iris, white, smoothstep(0.475, 0.52, r));
+    colour.rgb *= mix(iris, white, smoothstep(0.475, 0.52, length(e)));
   } else if (vMaterial == 4) {
     // Straw, plaited into a braid and sewn round and round: each round lies over the next, its straws crossing at a slant.
     float row = vSkin.x / 0.0075;
@@ -291,11 +298,13 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
 vec3 finish(vec3 n, vec3 v, float shadow) {
   if (vMaterial == 0 || vMaterial == 10 || vMaterial == 11 || vMaterial == 12 || vMaterial == 13) {
     // Light that goes into the skin comes out again beside where it went in, the red the furthest: past the edge of the
-    // shade the skin glows red.
+    // shade the skin glows red. (It gets no further than some millimetres: round a nose, a finger or an ear that is a long way,
+    // round a neck next to nothing. So it goes by how sharply the skin is curved.)
     float l = dot(n, uLightDir.xyz);
-    vec3 wrap = vec3(0.6, 0.32, 0.25);
+    float curved = length(fwidth(normalize(vNormal))) / max(length(fwidth(vLocal)), 1e-6);
+    vec3 wrap = clamp(curved * vec3(0.0075, 0.004, 0.003), vec3(0.25), vec3(0.6, 0.32, 0.26));
     vec3 round = max((l + wrap) / (1.0 + wrap), 0.0) / (1.0 + wrap) - max((l + 0.25) / 1.25, 0.0) / 1.25;
-    vec3 light = flesh / PI * uLightColor.rgb * uLightDir.w * mix(0.25, 1.0, shadow) * max(round, vec3(0.0)) * vec3(1.0, 0.7, 0.6);
+    vec3 light = flesh / PI * uLightColor.rgb * uLightDir.w * mix(0.1, 1.0, shadow) * max(round, vec3(0.0)) * vec3(1.0, 0.7, 0.6);
 
     if (vMaterial == 12) {
       // (An ear lets the light through.)

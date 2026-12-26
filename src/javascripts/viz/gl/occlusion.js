@@ -83,6 +83,28 @@ export function openness({ positions, normals }, { size, isFull }, { face = 1, r
   return open;
 }
 
+// What `openness` gives, spread between neighbours over the mesh (`rounds` times): a single point that a fold just happens to close
+// over is no black fleck then.
+export function spread(open, indices, rounds = 2) {
+  for (let r = 0; r < rounds; r++) {
+    const sum = new Float32Array(open.length);
+    const count = new Uint16Array(open.length);
+
+    for (let t = 0; t < indices.length; t += 3) {
+      for (let k = 0; k < 3; k++) {
+        sum[indices[t + k]] += open[indices[t + ((k + 1) % 3)]] + open[indices[t + ((k + 2) % 3)]];
+        count[indices[t + k]] += 2;
+      }
+    }
+
+    open.forEach((v, i) => {
+      open[i] = count[i] ? 0.4 * v + (0.6 * sum[i]) / count[i] : v;
+    });
+  }
+
+  return open;
+}
+
 // The light that reaches a place that is `open` to so much of it, once it has gone to and fro between surfaces of the
 // colour `albedo` (each channel of 0 to 1): white things hardly darken in their creases, and what they lose is their
 // palest light, so that the creases are warm (Jimenez and others, Practical Realtime Strategies for Accurate Indirect
