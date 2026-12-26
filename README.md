@@ -821,5 +821,7 @@ npm ci
 npm run build
 ```
 
-Then commit the changes in `javascripts/`, `stylesheets/` and `fonts/vendor/`.
+Then commit everything that has changed: `javascripts/`, `stylesheets/` and `fonts/vendor/`, what the pages take from them
+(the addresses of the fonts), `sw.js` and, after an update of a package, its version and license in
+`THIRD_PARTY_NOTICES.txt`.
 
