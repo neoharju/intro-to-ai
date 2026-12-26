@@ -13,11 +13,15 @@ RUN --mount=type=cache,target=/root/.npm \
     if [ -s /run/secrets/ca_bundle ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca_bundle; fi; \
     npm ci --no-audit --no-fund
 
-# The build context is limited by .dockerignore to the published site and the asset sources.
+# The build context is limited by .dockerignore to the published site and the asset sources. Of the files at its root the
+# site needs the service worker (sw.js), the router's list of pages (pages.json) and the simplified English of the front page
+# (simple.json); the notices go with the third-party code. The Check workflow loads every page from this image: a file that
+# is missing here is missed there.
 COPY . .
 RUN npm run build \
     && mkdir /site \
-    && cp -R index.html LICENSE week* quiz glossary img files fonts javascripts stylesheets /site/
+    && cp -R index.html simple.json pages.json sw.js LICENSE THIRD_PARTY_NOTICES.txt \
+        week* quiz glossary img files fonts javascripts stylesheets /site/
 
 # The -slim variant: nginx without the optional modules and curl, which a static site does not need.
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24-slim@sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6 AS site

@@ -289,7 +289,9 @@ To preview them:
 docker compose up --build
 ```
 
-The site is served at <http://localhost:4567>.
+The site is served at <http://localhost:4567>. The image holds the whole published site, its service worker included (see
+"Performance"): after a change, the browser shows the version it has stored once more, and the new one from the next load
+on. With "Update on reload" in its developer tools (Application, Service workers) it shows the change at once.
 
 ## Formulas and pseudocode
 
@@ -630,7 +632,11 @@ Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions
 - `npm run check` (`scripts/check-pages.mjs`) loads every page in Chromium, on a desktop and at phone width
   (390 px), with the simplified English off and on. It fails on errors in the console, uncaught
   exceptions, requests that the Content-Security-Policy blocks, formulas that KaTeX cannot typeset,
-  duplicate ids, links to pages, files or anchors that do not exist, and pages wider than the phone.
+  duplicate ids, links to pages, files or anchors that do not exist, pages wider than the phone, and a service
+  worker that does not install or does not show a page again without a connection;
+- the image of the `Dockerfile` is built and started, and the same page check loads every page from it, under the
+  headers of `docker/nginx.conf` (`npm run check -- --url=http://localhost:4567/`), so that a file that the image
+  lacks is noticed.
 
 To run the page checks locally:
 

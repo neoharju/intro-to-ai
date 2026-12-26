@@ -10,14 +10,18 @@
 //   - a page that the router (src/javascripts/router.js) does not show as a page load would: every page is
 //     visited in turn from the first one without leaving the document, and must then have its title, its
 //     header, its figures and formulas, no duplicate ids and no errors, under the same navigation bar and
-//     header animation.
+//     header animation;
+//   - a service worker (src/sw.js) that does not install, because a file of its shell is missing, or that does not
+//     show a page again without a connection. The page registers it without a word, so nothing else would tell.
 //
 // The pages are served as GitHub Pages serves them: as files, without the headers of docker/nginx.conf, so
-// the policy that applies is the <meta> in each page.
+// the policy that applies is the <meta> in each page. With --url they come from a server that is already there,
+// with its own headers: the image of the Dockerfile in the Check workflow.
 //
 //   npx playwright install chromium     once, for the browser
 //   npm run check
 //   npm run check -- --root=_site       the site with the formulas typeset in advance (npm run prerender)
+//   npm run check -- --url=http://localhost:4567/     the site that docker compose up serves
 //
 // CHROMIUM_PATH=/path/to/chromium npm run check runs another Chromium instead.
 import { createReadStream } from 'node:fs';
@@ -29,9 +33,9 @@ import { chromium } from 'playwright';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const site = JSON.parse(await readFile(path.join(repo, 'src', 'site.json'), 'utf8'));
+const option = name => (process.argv.find(arg => arg.startsWith(`--${name}=`)) || '').slice(`--${name}=`.length);
 // The directory that is served: the repository, or with --root=DIR another copy of the site.
-const rootArgument = process.argv.find(arg => arg.startsWith('--root='));
-const root = rootArgument ? path.resolve(rootArgument.slice('--root='.length)) : repo;
+const root = option('root') ? path.resolve(option('root')) : repo;
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
@@ -91,11 +95,13 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-await new Promise(resolve => {
-  server.listen(0, '127.0.0.1', resolve);
-});
+if (!option('url')) {
+  await new Promise(resolve => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+}
 
-const base = `http://127.0.0.1:${server.address().port}/`;
+const base = option('url') ? option('url').replace(/\/*$/, '/') : `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 
 // The problems of a page, each with the views in which it was seen.
@@ -268,6 +274,19 @@ for (const [page, config] of Object.entries(site.pages)) {
   results.set(page, { ids: new Set(seen.ids), links, problems, add });
 }
 
+// The file of the site that a link leads to ("week1/" leads to "week1/index.html"), or null if nothing is served there.
+const targets = new Map();
+
+function targetOf({ pathname }) {
+  if (!targets.has(pathname)) {
+    targets.set(pathname, fetch(new URL(pathname, base), { method: 'HEAD' }).then(response => (response.ok
+      ? new URL(response.url).pathname.slice(new URL(base).pathname.length).replace(/(^|\/)$/, '$1index.html')
+      : null)));
+  }
+
+  return targets.get(pathname);
+}
+
 // The links, now that the ids of every page are known. An address of the old form
 // (#section-12-attention-layer, #exercise-3-towers-of-hanoi) still works: anchors.js redirects it.
 function hasAnchor(ids, id) {
@@ -280,7 +299,7 @@ for (const [page, result] of results) {
   for (const link of result.links) {
     const url = new URL(link);
 
-    if (url.origin !== new URL(base).origin) {
+    if (!link.startsWith(base)) {
       continue;
     }
 
@@ -293,11 +312,10 @@ for (const [page, result] of results) {
       continue;
     }
 
-    const file = await fileOf(url.pathname);
-    const target = file && path.relative(root, file).split(path.sep).join('/');
+    const target = await targetOf(url);
     const where = link.slice(base.length);
 
-    if (!file) {
+    if (!target) {
       result.add(`link to a missing file: ${where}`, 'desktop');
     } else if (id && results.has(target) && !hasAnchor(results.get(target).ids, id)) {
       result.add(`link to a missing anchor: ${where}`, 'desktop');
@@ -365,6 +383,39 @@ for (const [page, result] of results) {
     if (problems.length > before) {
       failures.push(`changing page to ${page}`);
     }
+  }
+
+  await context.close();
+}
+
+// The service worker: once it has installed (with every file of its shell) and stored the page that is open, the page is
+// there again without a connection.
+{
+  const { context, tab, problems } = await open('index.html', { viewport: DESKTOP });
+  const title = await tab.title();
+  let stored = false;
+
+  for (const end = Date.now() + 15000; !stored && Date.now() < end;) {
+    stored = await tab.evaluate(() => caches.match(new URL('./', window.location.href).href).then(Boolean));
+    await tab.waitForTimeout(250);
+  }
+
+  if (stored) {
+    await context.setOffline(true);
+    await tab.reload({ waitUntil: 'load' }).catch(() => {});
+
+    if ((await tab.title()) !== title) {
+      problems.push('the page is not shown without a connection');
+    }
+  } else {
+    problems.push('the service worker did not install, or did not store the page');
+  }
+
+  console.log(`${problems.length ? '✗' : '✓'} the service worker`);
+  problems.forEach(problem => console.log(`    ${problem}`));
+
+  if (problems.length) {
+    failures.push('the service worker');
   }
 
   await context.close();
