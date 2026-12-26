@@ -360,7 +360,8 @@ The pages have a light and a dark theme, chosen from the menu in the navigation 
 follows the device). `javascripts/theme.js`, loaded in the `<head>` of every page, applies the choice
 before the page is drawn and remembers it in `localStorage`. The colours are CSS custom properties: the light
 values in `src/stylesheets/_tokens.scss`, the dark ones in `src/stylesheets/_themes.scss`, so components
-should use the tokens instead of fixed colours. The interactive figures take their colours from `COLORS` in
+should use the tokens instead of fixed colours. `--muted` is the palest one for text; `--faint`, for arrows, edges and
+what is switched off, has too little contrast to be read. The interactive figures take their colours from `COLORS` in
 `src/javascripts/viz/lib.js`, which reads the tokens and updates them when the theme changes: canvases made
 with `createCanvas` redraw by themselves, and a figure that uses derived colours (`sequential`, `diverging`)
 re-renders with `onThemeChange(render)`.
