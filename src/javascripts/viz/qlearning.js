@@ -19,7 +19,8 @@ const LABEL = 'Grid world in 3D: a board of columns, one for each cell, each as 
 
 export default function mountQLearning(figure) {
   const { body } = frame(figure, 'Q-learning in a small grid world');
-  // The run of the 2D drawing; in 3D the scene runs its own and sends its numbers.
+  // The run of the 2D drawing. In 3D the scene has its own, and this one only keeps the parameters; if the scene fails,
+  // it goes on with what the agent had learnt there.
   const session = createSession();
   const params = session.params;
   const history = { xs: [], ys: [] };
@@ -244,8 +245,10 @@ export default function mountQLearning(figure) {
 
   // --- 2D (no WebGL 2) -----------------------------------------------------------------------------------------------
 
-  function flat() {
+  // With what the agent has learnt in the scene, if there was one (state).
+  function flat(state) {
     scene = null;
+    session.resume(state);
     stage.replaceChildren();
     stage.style.background = 'var(--surface)';
     cells.remove();
@@ -407,7 +410,7 @@ export default function mountQLearning(figure) {
     aspect: 0.62,
     minHeight: 260,
     maxHeight: 520,
-    init: { params: { ...params } },
+    init: () => ({ params: { ...params }, running: loop.isRunning(), focused: focusedCell }),
     onMessage: receive,
     onFallback: flat,
   });

@@ -13,6 +13,10 @@
 // or G drags it, and a press beside the board turns the view (engine.js, held()). After a finished search, an edit
 // runs the search again at once, as in 2D.
 //
+// The scene starts with the page's grid (init: cells, start, goal, algorithm, speed, tool, ramp, epoch, the cell with
+// the keyboard's focus) and where the search is (visits, ended, running): at its beginning, or, in the place of a scene
+// that failed, where that one was.
+//
 // Messages from the figure: restart { cells, start, goal, algorithm, edit, epoch } (every restart that the page asks
 // for carries its grid: a reset, a new algorithm, a new map, an edit with the keyboard), speed { value }, tool { value },
 // run { running }, step, focus { cell }, ramp { colors }.
@@ -21,8 +25,8 @@
 // epoch counts the page's restarts, so that the page can tell what was sent before its latest one.
 import { COLS, MUD, MUD_COST, ROWS, STEPS_PER_SECOND, WALL, createSearch, ordinalSuffix } from '../../search-core';
 import { roundedBox, sphere } from '../geometry';
-import { createBuffer, createMesh, drawMesh } from '../gpu';
-import { damp, linearRgb, project, srgbRgb, srgbToLinear } from '../math';
+import { createBuffer, createMesh, drawMesh, upload } from '../gpu';
+import { damp, linearRgb, luminance, project, scaled, srgbRgb } from '../math';
 import { sceneColor } from '../environment';
 import { createProps } from '../props';
 
@@ -247,19 +251,6 @@ function cylinder(segments) {
   return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint16Array(indices), extra: null };
 }
 
-function luminance(r, g, b) {
-  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
-}
-
-// Linear RGB of an sRGB colour (0..1) scaled, into `out`.
-function scaled(out, srgb, power) {
-  out[0] = srgbToLinear(srgb[0]) * power;
-  out[1] = srgbToLinear(srgb[1]) * power;
-  out[2] = srgbToLinear(srgb[2]) * power;
-
-  return out;
-}
-
 export default function createSearchScene(engine, init) {
   const { gl } = engine;
   const grid = { cols: COLS, rows: ROWS, cells: Uint8Array.from(init.cells) };
@@ -300,12 +291,12 @@ export default function createSearchScene(engine, init) {
   let algorithm = init.algorithm;
   let speed = init.speed;
   let tool = init.tool;
-  let epoch = 0;
+  let epoch = init.epoch;
   let search = null;
   let current = -1;
   let pathProgress = 0;
   let budget = 0;
-  let running = false;
+  let running = init.running;
   let clock = 0;
   let lastVisit = -1e9;
   let changed = true;
@@ -316,7 +307,7 @@ export default function createSearchScene(engine, init) {
   let labelsAlpha = 0;
   let quadrant = -1;
   let hovered = -1;
-  let focused = -1;
+  let focused = init.focused;
   let over = '';
   // A press on the board: what it does ('paint', 'start', 'goal'), and a touch's tile that waits for a pinch.
   let hold = null;
@@ -872,12 +863,31 @@ export default function createSearchScene(engine, init) {
     }
   }
 
+  // The search as far as it had come: it is deterministic, so the same grid and the same number of visits give the same
+  // state again.
+  if (init.ended || init.visits > 0) {
+    search = createSearch(grid, start, goal, algorithm);
+
+    while (!search.result && (init.ended || search.expanded < init.visits)) {
+      current = search.advance();
+    }
+
+    if (search.result) {
+      pathProgress = 1;
+      running = false;
+      engine.send({ type: 'running', running: false });
+    }
+  }
+
   setRamp(init.ramp);
   targets();
   top.set(goalTop);
+  visited.set(goalVisited);
+  frontier.set(goalFrontier);
   theme();
 
   return {
+    drawsFloor: true,
     gpu() {
       const buffer = createBuffer(gl, gl.ARRAY_BUFFER, tiles.byteLength, gl.DYNAMIC_DRAW);
 
@@ -1108,8 +1118,7 @@ export default function createSearchScene(engine, init) {
       const entry = shadow ? gpu.program.shadow : gpu.program.color;
 
       if (tilesDirty) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, tiles);
+        upload(gl, gpu.buffer, tiles);
         tilesDirty = false;
       }
 
@@ -1139,6 +1148,7 @@ export default function createSearchScene(engine, init) {
       joints.draw(pass);
 
       if (!shadow) {
+        engine.drawFloor();
         labels.draw(labelDraw);
       }
     },

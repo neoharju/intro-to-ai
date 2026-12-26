@@ -25,8 +25,8 @@ for i in range(N):
     heap.append(m)
 
 # calculate tuples, where following conditions hold ('and')
-cnotM = len([m for m in heap if not m.M]) # S = 0
-cnotBnotM = len([m for m in heap if not m.B and not m.M]) # S = 0, B = 0
+cnotM = len([m for m in heap if not m.M]) # M = 0
+cnotBnotM = len([m for m in heap if not m.B and not m.M]) # M = 0, B = 0
 cnotGnotM = len([m for m in heap if not m.G and not m.M]) # M = 0, G = 0
 
 # print the approximate values of conditional probabilities

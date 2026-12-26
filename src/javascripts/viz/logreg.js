@@ -17,11 +17,11 @@ const LABEL = 'The model\'s predicted probability of class 1 as a surface over t
 
 export default function mountLogisticRegression(figure) {
   const { body } = frame(figure, 'Logistic regression and the decision threshold');
-  // The 2D drawing's own model; in 3D the scene trains its copy and sends its numbers.
+  // The 2D drawing's model. In 3D the scene trains its own, and this one only keeps the data's seed and the learning
+  // rate; if the scene fails, it goes on with the scene's weights and points.
   const model = createModel(3);
   const history = { xs: [], ys: [] };
   const scores = { correct: 0, positives: 0 };
-  let seed = 3;
   let threshold = 0.5;
   let addLabel = 1;
   let scene = null;
@@ -113,12 +113,12 @@ export default function mountLogisticRegression(figure) {
       }, 'Class of new points').node,
       button('New data', () => {
         loop.stop();
-        seed += 1;
+        model.seed += 1;
 
         if (scene) {
-          scene.send({ type: 'data', seed });
+          scene.send({ type: 'data', seed: model.seed });
         } else {
-          model.newData(seed);
+          model.newData(model.seed);
           draw();
         }
       })),
@@ -171,8 +171,14 @@ export default function mountLogisticRegression(figure) {
   // The probability shading is computed on a coarse grid and scaled up.
   const shade = document.createElement('canvas');
 
-  function flat() {
+  // With the model that the scene had trained, if there was a scene (state), or a new one on the data of now.
+  function flat(state) {
     scene = null;
+
+    if (!model.resume(state)) {
+      model.newData(model.seed);
+    }
+
     stage.replaceChildren();
     stage.classList.add('vz-stage--draw');
     key.replaceChildren(legend([
@@ -316,7 +322,7 @@ export default function mountLogisticRegression(figure) {
     aspect: 0.62,
     minHeight: 260,
     maxHeight: 520,
-    init: { seed, rate: model.rate, threshold, label: addLabel, running: false },
+    init: () => ({ seed: model.seed, rate: model.rate, threshold, label: addLabel, running: loop.isRunning() }),
     onMessage: receive,
     onFallback: flat,
   });

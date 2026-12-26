@@ -1,13 +1,26 @@
 // WebGL 2 helpers of the header and course map renderer: programs (with their uniforms looked up once), render
 // targets and the data textures that the shaders read with texelFetch.
+import { isSoftware } from '../renderer-name';
+
+// Gives a context back, for good (left alone, it would keep its memory until the browser collects it).
+export function release(gl) {
+  const extension = gl.getExtension('WEBGL_lose_context');
+
+  if (extension) {
+    extension.loseContext();
+  }
+}
 
 // A WebGL 2 context for a view, or null. A software renderer (no GPU, or a GPU the browser does not trust) is
-// refused (failIfMajorPerformanceCaveat): the 2D network of hero-2d.js costs it far less than this scene. The
-// low-power GPU is asked for, since this is decoration: on a laptop with two GPUs it stays on the integrated one,
-// which is also what the scene is measured on.
-export function createContext(canvas) {
+// refused: by the browser (failIfMajorPerformanceCaveat), or here by its name if the browser made one all the same.
+// The 2D network of hero-2d.js costs it far less than this scene. (`software` takes it, to check the scene on a
+// machine without a GPU.) The low-power GPU is asked for, since this is decoration: on a laptop with two GPUs it
+// stays on the integrated one, which is also what the scene is measured on.
+export function createContext(canvas, software) {
+  let gl = null;
+
   try {
-    return canvas.getContext('webgl2', {
+    gl = canvas.getContext('webgl2', {
       alpha: true,
       premultipliedAlpha: true,
       antialias: false,
@@ -15,18 +28,18 @@ export function createContext(canvas) {
       stencil: false,
       preserveDrawingBuffer: false,
       powerPreference: 'low-power',
-      failIfMajorPerformanceCaveat: true,
+      failIfMajorPerformanceCaveat: !software,
     });
   } catch (error) {
     return null;
   }
-}
 
-// The name of the GPU and driver, for the debug statistics (hero-render.js).
-export function rendererName(gl) {
-  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  if (gl && !software && isSoftware(gl)) {
+    release(gl);
+    return null;
+  }
 
-  return gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  return gl;
 }
 
 function compile(gl, type, source) {

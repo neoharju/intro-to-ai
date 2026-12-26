@@ -194,6 +194,8 @@ export function createTrainer() {
     reset,
     train,
     advance,
+    snapshot,
+    resume,
     setData(kind) {
       trainer.kind = kind;
       trainer.points = makeData(kind, 3);
@@ -201,14 +203,38 @@ export function createTrainer() {
     },
   };
 
+  // How far the training has come, as plain data, for another trainer to go on with (the figure's 3D scene can fail:
+  // viz/gl/host.js).
+  function snapshot() {
+    const { kind, hidden, activation, seed, points, net, epoch, history } = trainer;
+
+    return { kind, hidden, activation, seed, points, net, epoch, history };
+  }
+
+  // Goes on from another trainer's snapshot, if that trained the network that this one is set to; false if not.
+  function resume(from) {
+    if (!from || ['kind', 'hidden', 'activation', 'seed'].some(name => from[name] !== trainer[name])) {
+      return false;
+    }
+
+    Object.assign(trainer, from, { owed: 0 });
+    makeBuffers();
+
+    return true;
+  }
+
+  function makeBuffers() {
+    grad = new Float64Array(trainer.net.params.length);
+    pre = new Float64Array(trainer.hidden);
+  }
+
   function lossNow() {
     return gradient(trainer.net, trainer.points, grad, pre);
   }
 
   function reset() {
     trainer.net = createNetwork(trainer.hidden, trainer.activation, createRandom(1000 + trainer.seed * 31 + trainer.hidden));
-    grad = new Float64Array(trainer.net.params.length);
-    pre = new Float64Array(trainer.hidden);
+    makeBuffers();
     trainer.epoch = 0;
     trainer.owed = 0;
     trainer.history.xs.length = 0;

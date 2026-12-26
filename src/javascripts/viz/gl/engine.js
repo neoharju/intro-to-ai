@@ -15,8 +15,12 @@
 //
 // The resolution of the scene follows the time the GPU takes: when frames take more than 85 % of the screen's
 // interval, the scene is rendered at a lower scale (down to half, and scaled up by the composite), and back up when
-// there is room again. A lost context (the GPU reset, or the browser reclaimed it) is rebuilt when it is restored,
-// with the scene's state intact.
+// there is room again.
+//
+// The context can be lost at any moment (the GPU was reset, or the browser reclaimed it), also before the first frame.
+// The page then hides the canvas, which would turn black; once the context is back, everything on the GPU is made again
+// (build), and the scene goes on where it was, or starts. If it does not come back while the reader is looking, the
+// figure's 2D drawing takes over.
 import { createCamera } from './camera';
 import { studio as makeStudio } from './environment';
 import { createMesh, createProgram, drawMesh, finishProgram } from './gpu';
@@ -25,6 +29,7 @@ import { createPost } from './post';
 import { createShadows } from './shadow';
 import { FRAME, FRAME_FLOATS, HEADER, LIGHTING, OUTPUT, SHADOW_FRAGMENT } from './shaders';
 import { createText } from './text';
+import { isSoftware, rendererName } from '../../renderer-name';
 
 // Texture units: post-processing uses 0 and 1, the scenes 2 to 4, the glyph atlas 5, the shadow map 6 and 7.
 const SHADOW_UNITS = { uShadowMap: 6, uShadowDepth: 7 };
@@ -36,6 +41,11 @@ const GAP = 9.2;
 // At most this many pixels in the scene's target (about 1920 x 1250): a very large canvas at a high pixel ratio
 // renders at a lower scale and is scaled up by the composite.
 const MAX_PIXELS = 2.4e6;
+// How long a lost context has to come back while the figure is on screen. After a reset of the GPU the browser tries
+// again about once a second; one that it took because the page has too many does not come back by itself.
+const RESTORE_WAIT = 5000;
+// How long a figure keeps its targets and its shadow map once it is off screen.
+const KEEP_TARGETS = 3000;
 
 const FLOOR_VERTEX = `
 layout(location = 0) in vec3 aPosition;
@@ -67,13 +77,22 @@ void main() {
 }
 `;
 
-// Makes the renderer of a canvas; null if the browser gives no WebGL 2 context for it.
+// Makes the renderer of a canvas; null if the browser gives no WebGL 2 context for it, or only one that the processor
+// would draw without a graphics card (a few frames a second, at the cost of the whole page: the 2D figure is better
+// then; options.software takes it all the same, to check the scenes on a machine without a GPU).
 export function createEngine(canvas, options, post) {
   const gl = canvas.getContext('webgl2', {
     alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false,
+    failIfMajorPerformanceCaveat: !options.software,
   });
 
   if (!gl) {
+    return null;
+  }
+
+  // The browser may have made one all the same.
+  if (!options.software && isSoftware(gl)) {
+    release();
     return null;
   }
 
@@ -99,19 +118,30 @@ export function createEngine(canvas, options, post) {
     draws: new Float32Array(DEBUG_FRAMES), count: 0, gpuCount: 0, drawCalls: 0,
   } : null;
   // A ring of timer queries, reused: one in flight per frame, read a few frames later.
-  const queries = timer ? [gl.createQuery(), gl.createQuery(), gl.createQuery(), gl.createQuery()] : [];
+  const queries = [];
   const pending = [];
   const settings = { exposure: 1, bloom: 0, vignette: 0, seed: 0 };
   // The figure's messages that arrive while the scene's module is still loading.
   const early = [];
+  // The scene's module, the glyph atlas and what the scene starts with, once they are there.
+  let parts = null;
   let gpu = null;
   let scene = null;
   let camera = null;
   let text = null;
-  let atlas = null;
+  // The page's colours that the scene wears.
+  let dressed = null;
+  // How often the GPU's side was built: a build that a lost context has overtaken goes no further.
+  let builds = 0;
   let lost = false;
+  let disposed = false;
+  // The scene has begun: it takes the reader's input. And everything that a frame is drawn with is there: from then on,
+  // except from a lost context until it is built again.
   let started = false;
+  let whole = false;
   let ready = false;
+  let restoreTimer = 0;
+  let releaseTimer = 0;
   let visible = false;
   let dirty = true;
   let shadowsDirty = true;
@@ -172,6 +202,15 @@ export function createEngine(canvas, options, post) {
     shadowsMoved() {
       shadowsDirty = true;
     },
+    // Draws the floor, for a scene that says it does so itself (scene.drawsFloor): after its opaque meshes, and before
+    // what it blends over them. The floor's soft shadows are the dearest pixels of a frame, and this way they are
+    // worked out only where the floor is seen. (Where a mesh stands on it, the mesh is in front, as in the other
+    // order.)
+    drawFloor() {
+      gl.depthFunc(gl.LESS);
+      drawFloor();
+      gl.depthFunc(gl.LEQUAL);
+    },
     light,
   };
 
@@ -200,6 +239,17 @@ export function createEngine(canvas, options, post) {
     frame[o + 4] = r; frame[o + 5] = g; frame[o + 6] = b; frame[o + 7] = 0;
   }
 
+  // The timer queries (made again after a lost context, with which they are gone).
+  function createQueries() {
+    queries.length = 0;
+    queryHead = 0;
+    queryTail = 0;
+
+    while (timer && queries.length < 4) {
+      queries.push(gl.createQuery());
+    }
+  }
+
   // The GPU's side of the frame (made again after a lost context).
   function createGpu() {
     const floorProgram = createProgram(gl, `${HEADER}${FRAME}${FLOOR_VERTEX}`, `${HEADER}${FRAME}${LIGHTING}${OUTPUT}${FLOOR_FRAGMENT}`, SHADOW_UNITS);
@@ -218,6 +268,32 @@ export function createEngine(canvas, options, post) {
     };
   }
 
+  // The driver refused something without which nothing can be drawn: the figure falls back. A context that is being
+  // lost refuses everything too, a moment before the browser says so; then the figure is built again when it is back.
+  function refused(reason, error) {
+    const build = builds;
+
+    whole = false;
+    setTimeout(() => {
+      if (build === builds && !disposed && !gl.isContextLost()) {
+        options.fail(reason, error);
+      }
+    }, 100);
+  }
+
+  // Waits until the driver has compiled every program that was started, where it tells (elsewhere finishPrograms waits
+  // for it): meanwhile the worker goes on with the page's other figures.
+  async function compiled() {
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
+    const busy = ({ program }) => !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR);
+
+    while (parallel && !gl.isContextLost() && (pending.some(busy) || gpu.post.programs.some(busy))) {
+      await new Promise(resolve => {
+        setTimeout(resolve, 8);
+      });
+    }
+  }
+
   // Waits for every program made so far; false (and the figure falls back) if one does not link.
   function finishPrograms() {
     try {
@@ -229,10 +305,7 @@ export function createEngine(canvas, options, post) {
 
       return true;
     } catch (error) {
-      if (!gl.isContextLost()) {
-        console.warn(error.message);
-        post({ type: 'fail', id, reason: 'shader' });
-      }
+      refused('shader', error);
 
       return false;
     }
@@ -253,22 +326,52 @@ export function createEngine(canvas, options, post) {
     engine.width = width;
     engine.height = height;
     engine.ratio = ratio;
-
-    if (camera) {
-      camera.resize(width, height);
-    }
-
+    camera.resize(width, height);
     updateRenderSize();
+  }
 
-    if (!gpu.post.resize(renderWidth, renderHeight)) {
-      post({ type: 'fail', id, reason: 'targets' });
-      return false;
+  // What a frame is drawn into: the targets, at the size of now, and the shadow map. False (and the figure falls back)
+  // if the driver cannot make them.
+  function makeTargets() {
+    if (gpu.shadows.make()) {
+      shadowsDirty = true;
     }
 
-    return true;
+    if (gpu.post.resize(renderWidth, renderHeight)) {
+      return true;
+    }
+
+    refused('targets');
+
+    return false;
+  }
+
+  // They are most of what a figure takes of the GPU's memory, so a figure that has been off screen for a while gives
+  // them back, and its next frame makes them again. The programs and the meshes stay, and the canvas keeps its picture.
+  function releaseTargets() {
+    clearTimeout(releaseTimer);
+
+    if (!visible) {
+      releaseTimer = setTimeout(() => {
+        if (whole) {
+          gpu.post.release();
+          gpu.shadows.release();
+        }
+      }, KEEP_TARGETS);
+    }
+  }
+
+  // A context that is lost while the reader looks at the figure has so long to come back.
+  function awaitContext() {
+    clearTimeout(restoreTimer);
+
+    if (lost && visible) {
+      restoreTimer = setTimeout(() => options.fail('lost'), RESTORE_WAIT);
+    }
   }
 
   function applyTheme() {
+    dressed = engine.colors;
     studio = makeStudio(engine.colors, engine.dark);
     engine.studio = studio;
 
@@ -313,8 +416,9 @@ export function createEngine(canvas, options, post) {
     frame[172] = floor.contact; frame[173] = floor.reach; frame[174] = floor.shadowReach; frame[175] = 0;
     frame[176] = studio.exposure; frame[177] = engine.still ? 1 : 0; frame[178] = gpu.shadows.texel * 2.5; frame[179] = 0;
     frame.set(studio.sh, 180);
+    // (New storage in every frame: the GPU may still be reading the last one's.)
     gl.bindBuffer(gl.UNIFORM_BUFFER, gpu.ubo);
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frame);
+    gl.bufferData(gl.UNIFORM_BUFFER, frame, gl.DYNAMIC_DRAW);
   }
 
   function drawFloor() {
@@ -377,8 +481,8 @@ export function createEngine(canvas, options, post) {
       scale = next;
       slow = 0;
       fast = 0;
+      // The next frame makes its targets at the new size.
       updateRenderSize();
-      gpu.post.resize(renderWidth, renderHeight);
     }
   }
 
@@ -404,7 +508,7 @@ export function createEngine(canvas, options, post) {
 
     const active = scene.update ? scene.update(dt, now / 1000) : false;
 
-    if (pending.length && !finishPrograms()) {
+    if ((pending.length && !finishPrograms()) || !makeTargets()) {
       return;
     }
 
@@ -432,7 +536,11 @@ export function createEngine(canvas, options, post) {
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     gl.disable(gl.BLEND);
-    drawFloor();
+
+    if (!scene.drawsFloor) {
+      drawFloor();
+    }
+
     scene.draw('color');
     gl.disable(gl.BLEND);
     gl.depthMask(true);
@@ -505,11 +613,9 @@ export function createEngine(canvas, options, post) {
   }
 
   function report() {
-    const renderer = gl.getExtension('WEBGL_debug_renderer_info');
-
     return {
       id,
-      renderer: renderer ? gl.getParameter(renderer.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+      renderer: rendererName(gl),
       canvas: [canvas.width, canvas.height],
       render: [renderWidth, renderHeight],
       scale,
@@ -522,81 +628,154 @@ export function createEngine(canvas, options, post) {
     };
   }
 
+  // The scene is there, and what it is drawn with: it begins (or goes on, after the context was lost), in the theme and
+  // the size of now.
+  function begin() {
+    applySize();
+
+    if (!finishPrograms() || !makeTargets()) {
+      return;
+    }
+
+    if (dressed !== engine.colors) {
+      applyTheme();
+      scene.theme();
+    }
+
+    if (scene.resize) {
+      scene.resize(width, height);
+    }
+
+    camera.setStill(engine.still);
+    fitShadows();
+    started = true;
+    whole = true;
+    releaseTargets();
+    engine.redraw();
+  }
+
+  // Makes everything on the GPU, and has the scene begin: at the start, and again whenever a lost context is back. The
+  // scene itself is made once, on its first context.
+  async function build() {
+    const turn = (builds += 1);
+
+    try {
+      gpu = gpu || createGpu();
+
+      if (scene) {
+        text.restore();
+        pending.push(...text.programs);
+        scene.gpu();
+      } else {
+        const { module, glyphs, init } = parts;
+
+        text = createText(gl, glyphs);
+        pending.push(...text.programs);
+        // A scene's camera: its options, or a function of the canvas's width that returns them.
+        camera = createCamera(typeof module.camera === 'function' ? module.camera(width) : module.camera);
+        camera.setStill(engine.still);
+        Object.assign(engine, { camera, text, atlas: glyphs });
+        applyTheme();
+
+        const made = module.default(engine, init);
+
+        made.gpu();
+        scene = made;
+      }
+
+      early.splice(0).forEach(message => scene.message(message));
+      await compiled();
+
+      if (turn === builds && !disposed && !gl.isContextLost()) {
+        begin();
+      }
+    } catch (error) {
+      // On a lost context nothing can be made. The next build does it, when the context is back.
+      if (!gl.isContextLost()) {
+        throw error;
+      }
+    }
+  }
+
   canvas.addEventListener('webglcontextlost', event => {
+    // (Its own end, in dispose(), is for good.)
+    if (disposed) {
+      return;
+    }
+
     event.preventDefault();
     lost = true;
+    whole = false;
+    ready = false;
     pending.length = 0;
+    post({ type: 'lost', id });
+    awaitContext();
   });
 
   canvas.addEventListener('webglcontextrestored', () => {
+    if (disposed) {
+      release();
+      return;
+    }
+
     lost = false;
+    awaitContext();
     extensions();
+    createQueries();
+    gpu = null;
 
-    // The queries of the lost context are gone with it.
-    for (let i = 0; i < queries.length; i++) {
-      queries[i] = gl.createQuery();
-    }
-
-    queryHead = 0;
-    queryTail = 0;
-    gpu = createGpu();
-
-    if (text) {
-      text.restore();
-      pending.push(...text.programs);
-    }
-
-    if (scene) {
-      scene.gpu();
-    }
-
-    if (finishPrograms() && applySize()) {
-      fitShadows();
-      engine.redraw();
+    if (parts) {
+      build().catch(error => options.fail('error', error));
     }
   });
 
-  gpu = createGpu();
+  // Gives the context back to the browser now, not when the canvas is collected as garbage.
+  function release() {
+    const extension = gl.getExtension('WEBGL_lose_context');
+
+    if (extension) {
+      extension.loseContext();
+    }
+  }
+
+  // The programs of every scene are compiled while the scene's module loads.
+  if (!gl.isContextLost()) {
+    createQueries();
+    gpu = createGpu();
+  }
 
   return {
-    // Starts the scene once its module and the glyph atlas are there.
-    start(module, glyphs, init) {
-      if (lost) {
-        return;
+    // Starts the scene once its module and the glyph atlas are there. (Without a context at that moment, it starts when
+    // the context is back.)
+    async start(module, glyphs, init) {
+      parts = { module, glyphs, init };
+
+      if (!gl.isContextLost()) {
+        await build();
       }
-
-      atlas = glyphs;
-      text = createText(gl, atlas);
-      pending.push(...text.programs);
-      // A scene's camera: its options, or a function of the canvas's width that returns them.
-      camera = createCamera(typeof module.camera === 'function' ? module.camera(width) : module.camera);
-      camera.setStill(engine.still);
-      Object.assign(engine, { camera, text, atlas });
-      applyTheme();
-      scene = module.default(engine, init);
-      scene.gpu();
-      early.splice(0).forEach(message => scene.message(message));
-
-      if (!finishPrograms() || !applySize()) {
-        return;
-      }
-
-      fitShadows();
-      started = true;
-      engine.redraw();
     },
     wants() {
-      return started && !lost && visible && dirty && width > 0;
+      return whole && visible && dirty && width > 0;
     },
     // Whether a frame wanted now is due under the cadence cap.
     due(now) {
       return now - drawn >= GAP;
     },
     frame(now) {
-      if (!lost) {
-        drawn = now;
+      drawn = now;
+
+      try {
         render(now);
+      } catch (error) {
+        // (A context that is lost meanwhile gives out nothing to draw with: the figure is built again when it is back.)
+        if (!gl.isContextLost()) {
+          throw error;
+        }
       }
+    },
+    // What the scene has reached, as plain data, for whoever goes on with it when this renderer cannot.
+    state() {
+      return scene && scene.state ? scene.state() : null;
     },
     receive(message) {
       switch (message.type) {
@@ -605,7 +784,9 @@ export function createEngine(canvas, options, post) {
           height = Math.max(1, message.height);
           ratio = message.ratio || 1;
 
-          if (started && applySize()) {
+          if (started) {
+            applySize();
+
             if (scene.resize) {
               scene.resize(width, height);
             }
@@ -619,6 +800,8 @@ export function createEngine(canvas, options, post) {
 
           // No catching up after a pause: the next frame moves on by one frame's time.
           last = 0;
+          releaseTargets();
+          awaitContext();
 
           if (visible) {
             engine.redraw();
@@ -685,15 +868,16 @@ export function createEngine(canvas, options, post) {
       }
     },
     dispose() {
+      disposed = true;
+      whole = false;
+      clearTimeout(restoreTimer);
+      clearTimeout(releaseTimer);
+
       if (scene && scene.dispose) {
         scene.dispose();
       }
 
-      const extension = gl.getExtension('WEBGL_lose_context');
-
-      if (extension) {
-        extension.loseContext();
-      }
+      release();
     },
   };
 

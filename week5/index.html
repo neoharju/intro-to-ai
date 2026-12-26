@@ -701,7 +701,7 @@
           <text x="270" y="348" style="font-size:14px;fill:var(--ink)">0.4</text>
           <text x="326" y="348" style="font-size:14px;fill:var(--ink)">−0.1</text>
           <text x="382" y="348" style="font-size:14px;fill:var(--ink)">1.6</text>
-          <text class="dg-heading" x="730" y="20">weights after the softmax</text>
+          <text class="dg-heading" x="730" y="20">weights after the softmax, rounded</text>
           <text class="dg-small" x="730" y="46">key (the token looked at) →</text>
           <text class="dg-small" x="578" y="78" style="text-anchor:end">query ↓</text>
           <text x="618" y="82" style="font-size:13px">a</text>
@@ -719,7 +719,7 @@
           <rect class="dg-dot" x="590" y="152" width="56" height="56" style="fill:var(--dg-blue-line);fill-opacity:0.50;stroke:var(--line-strong);stroke-width:1"/>
           <rect class="dg-dot" x="646" y="152" width="56" height="56" style="fill:var(--dg-blue-line);fill-opacity:0.28;stroke:var(--line-strong);stroke-width:1"/>
           <rect class="dg-dot" x="590" y="208" width="56" height="56" style="fill:var(--dg-blue-line);fill-opacity:0.19;stroke:var(--line-strong);stroke-width:1"/>
-          <rect class="dg-dot" x="646" y="208" width="56" height="56" style="fill:var(--dg-blue-line);fill-opacity:0.49;stroke:var(--line-strong);stroke-width:1"/>
+          <rect class="dg-dot" x="646" y="208" width="56" height="56" style="fill:var(--dg-blue-line);fill-opacity:0.50;stroke:var(--line-strong);stroke-width:1"/>
           <rect class="dg-dot" x="702" y="208" width="56" height="56" style="fill:var(--dg-blue-line);fill-opacity:0.19;stroke:var(--line-strong);stroke-width:1"/>
           <rect class="dg-dot" x="590" y="264" width="56" height="56" style="fill:var(--dg-blue-line);fill-opacity:0.54;stroke:var(--line-strong);stroke-width:1"/>
           <rect class="dg-dot" x="646" y="264" width="56" height="56" style="fill:var(--dg-blue-line);fill-opacity:0.09;stroke:var(--line-strong);stroke-width:1"/>
@@ -741,7 +741,7 @@
           <text class="dg-small" x="786" y="180">0</text>
           <text class="dg-small" x="842" y="180">0</text>
           <text x="618" y="236" style="font-size:14px;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round">0.17</text>
-          <text x="674" y="236" style="font-size:14px;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round">0.66</text>
+          <text x="674" y="236" style="font-size:14px;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round">0.67</text>
           <text x="730" y="236" style="font-size:14px;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round">0.17</text>
           <text class="dg-small" x="786" y="236">0</text>
           <text class="dg-small" x="842" y="236">0</text>
@@ -1168,10 +1168,12 @@
 	</p>
 
 	<p>
-	  The trained model can be used for <strong>text generation</strong> and for tasks that rely on it. Even
-	  <strong>ChatGPT</strong> has the same architecture as the base GPT model. What differs is the extra training:
-	  fine-tuning on instructions and example dialogues, and reinforcement learning from human feedback (RLHF), which
-	  change the model's behaviour substantially. We'll meet RLHF again in Week 6.
+	  The trained model can be used for <strong>text generation</strong> and for tasks that rely on it. When
+	  <strong>ChatGPT</strong> appeared in 2022, it had the same architecture as the base GPT model. What differed was
+	  the extra training: fine-tuning on instructions and example dialogues, and reinforcement learning from human
+	  feedback (RLHF), which changed the model's behaviour substantially. The models behind it today have been trained
+	  further, for example to reason at length before they answer, and they read images and use tools. But they too
+	  began with next-token prediction. We'll meet RLHF again in Week 6.
 	</p>
 	
         <svg class="dg" viewBox="0 0 900 330" role="img" aria-label="GPT is trained to predict the next word. After the words &quot;Attention is not too&quot;, likely next words such as &quot;hard&quot; and &quot;shabby&quot; should get a high probability, and unlikely ones such as &quot;road&quot; and &quot;cat&quot; a low probability.">
@@ -2509,9 +2511,9 @@ I do this to you:</pre>
 	</p>
 
 	<p>
-	  In <strong>generative adversarial networks (GANs)</strong>, <strong>diffusion models</strong> and
-	  <strong>variational autoencoders (VAEs)</strong>, the generator takes as its input a vector of random values,
-	  drawn from a simple probability distribution such as a normal or a uniform distribution. In symbols,
+	  In <strong>generative adversarial networks (GANs)</strong> and <strong>variational autoencoders
+	  (VAEs)</strong>, the generator takes as its input a vector of random values, drawn from a simple probability
+	  distribution such as a normal or a uniform distribution. In symbols,
 	</p>
 	
 	<div class="math">
@@ -2528,6 +2530,13 @@ I do this to you:</pre>
 	  We usually fix the distribution of <span class="math">z</span> before training, and it stays the same throughout.
 	  Since we know it, we can draw as many different values of <span class="math">z</span> as we like, and each gives
 	  us a new object.
+	</p>
+
+	<p>
+	  <strong>Diffusion models</strong> start from random values too, but they don't turn them into an object in one
+	  go. They remove the noise a little at a time, over many steps, and in the original recipe every step also adds a
+	  little fresh noise. So there is no single <span class="math">G(z)</span> to write down, and the rest of this
+	  section is about GANs and VAEs.
 	</p>
 
 	<p>

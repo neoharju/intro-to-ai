@@ -10,7 +10,7 @@
 // A batch holds the glyphs of many labels in one instanced draw: 16 floats a glyph (where, how big, which part of
 // the atlas, which colour), written into a Float32Array that is allocated once, so that rewriting the numbers of a
 // scene every frame allocates nothing.
-import { createBuffer, createProgram, createTexture, createVertexArray } from './gpu';
+import { createBuffer, createProgram, createTexture, createVertexArray, upload } from './gpu';
 import { FRAME, HEADER, OUTPUT } from './shaders';
 
 const FAMILY = 'IntroAI 3D Inter';
@@ -484,8 +484,7 @@ export function createText(gl, atlas) {
         }
 
         if (uploaded !== count) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * GLYPH_FLOATS);
+          upload(gl, buffer, data, count * GLYPH_FLOATS);
           uploaded = count;
         }
 

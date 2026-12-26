@@ -16,7 +16,8 @@ const LABEL = 'The model of each generation as a ridge, the newest in front and 
 
 export default function mountCollapse(figure) {
   const { body } = frame(figure, 'Training on generated data, generation after generation');
-  // The 2D drawing's own run; in 3D the scene runs its copy and sends its numbers.
+  // The 2D drawing's run. In 3D the scene has its own, and this one only keeps the settings; if the scene fails, it
+  // goes on from the scene's generation.
   const run = createRun();
   const history = { xs: [], ys: [] };
   let scene = null;
@@ -131,8 +132,14 @@ export default function mountCollapse(figure) {
 
   // --- 2D (no WebGL 2) -----------------------------------------------------------------------------------------------
 
-  function flat() {
+  // With the run of the scene, if there was one (state), or a new one with the settings of now.
+  function flat(state) {
     scene = null;
+
+    if (!run.resume(state)) {
+      run.reset();
+    }
+
     stage.replaceChildren();
     stage.style.background = 'var(--surface)';
     key.replaceChildren(legend([
@@ -226,7 +233,7 @@ export default function mountCollapse(figure) {
     aspect: 0.6,
     minHeight: 260,
     maxHeight: 500,
-    init: { config: { size: run.sizeIndex, share: run.shareIndex }, running: false },
+    init: () => ({ config: { size: run.sizeIndex, share: run.shareIndex }, running: loop.isRunning() }),
     onMessage: receive,
     onFallback: flat,
   });
