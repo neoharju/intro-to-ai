@@ -515,6 +515,8 @@ through `mountAll` (`viz/lib.js`) and framed by `_viz.scss`: a card whose header
 badge), the figure, and the caption. Its controls are real form controls drawn by CSS (buttons, segmented controls whose
 selection slides to the chosen option, sliders with a filled track and a tick for each position when they have few,
 checkboxes, selects), so they work with the keyboard and screen readers, with a focus ring and a pressed state.
+A line chart is a slider to them: the arrow keys, Page Up and Page Down, Home and End move its crosshair, and the values
+there are read out.
 What moves in the frame (a press, a hover, the thumb of a segmented control, the vote bars of the k-NN figure, the
 probability bars of the sampling figure, the highlighted line of the alpha-beta pseudocode) is animated by
 transforms and opacity only, which the browser's compositor runs. The read-outs use tabular figures, so numbers do
@@ -532,7 +534,8 @@ of the positional encoding morphs from one dimension to the next, and the number
 new values (`stat`; values that change continuously, during a played run or while a slider is dragged, are shown
 exactly at once). With reduced motion, every figure jumps to its new state.
 
-The canvases are drawn at the screen's pixel ratio, up to 2. Markers and dots are drawn from small pictures made
+The canvases are drawn at the screen's pixel ratio, up to 2, and again when the browser has emptied them (the graphics
+card was reset). Markers and dots are drawn from small pictures made
 once for each shape, size and colour, each with a soft shadow, which drawn on the canvas itself would cost a blur
 for every marker in every frame.
 

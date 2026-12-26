@@ -966,6 +966,17 @@ export function createCanvas(parent, { aspect = 0.5, minHeight = 180, maxHeight 
   view.resize = resize;
   observeResize(parent, () => resize());
 
+  // The browser can take away what a canvas shows (the graphics card was reset) and give the canvas back empty: it is drawn
+  // again, as for a new size. The pictures of the markers may have gone with it.
+  canvas.addEventListener('contextrestored', () => {
+    ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
+    sprites.clear();
+
+    if (onResize && view.width) {
+      onResize(view);
+    }
+  });
+
   resize(false);
 
   return view;
@@ -1067,7 +1078,8 @@ export function createLoop(figure, tick) {
 // --- Line chart -------------------------------------------------------------------------------
 
 // A line chart on a canvas with solid hairline gridlines, an optional horizontal reference line,
-// optional shaded horizontal bands and a crosshair read-out that follows the pointer or the arrow keys.
+// optional shaded horizontal bands and a crosshair read-out that follows the pointer or the arrow keys. For a screen
+// reader it is a slider over the points, whose value is what the crosshair shows.
 // series: [{ name, color }]; setData(xs, ys[]) where ys[k][i] belongs to series k at xs[i]. A chart of one
 // series lays a soft gradient under its line. setData(xs, ys, { animate: true }) morphs the lines from the
 // old values to the new ones (same number of points) instead of jumping.
@@ -1102,8 +1114,11 @@ export function lineChart(parent, {
     onResize: () => { gradients.clear(); draw(); },
   });
 
+  const { canvas } = view;
+
   stage.append(tip);
-  view.canvas.tabIndex = 0;
+  canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'slider');
 
   // The value of series k at point i as drawn (between the old and the new value during a morph).
   function shown(k, i) {
@@ -1415,12 +1430,15 @@ export function lineChart(parent, {
     }
   }
 
+  const xText = i => `${xLabel ? `${xLabel} ` : ''}${xFormat(xs[i])}`;
+  const yText = (k, i) => (Number.isFinite(ys[k][i]) ? yFormat(ys[k][i]) : '–');
+
   function showTip(x) {
     tip.replaceChildren(
-      el('div', { class: 'vz-tip__x' }, `${xLabel ? `${xLabel} ` : ''}${xFormat(xs[hover])}`),
+      el('div', { class: 'vz-tip__x' }, xText(hover)),
       ...series.map((s, k) => el('div', { class: 'vz-tip__row' },
         el('i', { style: `background:${s.color}` }),
-        el('b', {}, Number.isFinite(ys[k][hover]) ? yFormat(ys[k][hover]) : '–'),
+        el('b', {}, yText(k, hover)),
         el('span', {}, s.name)))
     );
     tip.style.display = 'block';
@@ -1448,31 +1466,57 @@ export function lineChart(parent, {
     return best;
   }
 
-  view.canvas.addEventListener('pointermove', event => {
-    hover = nearest(pointerPosition(view.canvas, event).x);
+  // The value of the slider: the point at the crosshair, or the last one.
+  const current = () => (hover < 0 ? xs.length - 1 : hover);
+
+  function describe() {
+    const i = current();
+
+    canvas.setAttribute('aria-valuemin', 0);
+    canvas.setAttribute('aria-valuemax', Math.max(0, xs.length - 1));
+    canvas.setAttribute('aria-valuenow', Math.max(0, i));
+    canvas.setAttribute('aria-valuetext', i < 0 ? 'no values yet' : `${xText(i)}: ${series.map((s, k) => `${s.name} ${yText(k, i)}`).join(', ')}`);
+  }
+
+  // New data can come with every frame. It is described at most once a second, and not while the reader is on the chart, where
+  // a screen reader would read out every change: there, the keys say when.
+  let describing = 0;
+
+  function describeSoon() {
+    describing = describing || window.setTimeout(() => {
+      describing = 0;
+
+      if (document.activeElement !== canvas) {
+        describe();
+      }
+    }, 1000);
+  }
+
+  function moveTo(i) {
+    hover = i;
     draw();
-  });
+  }
 
-  view.canvas.addEventListener('pointerleave', () => {
-    hover = -1;
-    draw();
-  });
+  describe();
 
-  view.canvas.addEventListener('keydown', event => {
-    if (!xs.length) {
-      return;
-    }
+  canvas.addEventListener('pointermove', event => moveTo(nearest(pointerPosition(canvas, event).x)));
+  canvas.addEventListener('pointerleave', () => moveTo(-1));
+  canvas.addEventListener('focus', describe);
 
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+  canvas.addEventListener('keydown', event => {
+    const page = Math.ceil(xs.length / 10);
+    const steps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -page, PageUp: page, Home: -Infinity, End: Infinity };
+
+    if (xs.length && event.key in steps && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
-      hover = clamp((hover < 0 ? xs.length - 1 : hover) + (event.key === 'ArrowLeft' ? -1 : 1), 0, xs.length - 1);
-      draw();
+      moveTo(clamp(current() + steps[event.key], 0, xs.length - 1));
+      describe();
     }
   });
 
-  view.canvas.addEventListener('blur', () => {
-    hover = -1;
-    draw();
+  canvas.addEventListener('blur', () => {
+    moveTo(-1);
+    describe();
   });
 
   return {
@@ -1504,6 +1548,7 @@ export function lineChart(parent, {
       }
 
       draw();
+      describeSoon();
 
       if (figure) {
         animate(figure, morph);
