@@ -3,12 +3,13 @@
 // javascripts/katex.js), the practice quiz (javascripts/quiz.js), the course map of the front page
 // (javascripts/home.js), the colour theme and the header animation (javascripts/theme.js and hero.js, loaded in the
 // <head>, hero-render.js, the worker that draws the header and the course map, and hero-2d.js, its 2D network where
-// WebGL 2 is not available), stylesheets/main.css and fonts/vendor/* from src/.
+// WebGL 2 is not available), stylesheets/main.css and fonts/vendor/* from src/, and keeps THIRD_PARTY_NOTICES.txt in step
+// with the npm packages in them.
 // The outputs are committed: GitHub Pages serves this branch as-is, without a build step.
 //
 //   npm run build          one-off build
 //   npm run build -- --watch
-import { readFile, rm } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
@@ -128,6 +129,38 @@ const gl = {
   plugins: [modelsPlugin, shadersPlugin],
 };
 
+// The notices name the version of every npm package that the built files contain, and repeat its license file. Both are
+// taken from the package itself, so that an update cannot leave them behind. The rest is written by hand: what a package
+// is used for, and what does not come from npm.
+async function writeNotices() {
+  const file = path.join(root, 'THIRD_PARTY_NOTICES.txt');
+  const rule = `${'='.repeat(80)}\n`;
+  const { dependencies } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+  // The table at the top; then, for every package, its title between two rules and its license.
+  const [table, ...sections] = (await readFile(file, 'utf8')).split(rule);
+  const rows = table.split('\n');
+
+  for (const name of Object.keys(dependencies)) {
+    const folder = path.join(root, 'node_modules', name);
+    const { version } = JSON.parse(await readFile(path.join(folder, 'package.json'), 'utf8'));
+    const license = (await readFile(path.join(folder, 'LICENSE'), 'utf8')).replace(/\r\n/g, '\n').trim();
+    // (A row of the table has the version after the name; a sentence above it may begin with the name too.)
+    const row = rows.findIndex(line => line.startsWith(`${name} `) && /^\S+ +\d/.test(line));
+    const title = sections.findIndex(line => line.startsWith(`${name} `));
+
+    if (row < 0 || title < 0) {
+      throw new Error(`THIRD_PARTY_NOTICES.txt: ${name} is not in the table, or has no section with its license`);
+    }
+
+    rows[row] = rows[row].replace(/^(\S+ +)\S+ +/, (all, start) => start + `${version} `.padEnd(10));
+    sections[title] = sections[title].replace(/ \S+/, ` ${version}`);
+    sections[title + 1] = `\n${license}\n${title + 2 < sections.length ? '\n' : ''}`;
+  }
+
+  await writeFile(file, [rows.join('\n'), ...sections].join(rule));
+}
+
+await writeNotices();
 await rm(path.join(root, 'fonts', 'vendor'), { recursive: true, force: true });
 await rm(path.join(root, 'javascripts', 'chunks'), { recursive: true, force: true });
 await rm(path.join(root, 'javascripts', 'gl'), { recursive: true, force: true });

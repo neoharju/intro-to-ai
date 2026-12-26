@@ -11,28 +11,28 @@ these copyright and license notices are kept with the copies. The interactive fi
 
 The course material itself is licensed separately under CC BY-NC-SA 4.0 (see LICENSE).
 
-bootstrap                      5.3.8     MIT
+bootstrap                      5.3.9     MIT
                                          used in stylesheets/main.css (its styles only)
 lodash-es                      4.18.1    MIT
                                          used in javascripts/main.js
 highlight.js                   11.12.0   BSD-3-Clause
                                          used in javascripts/highlight.js, stylesheets/main.css
-katex                          0.19.0    MIT
+katex                          0.19.1    MIT
                                          used in javascripts/katex.js, stylesheets/math.css,
                                          fonts/vendor/KaTeX_* (the package, fonts included, has
                                          one license file, reproduced below)
 @fortawesome/fontawesome-free  7.3.1     CC BY 4.0 (icons)
                                          used in stylesheets/main.css (11 icons as inline SVG)
-@fontsource-variable/inter     5.3.0     SIL OFL 1.1
+@fontsource-variable/inter     5.3.2     SIL OFL 1.1
                                          used in stylesheets/main.css, fonts/vendor/inter-*
 
 ================================================================================
-bootstrap 5.3.8  (MIT)
+bootstrap 5.3.9  (MIT)
 ================================================================================
 
 The MIT License (MIT)
 
-Copyright (c) 2011-2025 The Bootstrap Authors
+Copyright (c) 2011-2026 The Bootstrap Authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -139,7 +139,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-katex 0.19.0  (MIT)
+katex 0.19.1  (MIT)
 ================================================================================
 
 The MIT License (MIT)
@@ -335,7 +335,7 @@ Awesome, nor vice versa. **Please do not use brand logos for any purpose except
 to represent the company, product, or service to which they refer.**
 
 ================================================================================
-@fontsource-variable/inter 5.3.0  (SIL OFL 1.1)
+@fontsource-variable/inter 5.3.2  (SIL OFL 1.1)
 ================================================================================
 
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)

@@ -493,11 +493,11 @@ are highlighted in advance too, with the same highlight.js settings (`src/javasc
 and the published pages no longer load `katex.js` (77 kB compressed) and `highlight.js` (12 kB); only the
 practice quiz, which typesets its questions in the browser, keeps KaTeX.
 
-On every push, `.github/workflows/pages.yml` runs the checks, builds `_site/` when they pass, and publishes it once
-GitHub Pages is set to publish from the workflow: in the repository's Settings, Pages, set Source to "GitHub Actions"
-(once). Until then GitHub Pages publishes the branch as it is, the formulas are typeset in the browser as before, and
-the workflow only builds the site, which still fails if a formula cannot be typeset. The checks also load the built
-site.
+On every push, `.github/workflows/pages.yml` runs the checks. One of them builds `_site/` and loads every page of it, and
+when all of them pass, that very copy is published, once GitHub Pages is set to publish from the workflow: in the
+repository's Settings, Pages, set Source to "GitHub Actions" (once). Until then GitHub Pages publishes the branch as it
+is, the formulas are typeset in the browser as before, and the workflow only checks the site, which still fails if a
+formula cannot be typeset.
 
 ## Colour themes
 
@@ -809,7 +809,8 @@ npm run starter
 ## Checks
 
 Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions; on a push it is the first part of
-`.github/workflows/pages.yml`, which publishes the site only if every check passes:
+`.github/workflows/pages.yml`, which publishes the site only if every check passes. Three jobs run side by side: one for
+the repository as it is, one for the site with its formulas typeset in advance, and one for the Docker image.
 
 - `npm run build` and `npm run simple` must leave the repository unchanged: the committed assets, shared
   parts, dates and `weekN/simple.json` are what the sources build;
@@ -822,6 +823,8 @@ Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions
   than the phone, a header or a course map that does not follow the setting for reduced motion, an index of the search
   that does not match the pages, and a service worker that does not install or does not show a page again without a
   connection;
+- the site with its formulas typeset in advance (`npm run prerender`) is built, and goes through the budgets and the page
+  check as well (`npm run budgets -- --root=_site`, `npm run check -- --root=_site`);
 - the image of the `Dockerfile` is built and started, and the same page check loads every page from it, under the
   headers of `docker/nginx.conf` (`npm run check -- --url=http://localhost:4567/`), so that a file that the image
   lacks is noticed.
@@ -834,7 +837,9 @@ npx playwright install chromium
 npm run check
 ```
 
-`CHROMIUM_PATH=/path/to/chromium npm run check` uses a Chromium that is already installed.
+`CHROMIUM_PATH=/path/to/chromium npm run check` uses a Chromium that is already installed. The page check does up to four
+of its parts at a time, each in a browser of its own; `npm run check -- --jobs=1` does one after another, on a computer
+that has other things to do.
 
 Every Monday, `.github/workflows/links.yml` asks every link to another site whether it still answers
 (`npm run links`, `scripts/check-links.mjs`). If a link is broken (404, 410, a name that does not resolve,
@@ -851,9 +856,20 @@ merged commit into `.github/upstream-commit`; the next run closes the issue.
 
 Dependabot (`.github/dependabot.yml`) proposes weekly updates of the npm packages, the actions and the
 Docker base images, each release only 14 days after it came out (most malicious releases are found and
-pulled within days). The actions in the workflows are pinned to commits (with the version in a comment),
-and every job gets only the permissions it needs. A fork runs scheduled workflows only after Actions are enabled in its
-Actions tab, and opens issues only if Issues are on (Settings, General, Features).
+pulled within days), and of nginx only the stable ones. An update of the npm packages changes the built files as well,
+and the checks fail until these are in its pull request too. On the branch of the pull request:
+
+```bash
+npm ci
+npm run build
+npm run simple
+```
+
+Then commit everything that has changed.
+
+The actions in the workflows are pinned to commits (with the version in a comment), and every job gets only the
+permissions it needs. A fork runs scheduled workflows only after Actions are enabled in its Actions tab, and opens issues
+only if Issues are on (Settings, General, Features).
 
 ## Performance
 
@@ -965,8 +981,9 @@ npm ci
 npm run build
 ```
 
-Then commit everything that changed: the files in `javascripts/`, `stylesheets/` and `fonts/vendor/`, and `sw.js`, whose
-version changes with them (the Check workflow fails when it does not match). The build also makes the models of the river
-crossing (`javascripts/models/`) when their code has changed; the pictures in `javascripts/stills/` are taken by
-`npm run stills` (see [The river crossing](#the-river-crossing)).
+Then commit everything that has changed: `javascripts/`, `stylesheets/` and `fonts/vendor/`, what the pages take from them
+(the addresses of the fonts), `sw.js`, whose version changes with them, and, after an update of a package, its version and
+license in `THIRD_PARTY_NOTICES.txt`. The build also makes the models of the river crossing (`javascripts/models/`) when
+their code has changed; the pictures in `javascripts/stills/` are taken by `npm run stills` (see
+[The river crossing](#the-river-crossing)).
 
