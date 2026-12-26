@@ -330,19 +330,21 @@ export const BOAT = {
   },
 };
 
-// An oar of 2.17 m, its pivot (where it sits in the oarlock) at the origin and its shaft along +z, out from the boat:
-// the grip inboard (as far in as leaves a hand's breadth between the grips of the two), a leather sleeve at the oarlock,
-// the blade at the end (flat across x, so that it pulls along the boat). `grip`, `blade`, `middle`: where the hand holds it,
-// the middle of the blade, and that of the whole oar, from the pivot. Materials: 0 wood, 1 leather and grip.
+// An oar of 2.16 m, its pivot (where it sits in the oarlock) at the origin and its shaft along +z, out from the boat: the
+// grip inboard (as far in as leaves room for his two hands side by side), a leather sleeve at the oarlock, the blade at
+// the end (flat across x, so that it pulls along the boat). `end`, `grip`, `blade`, `middle`: the end of the grip, where
+// the middle of the hand is on it (the thumb on its end), the middle of the blade, and that of the whole oar, from the
+// pivot. Materials: 0 wood, 1 leather and grip.
 export const OAR = {
-  grip: -0.4,
+  end: -0.456,
+  grip: -0.406,
   blade: 1.45,
-  middle: 0.615,
+  middle: 0.622,
   mesh() {
     return merge([
-      [tube([[0, 0, -0.47], [0, 0, -0.33]], [0.019, 0.019], 12), {}, [0, 1]],
-      [tube([[0, 0, -0.33], [0, 0, 0.45], [0, 0, 1.24]], [0.022, 0.024, 0.019], 12), {}, [0, 0]],
-      [tube([[0, 0, -0.06], [0, 0, 0.09]], [0.028, 0.028], 12), {}, [0, 1]],
+      [tube([[0, 0, OAR.end + 0.019], [0, 0, -0.33]], [0.019, 0.019], 20), {}, [0, 1]],
+      [tube([[0, 0, -0.33], [0, 0, 0.45], [0, 0, 1.24]], [0.022, 0.024, 0.019], 20), {}, [0, 0]],
+      [tube([[0, 0, -0.06], [0, 0, 0.09]], [0.028, 0.028], 20), {}, [0, 1]],
       [ball, { at: [0, 0, OAR.blade], scale: [0.01, 0.078, 0.25] }, [0, 0]],
     ]);
   },

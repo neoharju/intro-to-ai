@@ -53,7 +53,7 @@ import { FARMER } from '../farmer';
 import { createFigure } from '../figures';
 import { GOAT } from '../goat';
 import { planMeal } from '../meal';
-import { ankleOf, bow, CHEER, cheer, legTo, reach, stepOver, stoop } from '../motion';
+import { ankleOf, bow, CHEER, cheer, hold, lay, legTo, stepOver, stoop } from '../motion';
 import { quad } from '../geometry';
 import { createGrove, growPlants } from '../foliage';
 import { GLIMMER_UNIT, createGlimmer, painted } from '../glimmer';
@@ -168,7 +168,11 @@ const FEET_OUT = [0.32, 0.66];
 const TRUNK = [FARMER.skeleton[0][2], FARMER.skeleton[1][2], FARMER.arm.shoulder];
 const LEAN = 0.07;
 const REACH_DOWN = 0.41 * M;
-const HOLD = { up: 0.12, aside: 0.2 };
+// Where his palms lie (that of his left hand; his metres), which way his fingers run and the backs of his hands face, and
+// which way his elbows point: on the cabbage, from its base, under it from both sides as it lies before him; and on his
+// head as it is at rest, on his cheeks with his fingers over his ears.
+const CARRY = { at: [0.18, 0.066, 0.02], fingers: [-0.16, -0.24, 0.95], out: [0.8, -0.6, 0], elbow: [1, -1, -0.4] };
+const DESPAIR = { at: [0.089, 1.632, 0.004], fingers: [-0.08, 0.62, -0.78], out: [1, 0, 0.1], elbow: [0.65, -0.4, 0.8] };
 // The end of the boat as he steps over it, a foot on either side of the stem: how far from the boat's middle its gunwale is
 // there, and how high above the water, with its rail (the boat's metres).
 const RIM = { at: HULL.length * 0.973, high: HULL.sheer + HULL.rise + 0.022 };
@@ -183,6 +187,9 @@ const TAKEN = 0.3;
 // they slope with their blades clear of the water, and how much more in it.
 const SWEEP = { middle: 0.13, wide: 0.49 };
 const SLOPE = { clear: 0.13, dip: 0.145 };
+// Which way his elbows point (out from him, up, ahead) as he rows, at the catch and at the finish, and as he lifts the
+// oars out and in.
+const ELBOWS = { catch: [0.3, -1, -0.25], finish: [1, -0.6, -0.6], lift: [1, -0.4, -0.3] };
 const TAU = 2 * Math.PI;
 const TUFTS = 9500;
 const FEET = 480;
@@ -2087,7 +2094,7 @@ export default function createRiverScene(engine, init, made) {
   }
 
   // A point of the farmer's figure (his metres) in the scene, and back (with his place and heading now).
-  const grip = new Float32Array(6);
+  const grip = new Float32Array(12);
   const held = new Float32Array(3);
 
   function fromFarmer(x, y, z, out, o = 0) {
@@ -2255,9 +2262,9 @@ export default function createRiverScene(engine, init, made) {
   // The farmer. He is on his feet, which are where they stand, walk (biped.js) or, as he steps over the end of the boat or sits,
   // where that takes them; his hips are above them, lower as he stoops, bends his knees or sits down, and his legs reach from the
   // ones to the others. His spine leans into what he does (stooping, carrying, the stroke), and turns ahead of him as he turns; his
-  // head looks about. His hands hold the oars' grips while he rows and the cabbage while he carries it (both found by reaching:
-  // two-bone inverse kinematics, the elbows out); otherwise his arms swing against his legs as he walks, rest on his thighs when he
-  // sits, and are thrown up as he jumps for joy, off his toes and down onto bent knees.
+  // head looks about. His hands close round the oars' grips while he rows, lie under the cabbage while he carries it and on his head
+  // when he has lost (all found by reaching: motion.js, hold and lay; farmer/fingers.js); otherwise his arms swing against his legs
+  // as he walks, rest on his thighs when he sits, and are thrown up as he jumps for joy, off his toes and down onto bent knees.
   function farmerPose(t, joy) {
     const f = pose.f;
     const { bend: sinks, high: flies, point } = f.cheer || { bend: 0, high: 0, point: 0 };
@@ -2281,9 +2288,10 @@ export default function createRiverScene(engine, init, made) {
     const rowed = f.sit * easeInOut(oarsOut);
     // How far he is through a pull: 0 at the catch, 1 at the finish. And how much he leans to take the grips before him.
     const finish = (1 - Math.sin(stroke)) / 2;
-    const fetch = f.sit * easeInOut(clamp01(Math.min(oarsOut / TAKEN, (0.84 - oarsOut) / 0.42)));
+    // (He lifts them with his back, on long arms.)
+    const fetch = f.sit * easeInOut(clamp01(Math.min(oarsOut / TAKEN, (0.72 - oarsOut) / (0.72 - TAKEN))));
     // His back swings from the hips, as in rowing, and bends a little on top of that.
-    const back = 0.8 * fetch + (0.34 - 0.58 * finish) * rowed;
+    const back = 0.8 * fetch + (0.18 - 0.44 * finish) * rowed;
     // How far his pelvis is turned forward, in rowing and in stooping (his thighs are held against it).
     const hinge = 0.4 * back + down.pelvis;
     // How high his hips are over his feet, standing, and how much lower he has gone.
@@ -2338,61 +2346,50 @@ export default function createRiverScene(engine, init, made) {
       farmer.pose(hand, 0, 0, 0);
     });
 
+    farmer.shape(0, 0);
+
     // The hands that hold something: the oars' grips, from when he takes them where they lie until he has laid them down
     // again, or the cabbage, at the carry point before him (lower while he stoops, down to where it lies).
     if (rowed > 0) {
-      const hold = f.sit * easeInOut(easeInOut(clamp01(oarsOut / TAKEN)));
+      const taken = f.sit * easeInOut(easeInOut(clamp01(oarsOut / TAKEN)));
+      const closed = easeInOut(clamp01((taken - 0.85) / 0.15));
+      const rows = easeInOut(clamp01((oarsOut - 0.6) / 0.4));
+      const [out, above, ahead] = ELBOWS.lift.map((v, i) => v + (ELBOWS.catch[i] + (ELBOWS.finish[i] - ELBOWS.catch[i]) * finish - v) * rows);
+
+      // (His fingers stretch on the way there, and close.)
+      farmer.shape(closed, easeInOut(clamp01(taken / 0.4)) * (1 - closed));
 
       for (let k = 0; k < 2; k++) {
         const side = k === 0 ? 1 : -1;
         // (The oar on this side of him, whichever way he faces.)
-        const o = -Math.sin(f.yaw) * side > 0 ? 0 : 3;
+        const [x, y, z, ...end] = grip.subarray(...(-Math.sin(f.yaw) * side > 0 ? [0, 6] : [6, 12]));
+        const at = toFarmer(x, y, z);
 
-        bring(k, toFarmer(grip[o], grip[o + 1], grip[o + 2]), [side, -0.5, -0.6], 1.2 * side, hold);
+        hold(farmer, ARMS[k], FARMER.arm, side, { at, along: toFarmer(...end).map((v, i) => v - at[i]) }, [out * side, above, ahead], taken);
       }
-    } else if (f.grief > 0) {
-      // His head in his hands.
-      for (let k = 0; k < 2; k++) {
-        const side = k === 0 ? 1 : -1;
+    } else if (f.grief > 0 || f.grasp > 0) {
+      // His head in his hands (they go with it as he shakes it), or the cabbage. His fingers stretch to lie along it.
+      const { at, fingers, out, elbow } = f.grief > 0 ? DESPAIR : CARRY;
+      const much = f.grief > 0 ? f.grief : f.grasp;
+      const head = farmer.bone(3);
+      const from = f.grief > 0 ? 0 : carried();
+      const [place, way] = from
+        ? [p => p.map((v, i) => v + from[i]), p => p]
+        : [p => [3, 7, 11].map(r => head[r - 3] * p[0] + head[r - 2] * p[1] + head[r - 1] * p[2] + head[r]), p => [0, 4, 8].map(r => head[r] * p[0] + head[r + 1] * p[1] + head[r + 2] * p[2])];
 
-        bring(k, [0.115 * side, 1.6, 0.09], [side, -0.6, 0.35], 0, f.grief, 0.24 * Math.sin(Math.PI * f.grief));
-      }
-    } else if (f.grasp > 0) {
-      const at = carried();
+      farmer.shape(0, much);
 
-      for (let k = 0; k < 2; k++) {
-        const side = k === 0 ? 1 : -1;
+      ARMS.forEach((bones, k) => {
+        const left = ([x, ...rest]) => [k === 0 ? x : -x, ...rest];
 
-        bring(k, [at[0] + HOLD.aside * side, at[1] + HOLD.up, at[2]], [side, -1, -0.4], 0, f.grasp);
-      }
+        lay(farmer, bones, FARMER.arm, k === 0 ? 1 : -1, { at: place(left(at)), fingers: way(left(fingers)), out: way(left(out)) }, left(elbow), much,
+          [0, 0, from ? 0 : 0.2 * Math.sin(Math.PI * much)]);
+      });
     }
   }
 
-  // The bones of the farmer's arms, for reaching.
-  const ARMS = [{ parent: 2, upper: 4, lower: 5 }, { parent: 2, upper: 6, lower: 7 }];
-
-  // Brings one of his hands (0 the left, 1 the right) to a place (in his figure), its elbow towards `pole`, from where the arm
-  // has it as it is posed: `much` (0 to 1) of the way, and `out` further ahead of him than straight there.
-  function bring(k, place, pole, roll, much, out = 0) {
-    const side = k === 0 ? 1 : -1;
-    const { shoulder, elbow, wrist, along: arm, grip: palm } = FARMER.arm;
-    const at = (bone, x, y, z) => {
-      const b = farmer.bone(bone);
-
-      return [0, 4, 8].map(r => b[r] * x * side + b[r + 1] * y + b[r + 2] * z + b[r + 3]);
-    };
-    const from = at(ARMS[k].upper, ...shoulder);
-    const hand = at(ARMS[k].lower, ...wrist.map((v, i) => v + arm[i] * palm));
-    // Which way his elbow bends now: across the line from the shoulder to the hand.
-    const line = hand.map((v, i) => v - from[i]);
-    const bend = at(ARMS[k].upper, ...elbow).map((v, i) => v - from[i]);
-    const share = (bend[0] * line[0] + bend[1] * line[1] + bend[2] * line[2]) / (line[0] ** 2 + line[1] ** 2 + line[2] ** 2);
-    const across = bend.map((v, i) => v - line[i] * share);
-    const size = Math.hypot(...across) || 1;
-
-    reach(farmer, ARMS[k], FARMER.arm, side, hand.map((v, i) => v + (place[i] - v) * much + (i === 2 ? out : 0)),
-      across.map((v, i) => v / size + (pole[i] - v / size) * much), roll * much, much);
-  }
+  // The bones of the farmer's arms, the left one and the right one.
+  const ARMS = [{ parent: 2, upper: 4, lower: 5, hand: 14 }, { parent: 2, upper: 6, lower: 7, hand: 15 }];
 
   // Where the cabbage is in the farmer's figure (his metres; its base) when he holds it or stoops for it: before his
   // belly (higher as he lifts his knee over the end of the boat), or, at the bottom of a stoop, where it lies; between the
@@ -2414,13 +2411,13 @@ export default function createRiverScene(engine, init, made) {
     const [[far, swung], [deep, hung]] = [[high.slice(1), 0], [low, 1]].map(([[y, z], b]) => {
       const [sy, sz] = shoulder(b);
 
-      return [Math.hypot(y + HOLD.up - sy, z - sz), Math.atan2(z - sz, sy - y - HOLD.up)];
+      return [Math.hypot(y + CARRY.at[1] - sy, z - sz), Math.atan2(z - sz, sy - y - CARRY.at[1])];
     });
     const [y, z] = shoulder(f.bend);
     const arm = far + (deep - far) * f.bend;
     const angle = swung + (hung - swung) * f.bend;
 
-    return [x * f.bend, y - Math.cos(angle) * arm - HOLD.up - f.lift / M, z + Math.sin(angle) * arm + f.back];
+    return [x * f.bend, y - Math.cos(angle) * arm - CARRY.at[1] - f.lift / M, z + Math.sin(angle) * arm + f.back];
   }
 
   // The cabbage: where it lies, or in the farmer's hands. As it is eaten, the bites come from where the goat stands, and
@@ -2467,24 +2464,27 @@ export default function createRiverScene(engine, init, made) {
       // (Up from when he has them in his hands.)
       const up = easeInOut(clamp01((out - TAKEN) / 0.4));
       const round = easeInOut(clamp01((out - TAKEN - 0.14) / (0.86 - TAKEN)));
+      // (Out to the oarlock before they have come round, so that the grips do not cross in the middle of the boat.)
+      const aside = easeInOut(clamp01((out - TAKEN - 0.04) / 0.36));
       const kz = k === 0 ? 1 : -1;
       const [lx, ly, lz] = oarlock(kz, end);
       const x = end * OAR.middle + (lx - end * OAR.middle) * round;
       const y = STOWED.y + (ly - STOWED.y) * up + 0.08 * Math.sin(Math.PI * clamp01((out - TAKEN) / (1 - TAKEN)));
-      const z = kz * (STOWED.z[pair] + (Math.abs(lz) - STOWED.z[pair]) * round);
+      const z = kz * (STOWED.z[pair] + (Math.abs(lz) - STOWED.z[pair]) * aside);
       const lying = (-end * Math.PI) / 2;
       const yaw = lying + wrap((kz > 0 ? -end * angle : Math.PI + end * angle) - lying) * round;
       const tilt = (SLOPE.clear + SLOPE.dip * dip) * round;
-      const reached = OAR.grip * Math.cos(tilt);
 
       oar.place(boatX + x * M, boatY + y * M, BOAT_Z + z * M, yaw);
       oar.scale(M, M, M);
       oar.tilt(tilt, 0);
 
       if (used) {
-        grip[k * 3] = boatX + (x + Math.sin(yaw) * reached) * M;
-        grip[k * 3 + 1] = boatY + (y - OAR.grip * Math.sin(tilt)) * M;
-        grip[k * 3 + 2] = BOAT_Z + (z + Math.cos(yaw) * reached) * M;
+        [OAR.grip, OAR.end].forEach((far, n) => {
+          grip[k * 6 + n * 3] = boatX + (x + Math.sin(yaw) * Math.cos(tilt) * far) * M;
+          grip[k * 6 + n * 3 + 1] = boatY + (y - Math.sin(tilt) * far) * M;
+          grip[k * 6 + n * 3 + 2] = BOAT_Z + (z + Math.cos(yaw) * Math.cos(tilt) * far) * M;
+        });
       }
     });
   }

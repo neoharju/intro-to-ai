@@ -4,7 +4,7 @@ import { ARM, EYE, EYES, OUT, SHOULDER } from './bones';
 
 const vec = p => `vec3(${p.map(v => v.toFixed(4)).join(', ')})`;
 
-export const SKIN = `${MIRRORS}${cornea(EYE.axis(1), EYE.slant, 0.83, 0.5)}
+export const SKIN = `${MIRRORS}${cornea(EYE.axis(1), EYE.slant, 0.83, 0.475)}
 const vec3 EYES = ${vec(EYES)};
 const vec3 ARM = ${vec(ARM)};
 const vec3 OUT = ${vec(OUT)};
@@ -15,6 +15,11 @@ vec3 flesh = vec3(0.0);
 // A line of a wrinkle, drawn as a groove: how deep it is at a distance d from it, w wide.
 float groove(float d, float w) {
   return exp(-(d * d) / (w * w));
+}
+
+// A fold of the skin: a broad dip with a fine line at the bottom of it.
+float fold(float d) {
+  return 0.6 * groove(d, 0.0026) + 0.5 * groove(d, 0.0006);
 }
 
 // The fine creases of cloth and leather that has been worn for years: the ridges of a noise, in two sizes.
@@ -63,6 +68,9 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     float blotch = noise3(q * 55.0) * 0.55 + noise3(q * 150.0 + 7.0) * 0.45;
     float spots = smoothstep(0.7, 0.95, noise3(q * 330.0 + 3.0)) * smoothstep(0.4, 0.7, noise3(q * 40.0 + 1.0));
     float lines = 0.0;
+    float shut = 0.0;
+    float behind = 1.0;
+    vec2 rough = vec2(0.6, 1.0);
 
     if (vMaterial == 13) {
       pores = noise3(q * vec3(500.0, 60.0, 500.0));
@@ -80,37 +88,52 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
       spots = max(spots, 0.8 * smoothstep(0.62, 0.85, noise3(q * 210.0 + 9.0)) * smoothstep(0.35, 0.6, noise3(q * 30.0)));
     }
 
-    if (vMaterial != 12 && q.y > 1.5) {
-      // The lines of his age: across the forehead, between the brows, from the corners of the eyes, beneath them.
+    if (q.y > 1.25) {
+      // On his face and his neck the skin is finer; its pores show on the nose and beside it, where it is also oilier.
       vec3 f = vec3(abs(q.x), q.yz - EYES.yz);
-      // (From the corner of the eye the face turns back to the temple.)
-      float side = 0.4 * (f.x - 0.0465) + 0.92 * (0.0665 - f.z);
-      float r = length(vec2(side, f.y + 0.001));
-      float a = atan(f.y + 0.001, side);
-      float wave = 0.0022 * sin(q.x * 70.0) + 0.0012 * sin(q.x * 160.0 + 1.0);
+      float middle = smoothstep(0.034, 0.01, f.x) * step(0.06, f.z);
 
-      for (int i = 0; i < 3; i++) {
-        lines += (0.25 + 0.6 * noise3(vec3(q.x * 90.0, float(i) * 9.0, 2.0))) * groove(f.y - 0.034 - 0.0095 * float(i) - wave * (1.0 + 0.4 * float(i)), 0.0012) * smoothstep(0.052, 0.03, f.x) * step(0.04, f.z);
+      // (Under his hat it mirrors no sky, and no sun gets to it. And no light from behind him gets to what faces the
+      // middle of his face, the cheeks beside the nose, nor to what is under the nose.)
+      sheltered = smoothstep(0.045, 0.02, f.y);
+      vec3 facing = normalize(vFacing);
+
+      behind = 1.0 - smoothstep(0.03, 0.05, f.z) * max(smoothstep(-0.05, 0.25, -sign(q.x) * facing.x) * smoothstep(0.004, 0.012, f.x), smoothstep(0.3, 0.7, -facing.y));
+      rough = vec2(-0.12 - 0.2 * middle, 0.16);
+      colour.a *= 1.0 - 0.16 * middle;
+
+      if (vMaterial != 12 && f.z > 0.03) {
+        // The folds of his age, soft and broken: across the forehead, between the brows, from the corners of the eyes,
+        // beneath them. (From the corner of the eye the face turns back to the temple.)
+        float side = 0.4 * (f.x - 0.0455) + 0.92 * (0.0695 - f.z);
+        float r = length(vec2(side, f.y));
+        float a = atan(f.y, side);
+
+        for (int i = 0; i < 3; i++) {
+          float k = float(i);
+          float at = 0.0325 + 0.0088 * k + 0.003 * sin(min(f.x, 0.05) * 52.0) + 0.0034 * (noise3(vec3(q.x * 55.0, k * 5.0, 1.0)) - 0.5);
+
+          lines += (0.18 + 0.42 * noise3(vec3(q.x * 60.0, k * 9.0, 2.0))) * fold(f.y - at) * smoothstep(0.056, 0.024, f.x);
+          lines += 0.3 * groove((a + 0.62 - 0.5 * k - 7.0 * r * (noise3(vec3(k * 7.0, r * 90.0, 1.0)) - 0.5)) * r, 0.0009) * smoothstep(0.003, 0.009, r) * smoothstep(0.024, 0.01, r) * step(0.0, side);
+        }
+
+        // (And where his lips meet.)
+        shut = groove(f.y + 0.0672 + 0.0008 * groove(f.x, 0.004) + 0.0016 * smoothstep(0.013, 0.026, f.x), 0.0006) * smoothstep(0.0285, 0.024, f.x) * step(0.07, f.z);
+        lines += 0.5 * fold(f.x - 0.0072 - 0.1 * (f.y - 0.02)) * smoothstep(0.008, 0.016, f.y) * smoothstep(0.034, 0.022, f.y);
+        lines += 0.3 * fold(f.y + 0.0088 + 7.0 * (f.x - 0.034) * (f.x - 0.034)) * smoothstep(0.016, 0.024, f.x) * smoothstep(0.05, 0.042, f.x);
+        lines += 0.34 * fold(f.y + 0.0142 - 9.0 * (f.x - 0.034) * (f.x - 0.034)) * smoothstep(0.014, 0.02, f.x) * smoothstep(0.05, 0.036, f.x);
+        lines *= 0.75 * (1.0 - smoothstep(0.0009, 0.0026, pixel));
       }
-
-      for (int i = 0; i < 4; i++) {
-        lines += 0.3 * groove((a + 0.7 - 0.45 * float(i) - 22.0 * r * (noise3(vec3(float(i) * 7.0, r * 90.0, 1.0)) - 0.5)) * r, 0.0005) * smoothstep(0.004, 0.008, r) * smoothstep(0.019, 0.01, r) * step(0.0, side) * step(0.03, f.z);
-      }
-
-      lines += 0.6 * groove(f.x - 0.0068 - 0.08 * (f.y - 0.02), 0.0011) * smoothstep(0.009, 0.014, f.y) * smoothstep(0.032, 0.024, f.y) * step(0.06, f.z);
-      lines += 0.32 * groove(f.y + 0.0105 + 6.0 * (f.x - 0.033) * (f.x - 0.033), 0.001) * smoothstep(0.015, 0.02, f.x) * smoothstep(0.05, 0.044, f.x) * step(0.05, f.z);
-      lines += 0.24 * groove(f.y + 0.0145 + 7.0 * (f.x - 0.032) * (f.x - 0.032), 0.001) * smoothstep(0.018, 0.024, f.x) * smoothstep(0.048, 0.04, f.x) * step(0.05, f.z);
-      lines *= 1.0 - smoothstep(0.0006, 0.0018, pixel);
     }
 
-    colour.rgb *= vSkin.rgb * mix(vec3(0.93, 0.8, 0.78), vec3(1.07, 1.16, 1.16), blotch) * (0.9 + 0.12 * grain + 0.06 * pores) * (1.0 - vec3(0.1, 0.18, 0.22) * spots) * (1.0 - vec3(0.22, 0.32, 0.34) * min(1.0, lines));
+    colour.rgb *= vSkin.rgb * mix(vec3(0.94, 0.83, 0.81), vec3(1.06, 1.14, 1.14), blotch) * (0.9 + 0.12 * grain + 0.06 * pores) * (1.0 - vec3(0.1, 0.18, 0.22) * spots) * (1.0 - vec3(0.16, 0.24, 0.25) * min(1.0, lines)) * (1.0 - vec3(0.72, 0.82, 0.82) * shut);
     colour.a = mix(colour.a, 0.3, vSkin.w) * (0.86 + 0.3 * grain);
-    detailed.x = pores * 0.6 + grain - 1.3 * lines;
+    detailed.x = pores * rough.x + grain * rough.y - 1.3 * lines - 1.6 * shut;
     relief = 0.0003;
     flesh = colour.rgb;
     // (Skin is covered with down: seen at a slant it does not mirror what lies behind it, as glass would.)
     // Nor do its folds mirror the sky.
-    open = smoothstep(0.35, 0.85, dot(vSkin.rgb, vec3(0.3, 0.45, 0.25))) * (1.0 - 0.8 * min(1.0, lines));
+    open = smoothstep(0.35, 0.85, dot(vSkin.rgb, vec3(0.3, 0.45, 0.25))) * (1.0 - 0.8 * min(1.0, lines + shut)) * sheltered * behind;
     mirrored = (1.0 - 0.85 * smoothstep(0.35, 0.95, edge)) * open;
   } else if (vMaterial == 1) {
     // Flannel: a tartan, whose colour lies in its threads, half of them running round him and half down; the sleeves are cut
@@ -256,17 +279,17 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     float r = length(e);
     float a = atan(e.y, e.x);
     float fibres = noise3(vec3(cos(a) * 9.0, sin(a) * 9.0, r * 5.0)) * 0.55 + noise3(vec3(cos(a) * 24.0, sin(a) * 24.0, r * 9.0)) * 0.45;
-    vec3 iris = mix(vec3(0.045, 0.085, 0.095), vec3(0.19, 0.25, 0.24), fibres) * mix(vec3(1.0), vec3(1.5, 1.0, 0.55), smoothstep(0.32, 0.17, r));
+    vec3 iris = mix(vec3(0.03, 0.045, 0.052), vec3(0.15, 0.185, 0.185), fibres) * mix(vec3(1.0), vec3(1.4, 1.0, 0.6), smoothstep(0.32, 0.17, r));
 
-    iris *= mix(1.5, 0.35, smoothstep(-0.3, 0.33, e.y)) * (1.0 - 0.85 * smoothstep(0.38, 0.48, r)) * smoothstep(0.14, 0.175, r);
+    iris *= mix(1.4, 0.35, smoothstep(-0.3, 0.33, e.y)) * (1.0 - 0.85 * smoothstep(0.35, 0.455, r)) * smoothstep(0.14, 0.175, r);
 
     e = vSkin.xy;
 
     float veins = smoothstep(0.7, 0.85, noise3(vec3(e * 7.0, 3.0) + noise3(vec3(e * 16.0, 1.0)))) * smoothstep(0.55, 0.95, abs(e.x));
     vec3 white = mix(vec3(0.52, 0.45, 0.4), vec3(0.5, 0.25, 0.2), 0.6 * smoothstep(0.7, 1.15, abs(e.x)) + 0.3 * veins);
 
-    white *= 1.0 - 0.7 * smoothstep(-0.05, 0.4, e.y);
-    colour.rgb *= mix(iris, white, smoothstep(0.475, 0.52, length(e)));
+    white *= (1.0 - 0.7 * smoothstep(-0.05, 0.4, e.y)) * (1.0 - 0.4 * smoothstep(0.45, 1.1, abs(e.x)));
+    colour.rgb *= mix(iris, white, smoothstep(0.45, 0.495, length(e)));
   } else if (vMaterial == 4) {
     // Straw, plaited into a braid and sewn round and round: each round lies over the next, its straws crossing at a slant.
     float row = vSkin.x / 0.0075;
@@ -281,9 +304,13 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     float old = noise3(vLocal * 24.0) * 0.6 + noise3(vLocal * 90.0) * 0.4;
 
     colour.rgb *= mix(1.0, (0.62 + 0.38 * straw) * (0.72 + 0.56 * own) * (0.45 + 0.55 * edge) * 1.22, near) * mix(vec3(0.72, 0.62, 0.5), vec3(1.12, 1.1, 1.06), old);
-    // (Dark from sweat above the ribbon, and within in his shade.)
-    colour.rgb *= mix(vec3(1.0), vec3(0.6, 0.5, 0.4), smoothstep(0.05, 0.03, abs(vSkin.z - 0.085)) * 0.0 + 0.45 * vSkin.w);
-    detailed.x = (straw * 0.5 + edge * 1.6) * near;
+    // (Beneath the brim in his shade; within the crown nearly dark, with a band of leather where it lies on his head.)
+    float within = smoothstep(1.4, 1.6, vSkin.w);
+
+    colour.rgb *= mix(vec3(1.0), vec3(0.6, 0.5, 0.4), 0.45 * min(vSkin.w, 1.0));
+    colour.rgb = mix(colour.rgb, vec3(0.13, 0.066, 0.034) * (0.75 + 0.5 * noise3(vLocal * 400.0)), within);
+    ao *= 1.0 - 0.6 * within;
+    detailed.x = (straw * 0.5 + edge * 1.6) * near * (1.0 - within);
     relief = 0.0007;
   } else if (vMaterial == 5) {
     float ribs = sin(vSkin.y * 6.2832 * 0.086 / 0.0011);
@@ -308,7 +335,7 @@ vec3 finish(vec3 n, vec3 v, float shadow) {
 
     if (vMaterial == 12) {
       // (An ear lets the light through.)
-      light += flesh * vec3(1.0, 0.25, 0.14) / PI * uLightColor.rgb * uLightDir.w * max(-l, 0.0) * 0.5;
+      light += flesh * vec3(1.0, 0.34, 0.22) / PI * uLightColor.rgb * uLightDir.w * max(-l, 0.0) * 0.35;
     }
 
     if (vSkin.w > 0.01) {
@@ -321,7 +348,11 @@ vec3 finish(vec3 n, vec3 v, float shadow) {
   }
 
   if (vMaterial == 3) {
+    // (Smaller lights than in the eyes of the animals: his are smaller, and seen from nearer.)
     vec4 m = mirrors(n, v, 1.0);
+
+    m.yz *= m.yz;
+
     vec3 sky = irradiance(vec3(0.0, 1.0, 0.0)) / PI * vec3(0.75, 0.95, 1.3);
 
     m.x *= 1.0 - 0.85 * smoothstep(0.05, 0.35, vSkin.y);

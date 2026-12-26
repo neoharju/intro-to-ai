@@ -4,10 +4,10 @@
 // where each vertex was before it draped, for the patterns, which follow the threads; `crest`, how far it stands out from
 // the cloth round it; `edge`, how far it is from the edges of its piece, along it and across.
 import { C, E, add, cross, dot, ease, lerp, mul, pair, unit } from '../clay';
-import { borrow, cast, clip, crests, drape, hem, onto, sampled, slope, trim } from '../cloth';
+import { borrow, cast, clip, crests, drape, hem, lining, onto, rim, sampled, slope, trim } from '../cloth';
 import { noise, sculpt } from '../sculpt';
 import { lathe, loft, merge, mirrored, tube } from '../shapes';
-import { ARM, ARM_OUT, ELBOW, OUT, SHOULDER, SKELETON, laid } from './bones';
+import { ARM, ARM_OUT, ELBOW, NECK, OUT, SHOULDER, SKELETON, laid } from './bones';
 import { boot, uppers } from './body';
 
 const TAU = 2 * Math.PI;
@@ -170,7 +170,24 @@ function shirt(body, { field: outside }) {
     }
   }
 
-  return hem({ ...cloth, crest: crests(cloth), field }, (p, n, back) => add(mul(back, 0.011), mul(n, -0.0022)));
+  return hem({ ...cloth, crest: crests(cloth), field, neckline: opening(rim(cloth, p => p[1] > 1.38)) }, (p, n, back) => add(mul(back, 0.011), mul(n, -0.0022)));
+}
+
+// The opening for his neck as it lies once the cloth has draped, from the points of its rim: how far it is from the axis of
+// the neck and how high, at an angle round it (0 in front, his left first).
+function opening(points) {
+  const at = points.map(([x, y, z]) => [Math.atan2(x, z - NECK), Math.hypot(x, z - NECK), y]).sort((a, b) => a[0] - b[0]);
+  const exact = angle => {
+    const a = Math.atan2(Math.sin(angle), Math.cos(angle));
+    const i = at.findIndex(([b]) => b > a);
+    const [from, to] = [at.at(i > 0 ? i - 1 : -1), at.at(Math.max(0, i))];
+    const f = (a - from[0] + (a < from[0] ? TAU : 0)) / (to[0] - from[0] + (i > 0 ? 0 : TAU));
+
+    return [1, 2].map(k => from[k] + (to[k] - from[k]) * f);
+  };
+
+  // (Without the small steps of its corners.)
+  return a => [-2, -1, 0, 1, 2].map(k => exact(a + 0.035 * k)).reduce(([r, y], one) => [r + one[0] / 5, y + one[1] / 5], [0, 0]);
 }
 
 // --- What is sewn on -------------------------------------------------------------------------------------------------
@@ -189,8 +206,13 @@ function piece(m, n, at, material, size, { up = null, deep = 0.004, bone = 2 } =
     return Math.min(t, 1 - t) * size[i % 2];
   });
 
-  return hem(sheet, (p, normal) => mul(normal, -deep));
+  return { ...hem(sheet, (p, normal) => mul(normal, -deep)), deep };
 }
+
+// The other side of a cloth, which is in the shade, where it shows (`keep`, of a point).
+const inside = (mesh, keep, deep = 0.002) => ({ ...trim(lining(mesh, deep), keep), shade: 0.4, off: 0.0012 });
+// A piece and its other side: for what hangs free or goes straight across a hollow, and is seen from behind there.
+const both = mesh => [mesh, inside(mesh, () => true, mesh.deep)];
 
 // The bib (or the panel at the back, `s` -1): taut from its corners to the waist, over what hollows there are below it.
 function taut(field, half, { low, high }, s) {
@@ -283,7 +305,7 @@ function sewn(shirtCloth, trouserCloth) {
     borrow(piece(12, 12, pocket, 2, [0.11, 0.125], { up: ahead, deep: 0.003 }), shirtCloth),
     borrow(piece(12, 16, behind, 2, [PANEL.high - PANEL.low, 0.2], { up: back, deep: 0.0045 }), shirtCloth),
     ...[1, -1].map(s => borrow(piece(12, 12, seat(s), 2, [0.144, 0.13], { up: back, deep: 0.0032, bone: 1 }), trouserCloth)),
-  ];
+  ].flatMap(both);
   const metal = [];
 
   [1, -1].forEach(s => {
@@ -309,9 +331,9 @@ function sewn(shirtCloth, trouserCloth) {
   return { cloth, metal: merge(metal.map(([geometry, transform, [bone, material]]) => [geometry, transform, [bone, material, 0, 1]])) };
 }
 
-// The shirt's collar: it stands round the neck, turns over and lies on the shoulders, its points in front; and what closes
-// the gap between it and the neck, below.
-function collar(field, neck) {
+// The shirt's collar: sewn to the rim of the opening, it stands round the neck, turns over and lies on the shoulders, its
+// points in front.
+function collar({ field, neckline }, neck) {
   const POINTS = [[0.047, 1.396, 0.125], [0.078, 1.432, 0.088], [0.095, 1.468, 0.02], [0.091, 1.482, -0.05], [0.06, 1.476, -0.104], [0, 1.466, -0.126]];
   // It is open in front: from this far round on either side.
   const OPEN = 0.52;
@@ -320,30 +342,24 @@ function collar(field, neck) {
 
     return onto(field, [t < 0.5 ? x : -x, y, z], 0.006);
   };
+  const round = t => OPEN + (TAU - 2 * OPEN) * t;
+  // (Its foot is just inside the rim.)
   const foot = t => {
-    const a = OPEN + (TAU - 2 * OPEN) * t;
-    const [x, z] = [0.072 * Math.sin(a), -0.036 + (Math.cos(a) > 0 ? 0.066 : 0.064) * Math.cos(a)];
+    const [r, y] = neckline(round(t));
 
-    return cast(field, [x, 1.62, z], [0, -1, 0], 0.001);
+    return [(r - 0.0015) * Math.sin(round(t)), y - 0.003, NECK + (r - 0.0015) * Math.cos(round(t))];
   };
 
-  const closing = piece(48, 2, (t, v) => {
-    const p = foot(t);
-
-    return [p[0] * (1 - 0.45 * v), p[1] + 0.006 - 0.012 * v, -0.036 + (p[2] + 0.036) * (1 - 0.45 * v)];
-  }, 1, [0.4, 0.03], { deep: 0.001, up: [0, 1, 0] });
-
-  return [closing, piece(72, 13, (t, v) => {
-    const low = foot(t);
-    const a = OPEN + (TAU - 2 * OPEN) * t;
-    const away = [Math.sin(a), 0, Math.cos(a)];
-    const height = 0.016 + 0.021 * ease(0.86, -0.4, Math.cos(a));
-    const top = add(low, add([0, height, 0], mul(away, -0.004)));
+  return both(piece(72, 13, (t, v) => {
+    const away = [Math.sin(round(t)), 0, Math.cos(round(t))];
+    const height = 0.017 + 0.021 * ease(0.86, -0.4, away[2]);
+    const base = cast(field, [0.072 * away[0], 1.62, NECK + (away[2] > 0 ? 0.066 : 0.064) * away[2]], [0, -1, 0]);
+    const top = add(base, add([0, height, 0], mul(away, -0.004)));
     // Up on the inside, over, and down to the edge.
     let p;
 
     if (v < 0.25) {
-      p = lerp(low, top, v / 0.25);
+      p = lerp(foot(t), top, v / 0.25);
     } else if (v < 0.45) {
       const b = ((v - 0.25) / 0.2) * Math.PI * 0.75;
 
@@ -361,22 +377,22 @@ function collar(field, neck) {
 
     // (Clear of the neck.)
     return neck(...p) < 0.0035 ? onto(neck, p, 0.0035) : p;
-  }, 1, [0.4, 0.09], { deep: 0.002, up: ([x, , z]) => [x, 0.05, z + 0.036] })];
+  }, 1, [0.4, 0.09], { deep: 0.002, up: ([x, , z]) => [x, 0.05, z - NECK] }));
 }
 
-// The vest that shows where the collar is open.
-const vest = body => piece(8, 16, (u, v) => {
+// The vest that shows where the collar is open, on his chest and the foot of his neck.
+const vest = (body, neck) => piece(8, 16, (u, v) => {
   const x = (v * 2 - 1) * 0.056;
   const y = 1.37 + (1.437 + 5 * x * x - 1.37) * u;
 
-  return cast(body, [x, y, 0.3], [0, 0, -1], 0.0025 + 0.0018 * ease(0.8, 0.86, u));
+  return cast((...p) => Math.min(body(...p), neck(...p)), [x, y, 0.3], [0, 0, -1], 0.0025 + 0.0018 * ease(0.8, 0.86, u));
 }, 9, [0.07, 0.11], { up: [0, 0, 1], deep: 0.003 });
 
-// A sleeve rolled up to above the elbow: three turns of cloth round the arm.
+// A sleeve rolled up to above the elbow: three turns of cloth round the arm, from inside the sleeve on.
 function cuff() {
-  const PROFILE = [[0.216, 0.052], [0.2185, 0.0592], [0.226, 0.0628], [0.2335, 0.0622], [0.236, 0.0612], [0.24, 0.0638], [0.252, 0.0652], [0.264, 0.0642], [0.2705, 0.0605], [0.272, 0.053], [0.266, 0.0455]];
+  const PROFILE = [[0.2235, 0.044], [0.216, 0.052], [0.2185, 0.0592], [0.226, 0.0628], [0.2335, 0.0622], [0.236, 0.0612], [0.24, 0.0638], [0.252, 0.0652], [0.264, 0.0642], [0.2705, 0.0605], [0.272, 0.053], [0.266, 0.0455]];
 
-  return loft(20, 44, (u, v) => {
+  return loft(22, 44, (u, v) => {
     const [d, r] = curve(PROFILE, u);
     const a = v * TAU;
     const wide = r + (r > 0.055 ? 0.0024 * noise(Math.cos(a) * 3.2, Math.sin(a) * 3.2, d * 34) + 0.0012 * noise(Math.cos(a) * 9, Math.sin(a) * 9, d * 60) : 0);
@@ -442,5 +458,8 @@ export function clothes(figure, neck) {
   const { cloth, metal } = sewn(flannel, trouser);
   const sleeve = cuff();
 
-  return [trouser, flannel, ...cloth, metal, ...collar(flannel.field, neck), vest(figure), sleeve, mirrored(sleeve, RIGHT), ...boots()];
+  // (One can look up his trousers from beside his boots, past his neck into his shirt, and past his elbows into its sleeves.)
+  const linings = [inside(trouser, p => p[1] < 0.1), inside(flannel, p => (p[1] > 1.36 && Math.hypot(p[0], p[2] - NECK) < 0.15) || downArm(p) > 0.1)];
+
+  return [trouser, flannel, ...linings, ...cloth, metal, ...collar(flannel, neck), vest(figure, neck), sleeve, mirrored(sleeve, RIGHT), ...boots()];
 }

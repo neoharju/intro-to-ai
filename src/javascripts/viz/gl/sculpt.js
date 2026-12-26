@@ -20,10 +20,11 @@
 // Its tag packs [first bone + 16 x second bone, material + 16 x second material, weight of the second bone, weight
 // of the first material].
 //
-// A shape: { kind: 'ellipsoid', at, r: [rx, ry, rz], turn }, { kind: 'box', at, r: half sizes, round, turn } or
-// { kind: 'cone', a, b, r: [r1, r2] }, with k, the width of its blend into what is already there, its bone and its
-// material, and cut: true for a shape that carves (after every shape that adds, unless a shape that adds is given a
-// later layer: eyelids, added after the sockets are carved). A paint: a shape with its material and, optionally,
+// A shape: { kind: 'ellipsoid', at, r: [rx, ry, rz], turn }, { kind: 'box', at, r: half sizes, round, turn },
+// { kind: 'cone', a, b, r: [r1, r2] } or { kind: 'form', field(x, y, z), box } (anything that says how far a point is outside
+// it, and the box that it lies in), with k, the width of its blend into what is already there, its bone and its material,
+// and cut: true for a shape that carves (after every shape that adds, unless a shape that adds is given a later layer:
+// eyelids, added after the sockets are carved). A paint: a shape with its material and, optionally,
 // soft (the half-width of its edge), ragged (how far noise moves the edge, and grain, how fine that noise is), raise
 // (how far it lifts the surface) and bones (the only bones it colours).
 
@@ -99,7 +100,7 @@ function prepare(shape) {
     if (shape.kind === 'ellipsoid') {
       Object.assign(s, { rx, ry, rz });
     }
-  } else {
+  } else if (shape.kind === 'cone') {
     const [ax, ay, az] = shape.a;
     const [bx, by, bz] = shape.b;
     const [r1, r2] = shape.r;
@@ -122,6 +123,10 @@ function prepare(shape) {
 // The signed distance from (x, y, z) to a shape (for the ellipsoid, Quilez's bound; the rounded box and the rounded
 // cone, exact).
 function distance(s, x, y, z) {
+  if (s.kind === 'form') {
+    return s.field(x, y, z);
+  }
+
   if (s.kind === 'ellipsoid' || s.kind === 'box') {
     let px = x - s.cx;
     let py = y - s.cy;
@@ -203,7 +208,8 @@ function cover(s, x, y, z, grow = 0) {
 // The mesh of the sculpture: shapes melted together, paints, the grid's spacing (metres), and the skeleton
 // ([bone, parent, pivot, blend of the joint]) that says which bones melt into which. With it comes its field, field(x, y,
 // z): how far a point is outside the surface (cloth.js lays things on it).
-export function sculpt({ shapes, paints = [], step = 0.012, skeleton = null }) {
+// `within`, if given: the box [x, y, z, x, y, z] that is meshed, and nothing beyond it (a part that needs a finer grid).
+export function sculpt({ shapes, paints = [], step = 0.012, skeleton = null, within = null }) {
   // The shapes in their layers (those that add, those that carve, then any that add after the carving); the sort
   // keeps their order within a layer.
   const layer = s => s.layer ?? (s.cut ? 1 : 0);
@@ -242,6 +248,13 @@ export function sculpt({ shapes, paints = [], step = 0.012, skeleton = null }) {
       hi[a] = Math.max(hi[a], s.box[a + 3] + reachOf(s));
     }
   });
+
+  if (within) {
+    for (let a = 0; a < 3; a++) {
+      lo[a] = Math.max(lo[a], within[a]);
+      hi[a] = Math.min(hi[a], within[a + 3]);
+    }
+  }
 
   const origin = lo.map(v => v - margin);
   const nx = Math.ceil((hi[0] - lo[0] + 2 * margin) / h) + 1;

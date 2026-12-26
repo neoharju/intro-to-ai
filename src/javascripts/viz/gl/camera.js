@@ -233,11 +233,12 @@ export function createCamera({
     }
 
     if (goal.distance < before) {
+      // What the reader points at stays where it is on the screen; the subject comes to its middle by the time the view is
+      // as near as it gets, so that the arrows then circle it.
       const at = x === null ? camera.subject : under(x, y);
-      const k = goal.distance / before;
+      const k = x === null ? (goal.distance - zoom.min) / (before - zoom.min) : goal.distance / before;
 
       if (at) {
-        // What the reader points at stays where it is on the screen.
         [roam.x, roam.y, roam.z].forEach(([least, most], i) => {
           aimed[i] = clamp(at[i] + (aimed[i] - at[i]) * k, least, most);
         });

@@ -245,11 +245,8 @@ export function tube(points, radii, segments = 16) {
         const a = base + r * (segments + 1) + s;
         const b = a + segments + 1;
 
-        if (sign > 0) {
-          indices.push(a, a + 1, b, a + 1, b + 1, b);
-        } else {
-          indices.push(a, b, a + 1, a + 1, b, b + 1);
-        }
+        // (Each cap has its own frame, which looks out along the tube, so both are wound alike.)
+        indices.push(a, a + 1, b, a + 1, b + 1, b);
       }
     }
   });

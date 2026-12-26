@@ -20,17 +20,44 @@ import { createMesh, drawMesh } from './gpu';
 const BONES = 16;
 const MATERIALS = 16;
 
-// How a figure stands: its place, size, tilt and bones, as uniforms, and the functions that carry a point or a
-// direction of its rest pose into the scene (shared with the hair of hair.js, which grows on the same skeleton).
+// How a figure stands: its place, size, tilt and bones, as uniforms, and the functions that carry a point or a direction
+// of its rest pose into the scene (shared with the hair of hair.js, which grows on the same skeleton). Of each bone: its
+// matrix (3 x 4, row by row), its turn (a quaternion), and its joint (its pivot at rest, and how far it bends along an
+// arc).
 export const RIG = `
 uniform vec4 uPlace;
 uniform vec4 uScale;
 uniform vec2 uTilt;
 uniform vec4 uBones[${BONES * 3}];
+uniform vec4 uTurns[${BONES}];
+uniform vec4 uJoints[${BONES}];
 
-// A point (w = 1) or a direction (w = 0) carried by bone b (a 3 x 4 matrix, row by row).
+// A point (w = 1) or a direction (w = 0) carried by bone b.
 vec3 bone(int b, vec4 v) {
   return vec3(dot(uBones[b * 3], v), dot(uBones[b * 3 + 1], v), dot(uBones[b * 3 + 2], v));
+}
+
+// The same, carried by two bones (share: how much by the second). Halfway between their two places it lies on the
+// straight line from the one to the other, which cuts the corner: where a thin limb bends far (an elbow), it would lose
+// half its thickness. There it goes along the arc instead, about the joint of the two: the pivot of the child, which is
+// numbered after its parent.
+vec3 carried(int first, int second, float share, vec4 v) {
+  vec3 straight = mix(bone(first, v), bone(second, v), share);
+  vec4 joint = uJoints[max(first, second)];
+
+  if (joint.w == 0.0 || share == 0.0) {
+    return straight;
+  }
+
+  vec4 a = uTurns[first];
+  vec4 b = uTurns[second];
+  vec4 turn = normalize(mix(a, dot(a, b) < 0.0 ? -b : b, share));
+  vec4 pivot = vec4(joint.xyz, 1.0) * v.w;
+  vec3 arm = v.xyz - pivot.xyz;
+
+  arm += 2.0 * cross(turn.xyz, cross(turn.xyz, arm) + turn.w * arm);
+
+  return mix(straight, mix(bone(first, pivot), bone(second, pivot), share) + arm, joint.w);
 }
 
 // A direction of the figure's space turned as the figure is: its tilt (a pitch about x, then a roll about z), then
@@ -60,12 +87,17 @@ layout(location = 2) in vec4 aTag;
 #ifdef SKIN
 layout(location = 3) in vec4 aSkin;
 out vec4 vSkin;
+out vec3 vFacing;
 #endif
 #ifdef COAT
 layout(location = 4) in vec3 aFlow;
 out vec3 vFlow;
 #endif
 ${RIG}
+#ifdef SHAPED
+uniform vec2 uShape;
+@SHAPE@
+#endif
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vLocal;
@@ -86,14 +118,21 @@ void main() {
   vPaint = 1.0 - aTag.w;
 #ifdef SKIN
   vSkin = aSkin;
+  vFacing = aNormal;
 #endif
 #ifdef COAT
   vFlow = aFlow;
 #endif
 
+  vec3 rest = aPosition;
+  vec3 facing = aNormal;
+#ifdef SHAPED
+  reshape(rest, facing);
+#endif
+
   // Skinned by its two bones.
-  vec3 p = mix(bone(first, vec4(aPosition, 1.0)), bone(second, vec4(aPosition, 1.0)), weight);
-  vec3 n = mix(bone(first, vec4(aNormal, 0.0)), bone(second, vec4(aNormal, 0.0)), weight);
+  vec3 p = carried(first, second, weight, vec4(rest, 1.0));
+  vec3 n = carried(first, second, weight, vec4(facing, 0.0));
 
   // Squash and stretch about the feet (the figure's origin is on the ground).
   p *= uScale.xyz;
@@ -118,6 +157,7 @@ in vec3 vLocal;
 in float vPaint;
 #ifdef SKIN
 in vec4 vSkin;
+in vec3 vFacing;
 #endif
 #ifdef COAT
 in vec3 vFlow;
@@ -198,6 +238,9 @@ vec2 detail(vec4 d, vec3 q) {
 
 // How open a point lies to what is round about: a skin may lower it in its folds, which no light from behind the figure reaches.
 float open = 1.0;
+// How much of the sun gets past what is so close above a point that the shadow map cannot tell them apart (a hat, on a
+// forehead).
+float sheltered = 1.0;
 
 @SURFACE@
 
@@ -259,7 +302,7 @@ void main() {
   m.emissive = m.albedo * (surface.y + uGlow) + uTint * uFlash * 0.6;
   m.ao = ao;
 
-  float shadow = shadowAt(vWorld, n);
+  float shadow = shadowAt(vWorld, n) * sheltered;
   vec3 color = shade(m, vWorld, n, v, shadow);
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
 
@@ -278,44 +321,77 @@ void main() {
 // The figures of a scene share one program (and its shadow variant), compiled once: made again only when the
 // context has been lost and restored, which leaves the old program invalid. A figure whose skin differs from point to
 // point has one of its own: `skin` is GLSL that defines dress(normal, colour and roughness, surface, detail, relief,
-// ambient occlusion), which finds the skin's four numbers in vSkin, and finish(normal, view, shadow), light added at the
-// end (what a wet eye mirrors); with `coat`, the fourth number is how long the fur is, and the flow at each vertex
-// (vFlow) is the way it lies (three more numbers for a skin without fur). `samplers` names the textures it reads.
+// ambient occlusion), which finds the skin's four numbers in vSkin, and in vLocal and vFacing where it is and which way it
+// faces at rest; and finish(normal, view, shadow), light added at the end (what a wet eye mirrors). With `coat`, the fourth
+// number is how long the fur is, and the flow at each vertex (vFlow) is the way it lies (three more numbers for a skin
+// without fur). `samplers` names the textures it reads. `shape` is GLSL that defines reshape(point, normal): it changes the
+// rest pose itself, before the bones carry it, as the two numbers of uShape say (a hand that closes).
 const programs = new WeakMap();
 
-function programOf(engine, skin, coat, samplers) {
+function programOf(engine, skin, coat, shape, samplers) {
   const made = programs.get(engine) || new Map();
-  const key = `${coat ? 'coat' : ''}${skin}`;
+  const key = `${coat ? 'coat' : ''}${shape}${skin}`;
   let entry = made.get(key);
 
   programs.set(engine, made);
 
   if (!entry || !engine.gl.isProgram(entry.color.program)) {
-    const defines = `${skin ? '#define SKIN\n' : ''}${coat ? '#define COAT\n' : ''}`;
+    const defines = `${skin ? '#define SKIN\n' : ''}${coat ? '#define COAT\n' : ''}${shape ? '#define SHAPED\n' : ''}`;
 
-    entry = engine.program({ vertex: defines + VERTEX, fragment: defines + FRAGMENT.replace('@SURFACE@', () => skin), samplers, shadow: true });
+    entry = engine.program({ vertex: defines + VERTEX.replace('@SHAPE@', () => shape), fragment: defines + FRAGMENT.replace('@SURFACE@', () => skin), samplers, shadow: true });
     made.set(key, entry);
   }
 
   return entry;
 }
 
+// The turn in a bone's matrix (3 x 4, row by row, from m[o] on), as a quaternion, into q[at]: from the largest of its
+// four parts, which the others are divided by.
+function turnOf(m, o, q, at) {
+  const [xx, yy, zz] = [m[o], m[o + 5], m[o + 10]];
+  const [x, y, z] = [m[o + 9] - m[o + 6], m[o + 2] - m[o + 8], m[o + 4] - m[o + 1]];
+  const [xy, yz, zx] = [m[o + 1] + m[o + 4], m[o + 6] + m[o + 9], m[o + 8] + m[o + 2]];
+  const four = xx + yy + zz > 0 ? [x, y, z, 1 + xx + yy + zz]
+    : xx > yy && xx > zz ? [1 + xx - yy - zz, xy, zx, x]
+      : yy > zz ? [xy, 1 - xx + yy - zz, yz, y] : [zx, yz, 1 - xx - yy + zz, z];
+  const size = Math.hypot(...four);
+
+  four.forEach((v, i) => {
+    q[at + i] = v / size;
+  });
+}
+
+// Gives a program with RIG how a figure stands.
+export function setRig(gl, u, { place, scale, tilt, matrices, turns, joints }) {
+  gl.uniform4fv(u.uPlace, place);
+  gl.uniform4fv(u.uScale, scale);
+  gl.uniform2fv(u.uTilt, tilt);
+  gl.uniform4fv(u.uBones, matrices);
+  gl.uniform4fv(u.uTurns, turns);
+  gl.uniform4fv(u.uJoints, joints);
+}
+
 // A figure: its mesh (with tags) and its materials. Each material is { color: linear [r, g, b], roughness, sheen,
 // glow, metalness, translucency, detail: [kind, scale, strength, extra] }. Options: twoSided (thin parts seen from
 // behind), mask (drawn into the depth buffer only: a lid that keeps the water out of a boat), reflected (false: not drawn
-// in a reflection), skin and coat (a skin that differs from point to point, see above), samplers and bind (the units of the
-// textures that the skin reads, and what binds them before it is drawn), hair (wisps that grow on it: hair.js).
+// in a reflection), skin, coat and shape (a skin that differs from point to point, a rest pose that changes: see above),
+// samplers and bind (the units of the textures that the skin reads, and what binds them before it is drawn), hair (wisps that
+// grow on it: hair.js).
 export function createFigure(engine, geometry, {
-  twoSided = false, mask = false, reflected = true, skin = '', coat = false, samplers = {}, bind = null, hair = null,
+  twoSided = false, mask = false, reflected = true, skin = '', coat = false, shape = '', samplers = {}, bind = null, hair = null,
 } = {}) {
   const { gl } = engine;
   const place = new Float32Array([0, 0, 0, 0]);
   const scale = new Float32Array([1, 1, 1, 0]);
   const tilt = new Float32Array(2);
+  const shaped = new Float32Array(2);
   // The bones: parent, pivot, and their turn (Euler angles, or an axis and an angle); and their matrices.
   const bones = Array.from({ length: BONES }, () => ({ parent: 0, pivot: [0, 0, 0], shift: null, euler: null, axis: [0, 1, 0], angle: 0, matrix: null }));
   const matrices = new Float32Array(BONES * 12);
+  const turns = new Float32Array(BONES * 4);
+  const joints = new Float32Array(BONES * 4);
   const world = new Float64Array(BONES * 12);
+  const rig = { place, scale, tilt, matrices, turns, joints };
   let posed = true;
   const colors = new Float32Array(MATERIALS * 4);
   const surfaces = new Float32Array(MATERIALS * 4);
@@ -380,6 +456,11 @@ export function createFigure(engine, geometry, {
     }
 
     matrices.set(world);
+    bones.forEach(({ pivot, arc = 0 }, j) => {
+      turnOf(world, j * 12, turns, j * 4);
+      joints.set(pivot, j * 4);
+      joints[j * 4 + 3] = arc;
+    });
     posed = false;
   }
 
@@ -393,6 +474,10 @@ export function createFigure(engine, geometry, {
     tilt(pitch, roll) {
       tilt[0] = pitch; tilt[1] = roll;
     },
+    // The two numbers that its `shape` goes by.
+    shape(a, b) {
+      shaped[0] = a; shaped[1] = b;
+    },
     // A simple joint j (1-15): its pivot, its unit axis and its angle now.
     joint(j, px, py, pz, ax, ay, az, angle) {
       bones[j] = { parent: 0, pivot: [px, py, pz], euler: null, axis: [ax, ay, az], angle, matrix: null };
@@ -402,10 +487,12 @@ export function createFigure(engine, geometry, {
       bones[j].angle = angle;
       posed = true;
     },
-    // A skeleton: for each bone j (1-15, parents before their children) its parent (0 for none) and its pivot.
+    // A skeleton: for each bone j (1-15, parents before their children) its parent (0 for none), its pivot, and how much
+    // of the way what lies at its joint goes along an arc as it bends (0 to 1; the fourth number is for the sculptor,
+    // sculpt.js).
     skeleton(list) {
-      list.forEach(([j, parent, pivot]) => {
-        bones[j] = { parent, pivot, euler: [0, 0, 0], axis: [0, 1, 0], angle: 0, matrix: null };
+      list.forEach(([j, parent, pivot, , arc]) => {
+        bones[j] = { parent, pivot, arc, euler: [0, 0, 0], axis: [0, 1, 0], angle: 0, matrix: null };
       });
       posed = true;
     },
@@ -473,7 +560,7 @@ export function createFigure(engine, geometry, {
     gpu() {
       gpu = {
         mesh: createMesh(gl, geometry),
-        program: programOf(engine, skin, coat, samplers),
+        program: programOf(engine, skin, coat, shape, samplers),
       };
 
       if (hair) {
@@ -493,10 +580,8 @@ export function createFigure(engine, geometry, {
       }
 
       gl.useProgram(entry.program);
-      gl.uniform4fv(u.uPlace, place);
-      gl.uniform4fv(u.uScale, scale);
-      gl.uniform2fv(u.uTilt, tilt);
-      gl.uniform4fv(u.uBones, matrices);
+      setRig(gl, u, rig);
+      gl.uniform2fv(u.uShape, shaped);
 
       if (pass !== 'shadow') {
         gl.uniform4fv(u.uColor, colors);
@@ -531,7 +616,7 @@ export function createFigure(engine, geometry, {
       }
 
       if (hair && pass !== 'shadow') {
-        hair.draw(pass, { place, scale, tilt, matrices, tint, flash, glow, rim });
+        hair.draw(pass, { rig, tint, flash, glow, rim });
       }
     },
   };
