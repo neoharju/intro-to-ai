@@ -30,7 +30,8 @@ COPY docker/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /site/ /usr/share/nginx/html/
 USER 101:101
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+# (The first check comes after a second, so that docker compose up --wait is done as soon as the site is there.)
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --start-interval=1s --retries=3 \
     CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
 # nginx runs directly as PID 1; the upstream entrypoint scripts only rewrite configuration,
 # which this image neither needs nor allows (read-only root filesystem).

@@ -1,11 +1,17 @@
 # On every push and pull request: the committed files are what the sources build, and every page loads in
-# Chromium without errors (scripts/check-pages.mjs), from the files and from the image of the Dockerfile. See "Checks"
-# in README.md. On a push, pages.yml runs it (workflow_call) and publishes the site only if it passes.
+# Chromium without errors (scripts/check-pages.mjs), from the files, from the site with its formulas typeset in advance
+# and from the image of the Dockerfile, which are three jobs side by side. See "Checks" in README.md. On a push,
+# pages.yml runs it (workflow_call) and publishes the site only if it passes.
 name: Check
 
 on:
   pull_request:
   workflow_call:
+    inputs:
+      publish:
+        description: Hand the site that passed the checks to the job that publishes it
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -16,23 +22,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+  # The repository as it is.
+  pages:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
     steps:
-      - name: Check out
+      # The steps with a name after "&" are the same in every job, where "*" and the name repeat them.
+      - &checkout
+        name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - &node
+        name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
 
       # Exactly the versions in package-lock.json; .npmrc turns install scripts off.
-      - name: Install the build tools
+      - &packages
+        name: Install the build tools
         run: npm ci --no-audit --no-fund
 
       - name: Rebuild the assets, the shared parts and the simplified English
@@ -51,8 +62,15 @@ jobs:
       - name: Every file is within its performance budget
         run: npm run budgets
 
-      - name: Install Chromium
-        run: npx playwright install --with-deps --only-shell chromium
+      # The libraries that Chromium needs are there already: the runner comes with Chrome. To install them all the same
+      # (--with-deps) takes longer than everything else before the check, and minutes on a bad day of the package servers.
+      - &chromium
+        name: Install Chromium
+        run: |
+          npx playwright install --only-shell chromium
+          if find ~/.cache/ms-playwright -name chrome-headless-shell -type f -exec ldd {} + | grep 'not found'; then
+            npx playwright install-deps chromium
+          fi
 
       - name: The simplified English still matches the pages
         run: npm run simple -- --check
@@ -60,38 +78,52 @@ jobs:
       - name: Every page loads without problems
         run: npm run check
 
-      # The site that the Pages workflow publishes, with the formulas typeset in advance.
-      - name: The same with the formulas typeset in advance
-        run: |
-          npm run prerender
-          npm run budgets -- --root=_site
-          npm run check -- --root=_site
+  # The site that the Pages workflow publishes, with the formulas typeset in advance.
+  typeset:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *node
+      - *packages
+      - *chromium
+
+      - name: Typeset the formulas in advance
+        run: npm run prerender
+
+      - name: Every file is within its performance budget
+        run: npm run budgets -- --root=_site
+
+      - name: Every page loads without problems
+        run: npm run check -- --root=_site
+
+      # What is published is this very copy, not one that is built again after the checks.
+      - name: Upload the site
+        if: inputs.publish
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
 
   # The image of the Dockerfile, as compose.yaml runs it: it has every file that the pages ask for, under the headers of
   # docker/nginx.conf. (The service worker and the router's list of pages do without a word when their files are missing.)
   image:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
 
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-
-      - name: Install the build tools
-        run: npm ci --no-audit --no-fund
-
-      - name: Install Chromium
-        run: npx playwright install --with-deps --only-shell chromium
-
+      # The image takes the longest: meanwhile the tools for its check are installed.
       - name: Build the image and start it
+        id: image
+        background: true
         run: docker compose up --build --detach --wait --wait-timeout 120
+
+      - *node
+      - *packages
+      - *chromium
+
+      - name: The image is there
+        wait: image
 
       - name: Every page of the image loads without problems
         run: npm run check -- --url=http://localhost:4567/
