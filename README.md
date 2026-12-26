@@ -300,6 +300,8 @@ npm run simple -- --extract week3   # the blocks of a page and their fingerprint
 npm run simple -- --check           # stale entries, and lost formulas, links, code or numbers
 ```
 
+After `npm run simple`, run `npm run sync` too: the version in `sw.js` is made from the compiled files as well.
+
 `--extract` and `--check` load the pages in Chromium (see [Checks](#checks)). When the text of a page
 changes, `--check` lists the entries whose original no longer exists; until they are updated, those blocks
 show their original text.
@@ -710,22 +712,49 @@ commit merged here, recorded in `.github/upstream-commit`. If the course has cha
 labelled `upstream` lists the new commits and the files they change. After merging them, write the newest
 merged commit into `.github/upstream-commit`; the next run closes the issue.
 
+The actions in the workflows are pinned to commits (with the version in a comment), and every job gets only the
+permissions it needs. A fork runs scheduled workflows only after Actions are enabled in its Actions tab, and opens issues
+only if Issues are on (Settings, General, Features).
+
+### Updates by Dependabot
+
 Dependabot (`.github/dependabot.yml`) proposes weekly updates of the npm packages, the actions and the
 Docker base images, each release only 14 days after it came out (most malicious releases are found and
-pulled within days), and of nginx only the stable ones. An update of the npm packages changes the built files as well,
-and the checks fail until these are in its pull request too. On the branch of the pull request:
+pulled within days), and of nginx only the stable ones.
+
+An update of the npm packages changes the built files as well, which Dependabot cannot build, so the checks fail on its
+commit. `.github/workflows/rebuild.yml` puts that right by itself: whenever Dependabot pushes such an update, it runs
+`npm run build` and `npm run simple`, adds what has changed to the branch in a commit of its own, and runs all the
+checks on that commit. The pull request shows their result as "Check", with a link to the run; once it is green, the
+update can be merged. (An update that changes no built file, of Playwright for example, gets no such commit: it passes
+the checks as it is.)
+
+- **Who can write.** The packages are code from elsewhere. The job that installs and runs them can only read the
+  repository, and hands over what it has built. The job that commits runs none of their code, and commits nothing if
+  anything but the built files has changed. When the build writes a new kind of file, that job stops and names it: add
+  it to the list in the workflow. What a package puts into the built files is not looked at, no more than in a build by
+  hand; the 14 days are the guard against that.
+- **"Approve workflows to run".** The pull request has this button because GitHub starts the checks once more for the
+  commit of the workflow, and holds them back until somebody approves them. Nobody has to: they are the same checks.
+- **Rebasing.** Any change of the site gives `sw.js` a new version, and so does the update. The two are then in
+  conflict, and Dependabot makes its branch anew on top of the latest `gh-pages`. By default it stops doing so once
+  somebody else has pushed to the branch, but it does push over commits with `[dependabot skip]` in their message
+  ([GitHub's documentation](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/manage-your-dependency-security/manage-dependabot-prs#allowing-dependabot-to-rebase-and-force-push-over-extra-commits)).
+  The commit of the workflow has it, and is made again each time that Dependabot has pushed.
+- **A commit of your own** on the branch stops the rebasing, so that it is not lost. The workflow does not run for it:
+  commit the built files with it. With `[dependabot skip]` in its message too, it lasts until the next rebase only. The
+  comment `@dependabot recreate` on the pull request starts over, without any commit that was added.
+- **After 30 days** Dependabot no longer rebases a pull request by itself; the comment `@dependabot rebase` asks it to.
+
+If an update needs a change of the sources as well (a new major version may), the workflow or the checks fail. Then
+make the change on the branch of the pull request, build the files there, and commit everything that has changed:
 
 ```bash
 npm ci
 npm run build
 npm run simple
+npm run sync
 ```
-
-Then commit everything that has changed.
-
-The actions in the workflows are pinned to commits (with the version in a comment), and every job gets only the
-permissions it needs. A fork runs scheduled workflows only after Actions are enabled in its Actions tab, and opens issues
-only if Issues are on (Settings, General, Features).
 
 ## Performance
 
