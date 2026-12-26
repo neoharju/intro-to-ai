@@ -712,9 +712,20 @@ merged commit into `.github/upstream-commit`; the next run closes the issue.
 
 Dependabot (`.github/dependabot.yml`) proposes weekly updates of the npm packages, the actions and the
 Docker base images, each release only 14 days after it came out (most malicious releases are found and
-pulled within days). The actions in the workflows are pinned to commits (with the version in a comment),
-and every job gets only the permissions it needs. A fork runs scheduled workflows only after Actions are enabled in its
-Actions tab, and opens issues only if Issues are on (Settings, General, Features).
+pulled within days), and of nginx only the stable ones. An update of the npm packages changes the built files as well,
+and the checks fail until these are in its pull request too. On the branch of the pull request:
+
+```bash
+npm ci
+npm run build
+npm run simple
+```
+
+Then commit everything that has changed.
+
+The actions in the workflows are pinned to commits (with the version in a comment), and every job gets only the
+permissions it needs. A fork runs scheduled workflows only after Actions are enabled in its Actions tab, and opens issues
+only if Issues are on (Settings, General, Features).
 
 ## Performance
 

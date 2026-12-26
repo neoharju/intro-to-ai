@@ -1,7 +1,11 @@
 # Weekly pull requests that update the build tools (npm), the actions of the workflows and the base images
-# of the Docker preview. A release is proposed only 14 days after it came out (cooldown): most malicious
-# releases are found and pulled from the registries within days. Security updates, if they are turned on
-# (Settings, Advanced Security), are not delayed. The Check workflow tests every pull request.
+# of the Docker preview: one for each of the three, and one more for every new major version of an npm package.
+# A release is proposed only 14 days after it came out (cooldown): most malicious releases are found and pulled
+# from the registries within days. Security updates, if they are turned on (Settings, Advanced Security), are not
+# delayed. The Check workflow tests every pull request.
+#
+# An update of the npm packages changes the built files too, which Dependabot cannot build: someone adds them to
+# its pull request (see "Checks" in README.md).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -30,7 +34,14 @@ updates:
       interval: weekly
     cooldown:
       default-days: 14
+    groups:
+      images:
+        patterns: ['*']
     ignore:
       # Node.js moves to the next LTS line by hand (the Check workflow uses the same major version).
       - dependency-name: node
         update-types: [version-update:semver-major]
+      # nginx has a stable line with an even number (1.30, then 1.32 from the spring of 2027) and a development line with
+      # an odd one. Only the stable ones are proposed.
+      - dependency-name: nginx/nginx-unprivileged
+        versions: ['~> 1.31.0', '~> 1.33.0', '~> 1.35.0', '~> 1.37.0']
