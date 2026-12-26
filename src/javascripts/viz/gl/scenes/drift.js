@@ -248,7 +248,8 @@ export default function createDriftScene(engine, init) {
     c.aqua = lin(colors.aqua);
     c.amber = lin(colors.yellow);
     c.grid = lin(dark ? colors.axis : colors.grid);
-    c.muted = lin(colors.muted);
+    // (The quieter colour of labels would come out too pale on the floor, in the scene's light.)
+    c.label = lin(colors.text);
     // The tape on the floor: cream on the dark floor, a dark grey on the light one.
     c.tape = dark ? [0.72, 0.66, 0.5] : [0.16, 0.15, 0.13];
     c.others = c.blue.map((v, i) => v * 0.5 + surface[i] * 0.5);
@@ -275,6 +276,12 @@ export default function createDriftScene(engine, init) {
     srgbRgb(dark ? colors.surface : colors.surface2, errorDraw.halo);
     errorDraw.halo[3] = 0.92;
     srgbRgb(colors.aqua, error.color);
+
+    // (On the light floor this green is too pale for text, 2.6:1 where 4.5:1 is needed. At two thirds of its strength it has 5.3:1.)
+    if (!dark) {
+      error.color.forEach((v, i) => { error.color[i] = v * 0.68; });
+    }
+
     engine.fog = dark ? 0.02 : 0;
     colourLead();
     changed = true;
@@ -448,7 +455,7 @@ export default function createDriftScene(engine, init) {
     // The ghost, where the lead rover believes it is, and its error: a line from the ghost to the rover, with its
     // length in centimetres (a side is 50 cm).
     labels.clear();
-    labels.text('start', worldX(0), 0.004, worldZ(0) + 0.3, 0.11, c.muted, 0.5, -0.36, 1);
+    labels.text('start', worldX(0), 0.004, worldZ(0) + 0.3, 0.11, c.label, 0.5, -0.36, 1);
 
     if (steps) {
       const b = beliefAt(Math.min(progress, steps));

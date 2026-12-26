@@ -75,7 +75,7 @@ const CHUNKS = 12 * KB;
 // (scripts/models.mjs), and the shaders are sent without their comments (scripts/shaders.mjs).
 const GL_CHUNKS = 160 * KB;
 // What that makes (javascripts/models/): the wolf, the goat, the cabbage and the farmer, their meshes, their hair's roots
-// and the shade of their creases, packed; about 620 kB in all, sent as they are, since they do not compress further.
+// and the shade of their creases, packed; about 660 kB in all, sent as they are, since they do not compress further.
 // They are loaded with the river's scene, when the reader is near it, and kept by the service worker.
 const GL_MODELS = 720 * KB;
 // The first frame of a scene that takes a moment to start (javascripts/stills/, npm run stills), of which a reader loads

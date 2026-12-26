@@ -143,7 +143,7 @@ and the indentation of the shaders (`scripts/shaders.mjs`).
   page is about to be built; host.js forwards the reader's pointer, wheel, touch and keys, the canvas's size and
   pixel ratio (at most 2), whether it is on screen and the tab shown, the colour theme and the reduced-motion
   setting as messages, and passes the scene's read-outs back to the figure. It hands the canvas over when the reader is
-  within two screens of the figure: a page has up to two of them, each takes a context, its programs and tens of
+  within two screens of the figure: a page has up to three of them, each takes a context, its programs and tens of
   megabytes of the GPU's memory, and some readers never get there. Until then the worker only loads what the figure
   will need (the scene's module and the letters).
 - *A module worker* (`javascripts/gl/worker.js`), one for all the 3D figures of a page, gets each figure's canvas
@@ -276,7 +276,8 @@ comes as a third argument. The scene:
 | `gpu()` | to make its GPU resources: at the start and again after a lost context |
 | `message(message)` | with each message of the figure |
 | `update(dt, time)` | before each frame: moves the simulation on; returns true while it needs more frames |
-| `draw(pass)` | to draw, in the pass `'shadow'` (depth only) and then `'color'` |
+| `draw(pass)` | to draw, in the pass `'shadow'` (depth only), in `'reflection'` if there is water in the picture (`engine.reflection`, below), and then in `'color'` |
+| `settled()` | optional: draws into the shadow map what never moves, once, and again after `engine.shadowsMoved(true)`; `draw('shadow')` then draws only the rest, on top of it |
 | `overlay(width, height)` | optional: draws what is flat on the screen, after tone mapping |
 | `hover(origin, direction)`, `tap(origin, direction)` | optional: the ray under the pointer or a tap |
 | `press(origin, direction, pointer)`, `drag(…)`, `release(cancelled)` | optional: a scene that is drawn on; a press it takes (`true`) drags in the scene instead of turning the camera, and a second finger lets it go (`release(true)`) |
@@ -289,7 +290,10 @@ comes as a third argument. The scene:
 `lightCount`), what it stands on (`floor`) and what the shadows must cover (`bounds`), `program({ vertex, fragment,
 shadow })`, which puts the shared GLSL of `shaders.js` in front of the scene's own (the uniforms of the frame, the
 material model `shade()`, the soft shadows `shadowAt()`, and `writeColor()` for the HDR target) and makes the
-variant of the shadow pass, and `text`, batches of labels and numbers. `props.js` draws many copies of a mesh in
+variant of the shadow pass, `link(vertex, fragment, samplers)`, a program without all that for what the scene draws into
+textures of its own, `once(paint)`, which calls `paint()` when all these programs are compiled, before the first frame, to
+draw a texture that never changes, and `text`, batches of labels and numbers. (A scene never links a program by itself: the
+worker would stand still until it is compiled, and with it the page's other figures.) `props.js` draws many copies of a mesh in
 one call (markers, arrows, an agent), `lines.js` lines of a given width in CSS pixels, `geometry.js` makes
 the meshes (and `shapes.js` turns profiles on a lathe, sweeps tubes along paths and makes tori and leaves, and
 merges meshes into one, tagging each part with a joint and a material), `figures.js` draws such a mesh as an
