@@ -4,8 +4,9 @@
 # from the registries within days. Security updates, if they are turned on (Settings, Advanced Security), are not
 # delayed. The Check workflow tests every pull request.
 #
-# An update of the npm packages changes the built files too, which Dependabot cannot build: someone adds them to
-# its pull request (see "Checks" in README.md).
+# An update of the npm packages changes the built files too, which Dependabot cannot build: the Rebuild workflow
+# (.github/workflows/rebuild.yml) adds them to its pull request (see "Updates by Dependabot" in README.md). It runs on
+# the branches that begin with dependabot/npm_and_yarn/.
 version: 2
 updates:
   - package-ecosystem: npm
