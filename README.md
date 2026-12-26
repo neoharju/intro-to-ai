@@ -300,6 +300,8 @@ npm run simple -- --extract week3   # the blocks of a page and their fingerprint
 npm run simple -- --check           # stale entries, and lost formulas, links, code or numbers
 ```
 
+After `npm run simple`, run `npm run sync` too: the version in `sw.js` is made from the compiled files as well.
+
 `--extract` and `--check` load the pages in Chromium (see [Checks](#checks)). When the text of a page
 changes, `--check` lists the entries whose original no longer exists; until they are updated, those blocks
 show their original text.
@@ -751,6 +753,7 @@ make the change on the branch of the pull request, build the files there, and co
 npm ci
 npm run build
 npm run simple
+npm run sync
 ```
 
 ## Performance
