@@ -21,13 +21,14 @@
 //
 // The network fades out towards the text on the left (the composite, shaders.js), as the 2D network did.
 import { backingRatio, createPipeline } from './pipeline';
-import { createContext, rendererName } from './gl';
+import { createContext, release } from './gl';
 import { KINDS, buildFormation, kindOf } from './formations';
 import { createBehavior } from './behaviors';
 import { createFlock } from './flock';
 import { HUE, PALETTES } from './palette';
 import { createFrame, createSignals, edgeRows, linkNear, misalignment, packNodes, placeInGroup, setGroup, turnAway } from './scene';
 import { camera, clamp01, createRandom, easeOut, smooth } from './math';
+import { rendererName } from '../renderer-name';
 
 const POOL = 176;
 const SLOT = 240;
@@ -60,17 +61,19 @@ function usable(previous) {
 
 export function createHeroView(post, options) {
   const { canvas, debug, still } = options;
-  const gl = createContext(canvas);
+  const gl = createContext(canvas, options.software);
 
   if (!gl) {
     return null;
   }
 
+  const make = () => createPipeline(gl, CAPACITY, { timing: debug === 'gpu', failed: fail });
   let pipeline;
 
   try {
-    pipeline = createPipeline(gl, CAPACITY, { timing: debug === 'gpu' });
+    pipeline = make();
   } catch (error) {
+    release(gl);
     return null;
   }
 
@@ -825,6 +828,20 @@ export function createHeroView(post, options) {
     }
   }
 
+  // The scene cannot be drawn here after all: a program that the driver does not compile is only noticed now, as they
+  // compile in the background. The page gives another canvas, for the network in 2D. (Not when the context is lost
+  // again: it comes back.)
+  function fail(error) {
+    pipeline = null;
+
+    if (!gl.isContextLost()) {
+      lost = true;
+      release(gl);
+      console.error(error);
+      post({ type: 'canvas' });
+    }
+  }
+
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     lost = true;
@@ -833,14 +850,14 @@ export function createHeroView(post, options) {
 
   canvas.addEventListener('webglcontextrestored', () => {
     try {
-      pipeline = createPipeline(gl, CAPACITY, { timing: debug === 'gpu' });
+      pipeline = make();
       lost = false;
       pipeline.resize(canvas.width, canvas.height, scale);
       slots.forEach(slot => slot.shown && upload(slot));
       options.wake();
       drawStill();
     } catch (error) {
-      pipeline = null;
+      fail(error);
     }
   });
 

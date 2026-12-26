@@ -13,13 +13,14 @@
 // The camera keeps the plane of the formations in register with the page (math.js): the parallax of the pointer
 // moves only what is in front of it and behind it (the dust, the depth of the formations).
 import { backingRatio, createPipeline } from './pipeline';
-import { createContext, rendererName } from './gl';
+import { createContext, release } from './gl';
 import { KINDS, buildFormation } from './formations';
 import { createBehavior } from './behaviors';
 import { createFlock } from './flock';
 import { HUE, PALETTES } from './palette';
 import { createFrame, createSignals, edgeRows, linkNear, misalignment, packNodes, placeInGroup, setGroup, turnAway } from './scene';
 import { camera, createRandom } from './math';
+import { rendererName } from '../renderer-name';
 
 const WEEKS = 7;
 const PER = 26;
@@ -33,17 +34,19 @@ const SPEED = 0.11;
 
 export function createMapView(post, options) {
   const { canvas, still, debug } = options;
-  const gl = createContext(canvas);
+  const gl = createContext(canvas, options.software);
 
   if (!gl) {
     return null;
   }
 
+  const make = () => createPipeline(gl, CAPACITY, { timing: debug === 'gpu', failed: fail });
   let pipeline;
 
   try {
-    pipeline = createPipeline(gl, CAPACITY, { timing: debug === 'gpu' });
+    pipeline = make();
   } catch (error) {
+    release(gl);
     return null;
   }
 
@@ -353,6 +356,18 @@ export function createMapView(post, options) {
     }
   }
 
+  // The map cannot be drawn here after all (hero-view.js): the page shows its plain list.
+  function fail(error) {
+    pipeline = null;
+
+    if (!gl.isContextLost()) {
+      lost = true;
+      release(gl);
+      console.error(error);
+      post({ view: 'map', type: 'fail' });
+    }
+  }
+
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     lost = true;
@@ -361,14 +376,14 @@ export function createMapView(post, options) {
 
   canvas.addEventListener('webglcontextrestored', () => {
     try {
-      pipeline = createPipeline(gl, CAPACITY, { timing: debug === 'gpu' });
+      pipeline = make();
       lost = false;
       pipeline.resize(canvas.width, canvas.height, scale);
       upload();
       options.wake();
       drawStill();
     } catch (error) {
-      pipeline = null;
+      fail(error);
     }
   });
 

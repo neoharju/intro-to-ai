@@ -29,6 +29,7 @@ import { createPost } from './post';
 import { createShadows } from './shadow';
 import { FRAME, FRAME_FLOATS, HEADER, LIGHTING, OUTPUT, SHADOW_FRAGMENT } from './shaders';
 import { createText } from './text';
+import { isSoftware, rendererName } from '../../renderer-name';
 
 // Texture units: post-processing uses 0 and 1, the scenes 2 to 4, the glyph atlas 5, the shadow map 6 and 7.
 const SHADOW_UNITS = { uShadowMap: 6, uShadowDepth: 7 };
@@ -86,6 +87,12 @@ export function createEngine(canvas, options, post) {
   });
 
   if (!gl) {
+    return null;
+  }
+
+  // The browser may have made one all the same.
+  if (!options.software && isSoftware(gl)) {
+    release();
     return null;
   }
 
@@ -606,11 +613,9 @@ export function createEngine(canvas, options, post) {
   }
 
   function report() {
-    const renderer = gl.getExtension('WEBGL_debug_renderer_info');
-
     return {
       id,
-      renderer: renderer ? gl.getParameter(renderer.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+      renderer: rendererName(gl),
       canvas: [canvas.width, canvas.height],
       render: [renderWidth, renderHeight],
       scale,

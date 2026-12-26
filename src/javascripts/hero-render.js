@@ -10,17 +10,19 @@
 // says so and the page shows its plain list. The page and this script talk with messages; those of the course map
 // have view: 'map', the others are the header's:
 //
-//   to here:    init { canvas, still, dark, intro, previous, page, debug }, resize { width, height, ratio, shown },
+//   to here:    init { canvas, still, dark, software, intro, previous, page, debug, flat } (software: WebGL 2 also
+//               without a graphics card, for the checks; flat: in 2D), resize { width, height, ratio, shown },
 //               visible { visible }, theme { dark }, page { address } (the router changes page), skip (the reader
 //               ends the intro), carry { previous } (back to the page from the browser's memory), pointer { x, y }
 //               (-1 to 1 across the window, for the parallax), text { boxes } (the lines of the header's text);
 //               with the debug flag, stats and lose (to test a lost context)
-//   map:        init { canvas, still, dark }, resize { width, height, ratio, slots }, visible { visible },
+//   map:        init { canvas, still, dark, software }, resize { width, height, ratio, slots }, visible { visible },
 //               theme { dark }, focus { index }, pointer { x, y }, park (its page view has ended: it stops, and
 //               gives back the GPU memory of its frames until the next resize)
-//   from here:  ready, intro { at } (the intro has started, at this time since the epoch), mask { on } (2D only: the
-//               CSS mask of the canvas during the intro), state { kind, time, ... } (twice a second, for the next
-//               page); { view: 'map', type: 'ready' | 'fail' }; with debug, { view: 'stats', ... }
+//   from here:  ready, canvas (2D it must be, on another canvas: the page sends init again with one), intro { at }
+//               (the intro has started, at this time since the epoch), mask { on } (2D only: the CSS mask of the
+//               canvas during the intro), state { kind, time, ... } (twice a second, for the next page);
+//               { view: 'map', type: 'ready' | 'fail' }; with debug, { view: 'stats', ... }
 import { createHeroView } from './graphics/hero-view';
 import { createMapView } from './graphics/map-view';
 import { createLoop } from './graphics/loop';
@@ -59,10 +61,19 @@ function createGraphics(post) {
   function toHero(message) {
     if (message.type === 'init') {
       debug = message.debug;
-      hero = createHeroView(post, { ...message, wake });
+
+      if (hero) {
+        loopOf().remove(hero);
+      }
+
+      hero = message.flat ? null : createHeroView(post, { ...message, wake });
 
       if (hero) {
         loopOf().add(hero);
+      } else if (!message.flat && !message.canvas.getContext('2d')) {
+        // It has had a WebGL 2 context, of a software renderer or one whose programs failed, and a canvas keeps the
+        // kind of its first context.
+        post({ type: 'canvas' });
       } else {
         // In 2D: the messages wait (on the page, while its script loads).
         const waiting = [message];

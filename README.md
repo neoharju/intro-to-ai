@@ -275,7 +275,9 @@ returns them; `window.IntroAI.gl.lose()` loses every figure's context and restor
 the recovery (`lose(1e9)`: never). With `introai-gl-mode` set to `page`, the figures are drawn on the page's thread
 instead of the worker, to compare the two under load (for example a long task of 50 ms every 100 ms on the page).
 With `introai-gl-software` set to `1`, they are also drawn where the processor stands in for the graphics card, as on
-the machine that runs the checks.
+the machine that runs the checks, and so are the header and the course map. Without it, such a renderer is refused, and
+the 2D drawings take its place: by the browser (`failIfMajorPerformanceCaveat`), or by its name where the browser
+ignores that option, as Firefox does (`src/javascripts/renderer-name.js`).
 
 ## Simplified English
 
@@ -473,9 +475,9 @@ drawn again for a new page, a new size or a new theme.
 
 The next page carries on from the network: when the reader leaves a page, the nodes and their formation are kept
 for the tab (`sessionStorage`), and a page loaded in full (not by the router) starts where they were and morphs
-into its own formation. Where the canvas cannot have WebGL 2 (no WebGL 2, or only a software renderer), the
-network is the 2D one of before (`hero-2d.js`, loaded only then), and in a browser whose workers cannot draw, the
-renderer runs on the page.
+into its own formation. Where the scene cannot be drawn (no WebGL 2, only a software renderer, or a driver that does
+not compile its programs), the network is the 2D one of before (`hero-2d.js`, loaded only then), and in a browser whose
+workers cannot draw, the renderer runs on the page.
 
 ## The course map
 
@@ -488,9 +490,9 @@ the path lights up to it; a click goes to the week (and the header morphs into i
 weeks are in a row, their titles taking turns below and above it; narrower, in a column, the titles beside them. The
 layout is the page's: the script sends the places of the weeks to the drawing whenever they move.
 
-Until the drawing is there, and where it cannot be (no WebGL 2), the map is a plain list of the weeks, their numbers
-on a line, in the same layout, so nothing moves when the drawing fades in over it. Under reduced motion the drawing
-is a still picture that changes step by step with the focus. The map has a worker of its own (creating a WebGL
+Until the drawing is there, and where it cannot be (as in the header), the map is a plain list of the weeks, their
+numbers on a line, in the same layout, so nothing moves when the drawing fades in over it. Under reduced motion the
+drawing is a still picture that changes step by step with the focus. The map has a worker of its own (creating a WebGL
 context, and destroying one, keeps the browser's GPU process busy, and the header's frames would wait for it), made
 the first time the front page is shown, after the intro of the header: when the reader leaves the front page,
 everything its page view set up ends and the GPU memory of its frames is given back, and when the front page comes

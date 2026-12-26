@@ -23,7 +23,7 @@ export function backingRatio(width, height, ratio) {
   return Math.min(ratio, Math.sqrt(MOST_PIXELS / Math.max(1, width * height)));
 }
 
-export function createPipeline(gl, capacity, { timing = false } = {}) {
+export function createPipeline(gl, capacity, { timing = false, failed } = {}) {
   const float = Boolean(gl.getExtension('EXT_color_buffer_float'));
   const timer = timing ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
@@ -213,9 +213,14 @@ export function createPipeline(gl, capacity, { timing = false } = {}) {
     timed = 0;
   }
 
-  // Whether every program has compiled (without waiting for the driver).
+  // Whether every program has compiled (without waiting for the driver). If one cannot be, `failed` gets the error.
   function ready() {
-    compiled = compiled || programs.every(p => p.ready());
+    try {
+      compiled = compiled || programs.every(p => p.ready());
+    } catch (error) {
+      failed(error);
+    }
+
     return compiled;
   }
 
