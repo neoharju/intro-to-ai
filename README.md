@@ -350,11 +350,11 @@ are highlighted in advance too, with the same highlight.js settings (`src/javasc
 and the published pages no longer load `katex.js` (77 kB compressed) and `highlight.js` (12 kB); only the
 practice quiz, which typesets its questions in the browser, keeps KaTeX.
 
-On every push, `.github/workflows/pages.yml` runs the checks, builds `_site/` when they pass, and publishes it once
-GitHub Pages is set to publish from the workflow: in the repository's Settings, Pages, set Source to "GitHub Actions"
-(once). Until then GitHub Pages publishes the branch as it is, the formulas are typeset in the browser as before, and
-the workflow only builds the site, which still fails if a formula cannot be typeset. The checks also load the built
-site.
+On every push, `.github/workflows/pages.yml` runs the checks. One of them builds `_site/` and loads every page of it, and
+when all of them pass, that very copy is published, once GitHub Pages is set to publish from the workflow: in the
+repository's Settings, Pages, set Source to "GitHub Actions" (once). Until then GitHub Pages publishes the branch as it
+is, the formulas are typeset in the browser as before, and the workflow only checks the site, which still fails if a
+formula cannot be typeset.
 
 ## Colour themes
 
@@ -666,7 +666,8 @@ npm run starter
 ## Checks
 
 Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions; on a push it is the first part of
-`.github/workflows/pages.yml`, which publishes the site only if every check passes:
+`.github/workflows/pages.yml`, which publishes the site only if every check passes. Three jobs run side by side: one for
+the repository as it is, one for the site with its formulas typeset in advance, and one for the Docker image.
 
 - `npm run build` and `npm run simple` must leave the repository unchanged: the committed assets, shared
   parts, dates and `weekN/simple.json` are what the sources build;
@@ -678,6 +679,8 @@ Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions
   duplicate ids, links to pages, files or anchors that do not exist, pages wider than the phone, a header or a course
   map that does not follow the setting for reduced motion, an index of the search that does not match the pages, and a
   service worker that does not install or does not show a page again without a connection;
+- the site with its formulas typeset in advance (`npm run prerender`) is built, and goes through the budgets and the page
+  check as well (`npm run budgets -- --root=_site`, `npm run check -- --root=_site`);
 - the image of the `Dockerfile` is built and started, and the same page check loads every page from it, under the
   headers of `docker/nginx.conf` (`npm run check -- --url=http://localhost:4567/`), so that a file that the image
   lacks is noticed.
@@ -690,7 +693,9 @@ npx playwright install chromium
 npm run check
 ```
 
-`CHROMIUM_PATH=/path/to/chromium npm run check` uses a Chromium that is already installed.
+`CHROMIUM_PATH=/path/to/chromium npm run check` uses a Chromium that is already installed. The page check does up to four
+of its parts at a time, each in a browser of its own; `npm run check -- --jobs=1` does one after another, on a computer
+that has other things to do.
 
 Every Monday, `.github/workflows/links.yml` asks every link to another site whether it still answers
 (`npm run links`, `scripts/check-links.mjs`). If a link is broken (404, 410, a name that does not resolve,
