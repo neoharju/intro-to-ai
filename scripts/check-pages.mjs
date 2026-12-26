@@ -11,6 +11,8 @@
 //     visited in turn from the first one without leaving the document, and must then have its title, its
 //     header, its figures and formulas, no duplicate ids and no errors, under the same navigation bar and
 //     header animation;
+//   - a header or a course map that does not follow the reader's setting for reduced motion when it changes while the
+//     page is open;
 //   - an index of the search (search.json, which scripts/sync.mjs makes outside the browser) that is not what the
 //     browser reads in the pages, or a search that does not lead to what it found;
 //   - a service worker (src/sw.js) that does not install, because a file of its shell is missing, or that does not
@@ -411,6 +413,55 @@ for (const [page, result] of results) {
   }
 
   await context.close();
+}
+
+// Reduced motion, turned off and on again while the page is open: the header and the course map set off, and stop. (They
+// are drawn in WebGL on the desktop; on the phone the header is the network in 2D: see open().)
+{
+  const problems = [];
+
+  for (const [view, viewport, parts] of [['desktop', DESKTOP, { header: '.page-hero__canvas', 'course map': '.course-map__canvas' }],
+    ['phone', PHONE, { header: '.page-hero__canvas' }]]) {
+    const opened = await open('index.html', { viewport });
+    const { tab } = opened;
+
+    // Whether a part comes to move or to rest in time: three pictures of it in a row that all differ (one alone may be a
+    // still picture that has just been drawn), or that are all the same.
+    const comes = async (part, moving) => {
+      let last = null;
+      let run = 0;
+
+      for (const end = Date.now() + 15000; run < 2 && Date.now() < end;) {
+        const picture = await tab.locator(part).screenshot();
+
+        run = last && picture.equals(last) !== moving ? run + 1 : 0;
+        last = picture;
+        await tab.waitForTimeout(300);
+      }
+
+      return run === 2;
+    };
+
+    for (const reducedMotion of ['reduce', 'no-preference', 'reduce']) {
+      await tab.emulateMedia({ reducedMotion });
+
+      for (const [name, part] of Object.entries(parts)) {
+        if (!await comes(part, reducedMotion !== 'reduce').catch(() => false)) {
+          problems.push(`the ${name} ${reducedMotion === 'reduce' ? 'moves under reduced motion' : 'stays still when reduced motion is turned off'} (${view})`);
+        }
+      }
+    }
+
+    problems.push(...opened.problems);
+    await opened.context.close();
+  }
+
+  console.log(`${problems.length ? '✗' : '✓'} reduced motion, turned off and on`);
+  problems.forEach(problem => console.log(`    ${problem}`));
+
+  if (problems.length) {
+    failures.push('reduced motion');
+  }
 }
 
 // The search. Its code reads the index both ways here: from search.json, and from the pages, as it does when that file

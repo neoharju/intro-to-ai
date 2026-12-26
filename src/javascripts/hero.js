@@ -7,8 +7,8 @@
 // canvas, whether the header is on screen, the colour theme, the page it is on (each page has its formation, and a
 // change of page morphs one into the next), the pointer (parallax) and the end of the intro, and keeps the network
 // for the next page: when the reader leaves a page, the nodes and their formation are kept for this tab
-// (sessionStorage), and the next page carries on from them. The network stays still when the reader prefers reduced
-// motion.
+// (sessionStorage), and the next page carries on from them. The network stays still while the reader prefers reduced
+// motion, also when that changes while the page is open.
 //
 // On the first page of a visit (no network to carry on from), from its top, the network opens with the intro: this
 // script marks it on <html> (hero-intro), and the text of the header comes in with it (hero-text.js, _hero.scss).
@@ -36,8 +36,9 @@ function saved() {
 
 function mountHero(hero) {
   const root = document.documentElement;
-  const still = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const previous = still ? null : saved();
+  const motion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : {};
+  const isStill = () => Boolean(motion.matches);
+  const previous = isStill() ? null : saved();
   const navigation = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
   const dark = () => root.getAttribute('data-theme') === 'dark';
   // For measuring and testing only (sessionStorage 'introai-graphics-debug': "1" for the frames, "gpu" for GPU times
@@ -53,7 +54,7 @@ function mountHero(hero) {
   let send = message => queue.push(message);
   let hand = null;
 
-  if (!still && !previous && !window.location.hash && !document.hidden && !root.hasAttribute('data-zen')
+  if (!isStill() && !previous && !window.location.hash && !document.hidden && !root.hasAttribute('data-zen')
     && !(navigation && navigation.type === 'back_forward')) {
     root.classList.add('hero-intro');
   }
@@ -102,7 +103,7 @@ function mountHero(hero) {
   }
 
   const init = flat => ({
-    type: 'init', still, dark: dark(), software: stored('introai-gl-software', 'localStorage') === '1',
+    type: 'init', still: isStill(), dark: dark(), software: stored('introai-gl-software', 'localStorage') === '1',
     intro: root.classList.contains('hero-intro'), previous, page: window.location.href, debug, flat,
   });
   const pending = () => {
@@ -233,6 +234,10 @@ function mountHero(hero) {
   document.addEventListener('visibilitychange', show);
   document.addEventListener('introai:themechange', () => send({ type: 'theme', dark: dark() }));
 
+  if (motion.addEventListener) {
+    motion.addEventListener('change', () => send({ type: 'motion', still: isStill() }));
+  }
+
   // The intro gives way to the reader at once: a click, a key, the wheel or a touch ends it.
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(type => window.addEventListener(type, () => send({ type: 'skip' }),
     { once: true, passive: true, capture: true }));
@@ -241,13 +246,11 @@ function mountHero(hero) {
   document.addEventListener('introai:pagechange', event => send({ type: 'page', address: event.detail.address }));
 
   // The parallax: where a mouse or a pen is over the window, while the header is seen (a touch has no hover).
-  if (!still) {
-    window.addEventListener('pointermove', event => {
-      if (visible && event.pointerType !== 'touch') {
-        send({ type: 'pointer', x: event.clientX / window.innerWidth * 2 - 1, y: event.clientY / window.innerHeight * 2 - 1 });
-      }
-    }, { passive: true });
-  }
+  window.addEventListener('pointermove', event => {
+    if (visible && !isStill() && event.pointerType !== 'touch') {
+      send({ type: 'pointer', x: event.clientX / window.innerWidth * 2 - 1, y: event.clientY / window.innerHeight * 2 - 1 });
+    }
+  }, { passive: true });
 
   // Leaving the page (a link, the history, a reload): the next page carries on from here. When the header
   // is off screen, the header of the next page does not morph from it (_hero.scss).
@@ -271,7 +274,7 @@ function mountHero(hero) {
 
   // Back to this page from the browser's memory (the back button): carry on from the page that was left.
   window.addEventListener('pageshow', event => {
-    if (event.persisted && !still) {
+    if (event.persisted && !isStill()) {
       send({ type: 'carry', previous: saved() });
     }
   });

@@ -236,6 +236,11 @@ export function prefersReducedMotion() {
   return reducedMotion.matches;
 }
 
+// Calls `listener` with the new value when the setting changes while the page is shown.
+export function onReducedMotion(listener) {
+  reducedMotion.addEventListener('change', () => listener(reducedMotion.matches), { signal: pageSignal() });
+}
+
 let idCounter = 0;
 
 export function uid(prefix = 'vz') {

@@ -471,7 +471,8 @@ energy kept), streaks behind fast nodes, bloom down and up a chain of half-size 
 atmosphere, film grain and a vignette. In the light theme the same scene is ink on paper instead of light: its
 values are the absorbance of inks, which mix as on paper, so lines darken where they cross and the bloom becomes a
 soft wash of colour. Under reduced motion it is a still picture of the formation (signals stopped on their edges),
-drawn again for a new page, a new size or a new theme.
+drawn again for a new page, a new size or a new theme. The setting is followed while the page is open: turned on, the
+scene stops in that picture, and turned off, it sets off from it.
 
 The next page carries on from the network: when the reader leaves a page, the nodes and their formation are kept
 for the tab (`sessionStorage`), and a page loaded in full (not by the router) starts where they were and morphs
@@ -534,7 +535,8 @@ themselves, the 1000 people of the Bayes figure change colour in a sweep across 
 information gain glides to the next split, the arcs of the attention figure morph to a new query token, the curve
 of the positional encoding morphs from one dimension to the next, and the numbers of the read-outs count to their
 new values (`stat`; values that change continuously, during a played run or while a slider is dragged, are shown
-exactly at once). With reduced motion, every figure jumps to its new state.
+exactly at once). With reduced motion, also when it is turned on while the page is open, every figure jumps to its new
+state.
 
 The canvases are drawn at the screen's pixel ratio, up to 2, and again when the browser has emptied them (the graphics
 card was reset). Markers and dots are drawn from small pictures made
@@ -673,9 +675,9 @@ Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions
 - `npm run check` (`scripts/check-pages.mjs`) loads every page in Chromium, on a desktop and at phone width
   (390 px), with the simplified English off and on. It fails on errors in the console, uncaught
   exceptions, requests that the Content-Security-Policy blocks, formulas that KaTeX cannot typeset,
-  duplicate ids, links to pages, files or anchors that do not exist, pages wider than the phone, an index of the
-  search that does not match the pages, and a service worker that does not install or does not show a page again
-  without a connection;
+  duplicate ids, links to pages, files or anchors that do not exist, pages wider than the phone, a header or a course
+  map that does not follow the setting for reduced motion, an index of the search that does not match the pages, and a
+  service worker that does not install or does not show a page again without a connection;
 - the image of the `Dockerfile` is built and started, and the same page check loads every page from it, under the
   headers of `docker/nginx.conf` (`npm run check -- --url=http://localhost:4567/`), so that a file that the image
   lacks is noticed.

@@ -1,5 +1,5 @@
 import {
-  COLORS, button, createCanvas, createLoop, createRandom, el, fmt, frame, playButton,
+  COLORS, button, createCanvas, createLoop, createRandom, el, fmt, frame, onReducedMotion, playButton,
   prefersReducedMotion, slider, stat,
 } from './lib';
 import { MAX_FORCE, MAX_SPEED, MIN_SPEED, SEPARATION_RADIUS } from './boids-rules';
@@ -217,8 +217,14 @@ export default function mountBoids(figure) {
 
   // --- Start ---------------------------------------------------------------------------------------------------------
 
-  // The flock flies on its own unless the reader prefers reduced motion.
+  // The flock flies on its own unless the reader prefers reduced motion, and stops when they turn that on.
   const flying = !prefersReducedMotion();
+
+  onReducedMotion(reduced => {
+    if (reduced) {
+      loop.stop();
+    }
+  });
 
   scene = mountScene(stage, {
     scene: 'boids',
