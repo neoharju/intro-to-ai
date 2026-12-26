@@ -22,7 +22,7 @@ import { along, createHair, dye, growCoat, LEAST } from './hair';
 import { linearRgb } from './math';
 import { noise, sculpt } from './sculpt';
 import { lathe } from './shapes';
-import { MIRRORS, UNDERCOAT } from './skins';
+import { MIRRORS, UNDERCOAT, cornea } from './skins';
 
 // How many wisps the coat has at its finest, for which the widths and densities below are meant.
 const WISPS = 96000;
@@ -542,7 +542,7 @@ function style([x, y, z], n, bone, material) {
 }
 
 // The skin beneath: the coat between the wisps, in streaks; wet eyes with their irises, a wet nose, the mouth.
-const SKIN = `${UNDERCOAT}${MIRRORS}
+const SKIN = `${UNDERCOAT}${MIRRORS}${cornea(EYE.axis(1), EYE.slant, 0.74, 0.64)}
 // How far a point of the nose is from the black of a nostril: under 0 within it. The nostril is round, with a slit that
 // curls out and up to the edge of the nose.
 float nostril(vec3 at) {
@@ -559,7 +559,7 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
   if (vMaterial == 0 || vMaterial == 11) {
     undercoat(colour, detailed, relief);
   } else if (vMaterial == 3) {
-    vec2 e = vSkin.xy;
+    vec2 e = irisAt(normalize(uCamera.xyz - vWorld));
     float r = length(e);
     vec2 ray = e / max(r, 1e-4);
     float fibres = noise3(vec3(ray * 9.0, r * 2.0)) * 0.6 + noise3(vec3(ray * 23.0, r * 5.0)) * 0.4;
@@ -569,7 +569,7 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     vec3 iris = colour.rgb * (0.62 + 0.7 * fibres) * (1.0 - 0.8 * smoothstep(0.48, 0.64, r)) * mix(1.6, 0.16, smoothstep(-0.25, 0.5, e.y));
 
     iris *= smoothstep(0.18, 0.235, r);
-    colour.rgb = mix(iris, vec3(0.018, 0.013, 0.011), smoothstep(0.61, 0.67, r));
+    colour.rgb = mix(iris, vec3(0.018, 0.013, 0.011), smoothstep(0.61, 0.67, length(vSkin.xy)));
   } else if (vMaterial == 2) {
     // The pebbled leather of the nose.
     detailed.x = noise3(vLocal * 750.0) * (1.0 - smoothstep(0.12, 0.4, length(fwidth(vLocal)) * 750.0));

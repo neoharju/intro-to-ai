@@ -65,11 +65,12 @@ const WEEK_LIMITS = { 7: 18 * KB };
 const CHUNKS = 12 * KB;
 // The scenes of the 3D figures and the engine's code they share with worker.js (javascripts/gl/chunks/), each loaded
 // in the worker when its figure is built, never part of a first visit. About half of it is the river crossing of Week 1
-// (scenes/river.js: 74 kB): the water's simulation, reflection, refraction and caustics, the banks with their oaks,
-// meadow and stones, the coats of hair, and the characters' moves, from stepping into the boat to a losing meal. The others
-// take 4 to 9 kB each with their shaders: the search of Week 1, Week 3's logistic regression, Week 4's network, Week 6's
-// Q-learning, boids and dead reckoning, the race and the model collapse of Week 7. Lowered from 172 kB: the river's
-// characters are sculpted when the site is built, not in the reader's browser (scripts/models.mjs).
+// (scenes/river.js: 83 kB): the water's simulation, reflection, refraction and caustics, the mist and its light, the
+// banks with their oaks, meadow and stones, the coats of hair, and the characters' moves, from stepping into the boat to
+// a losing meal. The others take 4 to 9 kB each with their shaders: the search of Week 1, Week 3's logistic regression,
+// Week 4's network, Week 6's Q-learning, boids and dead reckoning, the race and the model collapse of Week 7. Lowered
+// from 172 kB: the river's characters are sculpted when the site is built, not in the reader's browser
+// (scripts/models.mjs), and the shaders are sent without their comments (scripts/shaders.mjs).
 const GL_CHUNKS = 160 * KB;
 // What that makes (javascripts/models/): the wolf, the goat, the cabbage and the farmer, their meshes, their hair's roots
 // and the shade of their creases, packed; about 620 kB in all, sent as they are, since they do not compress further.

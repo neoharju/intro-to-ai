@@ -150,6 +150,7 @@ uniform float uWind;
 uniform float uWide;
 out vec3 vColor;
 out float vAcross;
+out float vThere;
 ${SKY}${land}${SWARD}${RANDOM}
 void main() {
   float t = aPosition.y;
@@ -214,7 +215,8 @@ void main() {
     color += albedo / 3.14159 * uPoint[2 * i + 1].rgb * (0.5 + 0.5 * dot(soft, to) / sqrt(d2)) * window * window / (d2 + 1.0);
   }
 
-  vColor = mix(uFog.rgb, mix(uFog.rgb, color, exp(-uFog.w * length(uCamera.xyz - p))), edgeFade(foot));
+  vColor = mix(uFog.rgb, color, exp(-uFog.w * length(uCamera.xyz - p)));
+  vThere = edgeFade(foot);
   vAcross = aPosition.x;
   gl_Position = uViewProj * vec4(p, 1.0);
 }
@@ -224,9 +226,10 @@ void main() {
 const BLADE_FRAGMENT = `
 in vec3 vColor;
 in float vAcross;
+in float vThere;
 
 void main() {
-  writeColor(vColor * (1.0 + 0.14 * (smoothstep(0.35, 0.0, abs(vAcross)) - 0.4) * (1.0 - smoothstep(0.3, 1.0, fwidth(vAcross)))), 1.0);
+  writeFading(vColor * (1.0 + 0.14 * (smoothstep(0.35, 0.0, abs(vAcross)) - 0.4) * (1.0 - smoothstep(0.3, 1.0, fwidth(vAcross)))), vThere, 1.0);
 }
 `;
 

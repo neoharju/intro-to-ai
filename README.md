@@ -133,7 +133,8 @@ deviations (from the covariance of the six positions) grows while they drive bli
 fix, where the lead rover flashes a beacon with a line to the corner it aims for, and red lines join where each
 stopped to the start. Every control, read-out and explanation of their 2D versions is kept, and the 2D drawing stays
 as their fallback. Their engine is in `src/javascripts/viz/gl/`, WebGL 2 written for the site
-without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`.
+without a library, built into `javascripts/gl/` by its own entry in `scripts/build.mjs`, which leaves out the comments
+and the indentation of the shaders (`scripts/shaders.mjs`).
 
 **Where each part runs.**
 
@@ -165,16 +166,18 @@ without a library, built into `javascripts/gl/` by its own entry in `scripts/bui
 
 **The frame.** The scene is drawn into a multisampled HDR target (RGBA16F, 4 samples) with a physically based
 material for diagrams: a GGX specular lobe on a soft diffuse. It is lit by a key light with soft shadows (a
-1024 x 1024 shadow map with percentage-closer soft shadows, drawn again only when something in it has moved), up to
-four point lights (the glow of the goal, the pit and the agent), and a studio environment of five spherical
-Gaussians, whose specular light has closed forms for any roughness (the split-sum approximation without a cubemap)
-and whose diffuse light is projected once onto nine spherical harmonics. The floor is the colour of the figure's
-stage, so the scene stands on the page: the tone curve is run backwards on the CPU to find the light that comes
-out as exactly that colour, which only shadows darken. Then bloom (a chain of 13-tap downsamples, the first with
-Karis's weights, and tent upsamples), AgX tone mapping and dithering. Labels and numbers are drawn from a
-signed-distance-field atlas that the worker makes from the site's Inter (loaded with `FontFace`), so they stay
-sharp at any size and angle. The light theme is a high-key white studio with soft grey shadows and little glow;
-the dark theme a low-key one with a blue rim light, a pool of light on the floor and glowing emissive parts.
+1024 x 1024 shadow map with percentage-closer soft shadows, drawn again only when something in it has moved; the four
+pixels of a quad turn their samples to different angles and share what they find through the screen-space
+derivatives, which takes the grain out of wide penumbras without more samples), up to four point lights (the glow of
+the goal, the pit and the agent), and a studio environment of five spherical Gaussians, whose specular light has
+closed forms for any roughness (the split-sum approximation without a cubemap) and whose diffuse light is projected
+once onto nine spherical harmonics. The floor is the colour of the figure's stage, so the scene stands on the page:
+the tone curve is run backwards on the CPU to find the light that comes out as exactly that colour, which only
+shadows darken. Then bloom (a chain of 13-tap downsamples, the first with Karis's weights, and tent upsamples), AgX
+tone mapping and dithering. Labels and numbers are drawn from a signed-distance-field atlas that the worker makes
+from the site's Inter (loaded with `FontFace`), so they stay sharp at any size and angle. The light theme is a
+high-key white studio with soft grey shadows and little glow; the dark theme a low-key one with a blue rim light, a
+pool of light on the floor and glowing emissive parts.
 
 **What keeps frames cheap.** A frame is drawn only when something changed (the camera moves or sways, a
 simulation runs, the size or the theme changed), never sooner than 9.2 ms after the last one (the header's rule:
@@ -270,7 +273,8 @@ joy; arms and legs that reach by inverse kinematics), `pace.js` does long work a
 values on critically damped springs, as `createSpring` of `viz/lib.js` does on the page.
 A scene with water sets `engine.reflection` to the height of its plane, and the engine draws the scene again before its colour pass, mirrored
 in that plane and clipped to what lies above it (an oblique near plane), at half the resolution, into a texture that
-the water samples at its own pixels.
+the water samples at its own pixels. A scene with mist sets `engine.mist` (`mist.js`): then every program of the scene that ends in
+`writeColor()` stands in it, and `writeFading()` lets the edges of what it stands on dissolve in it.
 
 **Measuring.** With `introai-gl-debug` set to `1` in `localStorage`, each renderer records the intervals between
 its frames, its CPU and GPU times (timer queries) and its draw calls, and `await window.IntroAI.gl.report()`
@@ -288,12 +292,14 @@ animals and the man are sculpted (`sculpt.js`, `clay.js`): ellipsoids, rounded b
 smooth body with a smooth minimum, as clay is worked, a bone melting only into the bone it is joined to, carved where they
 need it, painted with soft, ragged edges, and turned into a mesh by surface nets, the heads and the hands on finer grids
 than the bodies. Their skeletons bend at the knee, the stifle, the hock and the elbow. Their eyes are wet balls between
-lids; the wolf has a tongue and teeth, the goat a bar of a pupil, ringed horns, a thin beard and cloven hooves. The
-farmer's shirt and dungarees are sculpted loose and then drape over him in a small simulation of cloth (`cloth.js`:
-position-based dynamics), so that they buckle into folds where real clothes have too much length; what is sewn or buttoned
-on lies on them. The cabbage is wrapped leaf by leaf; its veins are grown as a leaf grows them and painted once on the GPU
-(`venation.js`), and it can be eaten down to the stump. Every model is shaded by how much of the sky each of its points
-sees (`occlusion.js`).
+lids, and the iris lies behind the cornea as in life: the ray from the reader's eye is refracted there and followed to it
+(`cornea` in `skins.js`). The wolf has a tongue and teeth, the goat a bar of a pupil, ringed horns, a thin beard and
+cloven hooves. Light goes some millimetres through the farmer's skin, so that his ears and his nose glow at the edge of
+their shade and his neck does not. His shirt and dungarees are sculpted loose and then drape over him in a small
+simulation of cloth (`cloth.js`: position-based dynamics), so that they buckle into folds where real clothes have too much
+length; what is sewn or buttoned on lies on them. The cabbage is wrapped leaf by leaf; its veins are grown as a leaf grows
+them and painted once on the GPU (`venation.js`), and it can be eaten down to the stump. Every model is shaded by how much
+of the sky each of its points sees (`occlusion.js`).
 
 **Their hair** (`hair.js`). The coats of the wolf and the goat, and the farmer's hair and beard, are thousands of curved
 strips, each a wisp of nine hairs, drawn in one instanced call: an undercoat, and over it guard hairs, the wolf's pale along
@@ -323,10 +329,19 @@ The ground fades into the page at its edges.
 textures in turn), carried downstream and reflected at the shores, which the boat, the oars, those who board, a leaping
 fish and the reader's pointer (moved over the water, or a tap) disturb, leaving foam. The scene is reflected in it (drawn
 again, mirrored in the water's plane, the waves bending the image), and the bed is seen through it (the refracted ray
-marched against the riverbed's heightmap), lit by caustics that a second pass computes from the simulated surface each frame
-(Evan Wallace's method: each cell of a fine grid of the surface lands on the bed brighter as it lands smaller) and shadowed
-by the boat. The water absorbs red first, so that the bed turns green and dark with depth, and Fresnel's law weighs the
-reflection against what is seen through.
+marched against the riverbed's heightmap), lit by caustics that a second pass computes from the simulated surface each
+frame (Evan Wallace's method: each cell of a fine grid of the surface lands on the bed brighter as it lands smaller) and
+shadowed by the boat. In the same way the light that the waves mirror is followed up to the side of the boat
+(`glimmer.js`), where a net of it dances over the planks. The water absorbs red first, so that the bed turns green and
+dark with depth, and Fresnel's law weighs the reflection against what is seen through.
+
+**The mist** (`mist.js`) lies over the far end of the river and between the trees, and the light falls through it in
+shafts. How much of the light comes as far as each place is worked out once, into a texture of three dimensions, from a
+depth map of the trees; the mist itself drifts, and is added up in each frame along the reader's rays in a second such
+texture that fills the camera's view (a froxel grid of 160 × 96 × 56, the law of Beer and Lambert integrated within each
+cell, seven cells filled by one draw into several targets). Every surface looks itself up there at its own distance.
+Nothing in it is random, so nothing has to be averaged over frames, and a picture that stands still is right at once.
+Where the driver cannot draw to float textures there is no mist.
 
 **What they do.** They idle while they wait (the wolf pants and wags, the goat chews) and move at the pace of the real
 things, on their feet: where each foot will stand is planned before they set out, on whatever the ground is like there,
@@ -744,8 +759,9 @@ Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions
 - `npm run budgets`: every script and stylesheet is within its size budget (see "Performance");
 - `npm run check` (`scripts/check-pages.mjs`) loads every page in Chromium, on a desktop and at phone width
   (390 px), with the simplified English off and on. It fails on errors in the console, uncaught
-  exceptions, requests that the Content-Security-Policy blocks, formulas that KaTeX cannot typeset,
-  duplicate ids, links to pages, files or anchors that do not exist, and pages wider than the phone.
+  exceptions, requests that the Content-Security-Policy blocks, 3D figures whose shaders do not compile,
+  formulas that KaTeX cannot typeset, duplicate ids, links to pages, files or anchors that do not exist,
+  and pages wider than the phone.
 
 To run the page checks locally:
 

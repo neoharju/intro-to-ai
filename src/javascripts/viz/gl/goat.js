@@ -19,7 +19,7 @@ import { along, createHair, dye, growCoat, LEAST } from './hair';
 import { cellsOf, openness } from './occlusion';
 import { noise, sculpt } from './sculpt';
 import { loft } from './shapes';
-import { MIRRORS, UNDERCOAT } from './skins';
+import { MIRRORS, UNDERCOAT, cornea } from './skins';
 
 const TAU = 2 * Math.PI;
 // How many wisps the coat has at its finest, for which the widths and densities below are meant.
@@ -477,7 +477,7 @@ function style(p, n, bone, material) {
   return s;
 }
 
-const SKIN = `${UNDERCOAT}${MIRRORS}
+const SKIN = `${UNDERCOAT}${MIRRORS}${cornea(EYE.axis(1), EYE.slant, 0.66, 0.76)}
 // How bare the skin is here, and moist: the nose, the lips, the lids (the style's fourth number, below nought).
 float bareness() {
   return vMaterial == 0 || vMaterial == 11 ? smoothstep(0.0, 1.0, -vSkin.w) : 0.0;
@@ -514,7 +514,7 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
   } else if (vMaterial == 3) {
     // The eye: amber, its fibres running to the bar of the pupil, darker towards its edge; round it the ball is brown. Lit
     // from above through the cornea, so brightest in its lower half, and in the shade of the lid at its top.
-    vec2 e = vSkin.xy;
+    vec2 e = irisAt(normalize(uCamera.xyz - vWorld));
     float r = length(e / vec2(1.0, 0.9));
     vec2 q = max(abs(e) - vec2(0.31, 0.06), 0.0);
     float bar = length(q) - 0.105;
@@ -524,7 +524,7 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
 
     iris *= (1.0 - 0.85 * smoothstep(0.6, 0.76, r)) * mix(1.5, 0.22, smoothstep(-0.25, 0.46, e.y));
     iris *= smoothstep(-0.012, 0.03, bar);
-    colour.rgb *= mix(iris, vec3(0.05, 0.026, 0.018), smoothstep(0.72, 0.8, r)) + vec3(0.003, 0.004, 0.007);
+    colour.rgb *= mix(iris, vec3(0.05, 0.026, 0.018), smoothstep(0.72, 0.8, length(vSkin.xy / vec2(1.0, 0.9)))) + vec3(0.003, 0.004, 0.007);
   } else if (vMaterial == 4) {
     // The horns: pale tan and mottled with brown, in fine worn ridges across them, broken here and there and brown in their
     // grooves, with a dark ring for each winter; smooth and the colour of honey towards the tip.

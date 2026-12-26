@@ -39,6 +39,18 @@ function hullPoint(u, phi, inset) {
   return [length * u, s - (s - k) * Math.sin(phi) ** 1.5, b * Math.cos(phi)];
 }
 
+// The same in GLSL: hullSide(p), the half-breadth of its outside p.x metres along it and p.y above the waterline.
+export const HULL_SIDE = `
+float hullSide(vec2 p) {
+  float u = clamp(p.x / ${HULL.length.toFixed(4)}, -1.0, 1.0);
+  float sheer = ${HULL.sheer.toFixed(4)} + ${HULL.rise.toFixed(4)} * u * u;
+  float keel = ${HULL.keel.toFixed(4)} * (1.0 - ${HULL.rocker.toFixed(4)} * u * u);
+  float down = pow(clamp((sheer - p.y) / (sheer - keel), 0.0, 1.0), 1.3333);
+
+  return ${HULL.beam.toFixed(4)} * pow(max(0.0, 1.0 - pow(abs(u), 2.4)), 0.62) * sqrt(max(0.0, 1.0 - down));
+}
+`;
+
 // The half-beam of the inside of the hull at the gunwale, at x (metres).
 export function innerBeam(x) {
   return Math.max(0, hullBeam(x / HULL.length) - HULL.thickness);
