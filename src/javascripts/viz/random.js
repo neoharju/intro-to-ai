@@ -1,7 +1,6 @@
-// Seeded pseudo-random numbers (mulberry32) for the code that also runs in the worker of the 3D figures
-// (viz/gl/), which has no DOM: lib.js reads the colour tokens of the page when it is loaded, so a worker cannot
-// import it. This is the same generator as createRandom in lib.js, so a figure draws the same "random" data
-// whichever of the two it uses.
+// Seeded pseudo-random numbers (mulberry32), the same for a figure on the page and in a worker. The figures on the page
+// have them from lib.js; what also runs in a worker imports them from here, because lib.js reads the colour tokens of the
+// page when it is loaded, and a worker has no page.
 export function createRandom(seed = 1) {
   let state = seed >>> 0;
 

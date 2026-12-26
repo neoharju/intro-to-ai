@@ -7,21 +7,20 @@
 import WEEKS from './quiz/questions.json';
 import EXAM from './quiz/exam.json';
 import { definePageScript, pageSignal } from './page';
+import { MIX_LENGTH, idsOf, quizHome } from './quiz-home.js';
 import { navOffset, prefersReducedMotion } from './utils';
 import { el } from './viz/lib';
 
 const STORAGE_KEY = 'introai-quiz-v1';
-const MIX_LENGTH = 20;
 const KEYS = ['A', 'B', 'C', 'D'];
 
-// Every question with a stable id: "3-7" is question 7 of week 3, "exam-2" question 2 of the sample exam
-// (whose questions name the week they test).
-const QUESTIONS = WEEKS.flatMap(week => week.questions.map((question, index) => ({
-  ...question,
-  id: `${week.week}-${index + 1}`,
-  week: week.week,
-}))).concat(EXAM.questions.map((question, index) => ({ ...question, id: `exam-${index + 1}`, exam: true })));
-const EXAM_IDS = EXAM.questions.map((question, index) => `exam-${index + 1}`);
+// Every question with its id (the questions of the sample exam name the week they test).
+const EXAM_IDS = idsOf(EXAM);
+const QUESTIONS = WEEKS.flatMap(week => {
+  const ids = idsOf(week);
+
+  return week.questions.map((question, index) => ({ ...question, id: ids[index], week: week.week }));
+}).concat(EXAM.questions.map((question, index) => ({ ...question, id: EXAM_IDS[index], exam: true })));
 // A run through the sample exam (run.week holds a week's number, null for a mixed bag, or this).
 const EXAM_RUN = 'exam';
 
@@ -72,6 +71,13 @@ function html(tag, props, markup) {
   return node;
 }
 
+// The nodes of a description (markup.js, whose own toNode is for main.js: here el makes them).
+function nodeOf(description) {
+  const [tag, props, ...children] = description;
+
+  return el(tag, props, children.map(child => (Array.isArray(child) ? nodeOf(child) : child)));
+}
+
 function typeset(node) {
   if (window.IntroAI && window.IntroAI.math) {
     window.IntroAI.math.typeset(node);
@@ -91,62 +97,18 @@ export default function mountQuiz(root) {
   function showHome() {
     run = null;
 
-    const correct = ids => ids.filter(id => results[id] === true).length;
-    const total = correct(QUESTIONS.map(q => q.id));
-
-    const decks = WEEKS.map(week => {
-      const ids = week.questions.map((q, index) => `${week.week}-${index + 1}`);
-      const score = correct(ids);
-      const answered = ids.filter(id => id in results).length;
-
-      // The id makes quiz/#week-3 an anchor of the page too (route() below opens that week).
-      return el('li', { id: `week-${week.week}` },
-        el('button', { type: 'button', class: 'quiz-deck', onClick: () => startWeek(week.week) },
-          el('span', { class: 'quiz-deck__week', text: `Week ${week.week}` }),
-          el('span', { class: 'quiz-deck__title', text: week.title }),
-          el('span', { class: 'quiz-deck__tagline', text: week.tagline }),
-          el('span', { class: 'quiz-meter', 'aria-hidden': 'true' },
-            el('span', { style: `width:${(100 * score) / ids.length}%` })),
-          el('span', { class: 'quiz-deck__score', text: answered ? `${score} of ${ids.length} correct` : `${ids.length} questions` })));
-    });
-
-    decks.push(el('li', {},
-      el('button', { type: 'button', class: 'quiz-deck quiz-deck--mix', onClick: startMix },
-        el('span', { class: 'quiz-deck__week' }, el('i', { class: 'fa fa-random', 'aria-hidden': 'true' }), ' All weeks'),
-        el('span', { class: 'quiz-deck__title', text: 'Mixed bag' }),
-        el('span', { class: 'quiz-deck__tagline', text: `${MIX_LENGTH} random questions from the whole course.` }),
-        el('span', { class: 'quiz-deck__score', text: `${QUESTIONS.length} questions in the pool` }))));
-
-    const examScore = correct(EXAM_IDS);
-    const examAnswered = EXAM_IDS.filter(id => id in results).length;
-
-    // The id makes quiz/#sample-exam an anchor of the page too (route() below opens the exam).
-    decks.push(el('li', { id: 'sample-exam' },
-      el('button', { type: 'button', class: 'quiz-deck quiz-deck--exam', onClick: startExam },
-        el('span', { class: 'quiz-deck__week' }, el('i', { class: 'fa fa-pencil', 'aria-hidden': 'true' }), ' Exam practice'),
-        el('span', { class: 'quiz-deck__title', text: EXAM.title }),
-        el('span', { class: 'quiz-deck__tagline', text: EXAM.tagline }),
-        el('span', { class: 'quiz-meter', 'aria-hidden': 'true' },
-          el('span', { style: `width:${(100 * examScore) / EXAM_IDS.length}%` })),
-        el('span', { class: 'quiz-deck__score', text: examAnswered ? `${examScore} of ${EXAM_IDS.length} correct` : `${EXAM_IDS.length} questions` }))));
-
-    const reset = el('button', {
-      type: 'button',
-      class: 'quiz-link',
-      onClick: () => {
+    root.replaceChildren(nodeOf(quizHome(WEEKS, EXAM, results, {
+      startWeek,
+      startMix,
+      startExam,
+      reset() {
         if (window.confirm('Forget your quiz results in this browser?')) {
           Object.keys(results).forEach(id => delete results[id]);
           saveResults(results);
           showHome();
         }
       },
-    }, 'Reset my results');
-
-    root.replaceChildren(el('div', { class: 'quiz-home' },
-      el('p', { class: 'quiz-home__total' },
-        el('b', { text: `${total} of ${QUESTIONS.length}` }), ' questions answered correctly so far',
-        Object.keys(results).length ? [' · ', reset] : null),
-      el('ul', { class: 'quiz-decks' }, decks)));
+    })));
   }
 
   // --- A run through a list of questions ------------------------------------------------------------
@@ -159,7 +121,7 @@ export default function mountQuiz(root) {
   function startWeek(number) {
     const week = weekOf(number);
 
-    start(week.questions.map((q, index) => `${number}-${index + 1}`), `Week ${number} · ${week.title}`, number);
+    start(idsOf(week), `Week ${number} · ${week.title}`, number);
   }
 
   function startMix() {
