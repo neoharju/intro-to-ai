@@ -154,13 +154,16 @@ vec3 swayed(vec3 p) {
 // mist, more), and not when the reader has gone round to that side, so that it stands before them.
 const MIST = `${PLANT}
 void writeMisty(vec3 color, float alpha, vec3 world) {
-  vec3 none = nothing();
-  bool within = uMist.w > 0.5;
-  float beyond = within ? smoothstep(-0.5, 1.5, 1.0 / gl_FragCoord.w - uMist.x) : 1.0;
-
   writeColor(mix(uFog.rgb, color, exp(-uFog.w * length(uCamera.xyz - world))), alpha);
-  outColor.rgb = mix(outColor.rgb, none / (1.0 + max(max(none.r, none.g), none.b)),
-    beyond * min(0.8, uTurn.w * (0.4 + (within ? 0.6 : 2.5) * exp(-6.0 * max(world.y - uPlace.y, 0.0)))));
+
+  if (uTurn.w > 0.0) {
+    vec3 none = nothing();
+    bool within = uMist.w > 0.5;
+    float beyond = within ? smoothstep(-0.5, 1.5, 1.0 / gl_FragCoord.w - uMist.x) : 1.0;
+
+    outColor.rgb = mix(outColor.rgb, none / (1.0 + max(max(none.r, none.g), none.b)),
+      beyond * min(0.8, uTurn.w * (0.4 + (within ? 0.6 : 2.5) * exp(-6.0 * max(world.y - uPlace.y, 0.0)))));
+  }
 }
 `;
 
@@ -394,7 +397,12 @@ void main() {
 
   q.x += 0.35 * sin(q.y * 2.6 + 1.7 * sin(q.y * 0.9 + angle)) + 0.12 * sin(q.y * 11.0 + 9.0 * angle);
 
-  float ridge = mix(0.7, 1.0 - (0.6 + 0.4 * sin(4.0 * angle + 2.0 * sin(q.y * 1.7))) * furrow(q, around) - 0.22 * furrow(q * vec2(3.0, 5.0), around * 3.0), fine);
+  float ridge = 0.7;
+
+  if (fine > 0.0) {
+    ridge = mix(0.7, 1.0 - (0.6 + 0.4 * sin(4.0 * angle + 2.0 * sin(q.y * 1.7))) * furrow(q, around) - 0.22 * furrow(q * vec2(3.0, 5.0), around * 3.0), fine);
+  }
+
   float high = ridge + 0.08 * wild.y;
   vec3 dx = dFdx(vWorld);
   vec3 dy = dFdy(vWorld);
@@ -761,6 +769,22 @@ export function* growPlants() {
   return models;
 }
 
+// The ball that a plant lies in, for a height of 1: the height of its middle, and how far its leaves and its wood reach.
+function ballOf({ sprays, wood }) {
+  const middle = 0.5;
+  let most = 0;
+
+  for (let i = 0; i < sprays.length; i += FLOATS) {
+    most = Math.max(most, Math.hypot(sprays[i], sprays[i + 1] - middle, sprays[i + 2]) + sprays[i + 3]);
+  }
+
+  for (let i = 0; i < wood.positions.length; i += 3) {
+    most = Math.max(most, Math.hypot(wood.positions[i], wood.positions[i + 1] - middle, wood.positions[i + 2]));
+  }
+
+  return { middle, most };
+}
+
 // The trees and bushes of a scene, from those plants: trees [x, y, z, height, lean, turn, mist], bushes [x, y, z, size,
 // mist] (how far the mist into which the ground fades has them: 0 to 1).
 export function createGrove(engine, { trees, bushes }, models) {
@@ -776,6 +800,36 @@ export function createGrove(engine, { trees, bushes }, models) {
   const colors = {};
   const rim = new Float32Array(3);
   let gpu = null;
+
+  models.forEach(model => {
+    model.ball = model.ball || ballOf(model);
+  });
+
+  // Whether any of a plant can be seen in the pass that is being drawn (its lean and the wind take it a little further).
+  const inSight = ({ model: { ball }, place: [x, y, z, height], turn }) => engine.sees(x, y + ball.middle * height, z,
+    height * (ball.most * Math.max(1, Math.hypot(turn[0], turn[1])) + turn[2] + 0.03));
+
+  // How far a plant is from the eye, and how tall it is on the screen, in pixels.
+  function distance({ place }) {
+    const { eye } = engine.camera;
+
+    return Math.max(0.1, Math.hypot(eye[0] - place[0], eye[1] - place[1], eye[2] - place[2]));
+  }
+
+  const tallness = one => (engine.renderHeight * 0.5 * engine.camera.projection[5] * one.place[3]) / distance(one);
+
+  // How much of its wood is drawn, down to the twigs that are too thin to show: less than half a pixel wide; in the reflection (of
+  // half the size, and never still) and in the shadow map, where the leaves are what counts, two pixels.
+  function woodOf(one, pass) {
+    const thin = (pass === 'color' ? 0.25 : 1) / tallness(one);
+    let count = 0;
+
+    for (const [size, end] of one.model.wood.upTo) {
+      count = size >= thin || !count ? end : count;
+    }
+
+    return count;
+  }
 
   function paint() {
     gl.activeTexture(gl.TEXTURE0 + UNIT);
@@ -835,6 +889,8 @@ export function createGrove(engine, { trees, bushes }, models) {
         one.stays = dt ? Math.min(1, Math.max(0, one.stays + (Math.sign(goal - one.stays) * dt) / 0.5)) : goal;
       });
     },
+    // Whether the shadows are still those that were drawn last: the thinnest twigs cast theirs only as long as the reader is near.
+    settled: () => plants.every(one => one.cast === woodOf(one, 'shadow')),
     // The colours of the leaves (old and young), of the bushes' and of the bark; by night cooler.
     dress(dark) {
       Object.entries({ leaf: '#778d4e', young: '#b4c262', shrub: '#64893f', shoot: '#a3bf5c', bark: '#857b6e' }).forEach(([key, hex]) => {
@@ -862,7 +918,13 @@ export function createGrove(engine, { trees, bushes }, models) {
     draw(pass, thin = 0.65) {
       const shadow = pass === 'shadow';
       const reflection = pass === 'reflection';
-      const { eye, projection } = engine.camera;
+      // Those that can be seen, the nearest first: what they hide of the others need not be shaded.
+      const seen = shadow ? plants : plants.filter(one => one.stays > 0 && inSight(one)).sort((a, b) => distance(a) - distance(b));
+
+      if (!seen.length) {
+        return;
+      }
+
       // (A uniform that a program does not have is a null location, which WebGL passes over.)
       const use = ({ program, uniforms }) => {
         gl.useProgram(program);
@@ -871,26 +933,49 @@ export function createGrove(engine, { trees, bushes }, models) {
 
         return uniforms;
       };
-      // How tall a plant is on the screen, in pixels.
-      const tallness = place => (engine.renderHeight * 0.5 * projection[5] * place[3])
-        / Math.max(0.1, Math.hypot(eye[0] - place[0], eye[1] - place[1], eye[2] - place[2]));
-      let u = use(shadow ? gpu.bark.shadow : gpu.bark.color);
-
-      // Its wood, down to the twigs that are too thin to show: less than half a pixel wide; in the reflection (of half the
-      // size, and never still) and in the shadow map, where the leaves are what counts, two pixels.
-      const seen = plants.filter(({ stays }) => shadow || stays > 0);
-
-      seen.forEach(({ model, place, turn, stays }) => {
-        const thin = (pass === 'color' ? 0.25 : 1) / tallness(place);
-        let count = 0;
-
-        for (const [size, end] of model.wood.upTo) {
-          count = size >= thin || !count ? end : count;
-        }
-
+      const stand = (u, { place, turn, stays }) => {
         gl.uniform4fv(u.uPlace, place);
         gl.uniform4fv(u.uTurn, turn);
         gl.uniform1f(u.uStays || null, stays);
+      };
+      const leaf = use(shadow ? gpu.shade : gpu.leaf);
+
+      // The leaves, before the wood that they hide.
+      gl.activeTexture(gl.TEXTURE0 + UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, gpu.atlas);
+      gl.uniform1f(leaf.uHard || null, reflection ? 1 : 0);
+      gl.disable(gl.CULL_FACE);
+
+      if (pass === 'color') {
+        gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      }
+
+      seen.forEach(one => {
+        // Its size on the screen says how large a share of its sprays is drawn (the last tenth shrinks to nothing, so
+        // that none comes or goes all at once).
+        const { model, bushy } = one;
+        const count = model.sprays.length / FLOATS;
+        const share = shadow ? thin : Math.min(1.1, Math.max(0.33, tallness(one) / 400)) * (reflection ? 0.4 : 1);
+
+        stand(leaf, one);
+        gl.uniform3fv(leaf.uLeaf || null, bushy ? colors.shrub : colors.leaf);
+        gl.uniform3fv(leaf.uYoung || null, bushy ? colors.shoot : colors.young);
+        gl.uniform2f(leaf.uWide, 1 / Math.sqrt(Math.min(1, 0.93 * share)), 1 / (count * share));
+        drawMesh(gl, model.leaves, Math.ceil(count * Math.min(1, share)));
+      });
+      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.enable(gl.CULL_FACE);
+
+      // The wood, where it is nearer than they are.
+      const bark = use(shadow ? gpu.bark.shadow : gpu.bark.color);
+
+      gl.depthFunc(gl.LESS);
+      seen.forEach(one => {
+        const { model, stays } = one;
+        const count = woodOf(one, pass);
+
+        one.cast = shadow ? count : one.cast;
+        stand(bark, one);
 
         if (stays < 1 && pass === 'color') {
           gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -899,33 +984,7 @@ export function createGrove(engine, { trees, bushes }, models) {
         drawMesh(gl, model.limbs, 0, count);
         gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       });
-
-      u = use(shadow ? gpu.shade : gpu.leaf);
-      gl.activeTexture(gl.TEXTURE0 + UNIT);
-      gl.bindTexture(gl.TEXTURE_2D, gpu.atlas);
-      gl.uniform1f(u.uHard || null, reflection ? 1 : 0);
-      gl.disable(gl.CULL_FACE);
-
-      if (pass === 'color') {
-        gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      }
-
-      seen.forEach(({ model, place, turn, bushy, stays }) => {
-        // Its size on the screen says how large a share of its sprays is drawn (the last tenth shrinks to nothing, so
-        // that none comes or goes all at once).
-        const count = model.sprays.length / FLOATS;
-        const share = shadow ? thin : Math.min(1.1, Math.max(0.33, tallness(place) / 400)) * (reflection ? 0.4 : 1);
-
-        gl.uniform4fv(u.uPlace, place);
-        gl.uniform4fv(u.uTurn, turn);
-        gl.uniform1f(u.uStays || null, stays);
-        gl.uniform3fv(u.uLeaf || null, bushy ? colors.shrub : colors.leaf);
-        gl.uniform3fv(u.uYoung || null, bushy ? colors.shoot : colors.young);
-        gl.uniform2f(u.uWide, 1 / Math.sqrt(Math.min(1, 0.93 * share)), 1 / (count * share));
-        drawMesh(gl, model.leaves, Math.ceil(count * Math.min(1, share)));
-      });
-      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      gl.enable(gl.CULL_FACE);
+      gl.depthFunc(shadow ? gl.LESS : gl.LEQUAL);
     },
   };
 }

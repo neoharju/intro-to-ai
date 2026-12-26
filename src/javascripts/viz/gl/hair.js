@@ -591,6 +591,9 @@ export function along(d, n) {
 
 // The smallest share of a coat's wisps that is drawn, from afar.
 export const LEAST = 0.16;
+// How many wisps a second are planted when the reader comes closer (1600 in a 60th of a second); at most half of them for a
+// reflection, which is drawn first.
+const PLANTED = 96000;
 
 // The hair of a figure (createFigure's `hair`): it is drawn with the figure, in its place and pose. `full` is how many
 // wisps the coat was meant to have (its style's widths and densities): with fewer, each is drawn wider.
@@ -599,22 +602,11 @@ export function createHair(engine, coat, full = coat.count) {
   let gpu = null;
   let dim = 1;
   let seen = false;
-
-  // Plants the wisps that are still missing: before the first frame all of them at once, later (when the reader comes
-  // closer) some in each frame.
-  function grow(wanted) {
-    const from = coat.grown;
-
-    if (from < wanted) {
-      coat.grow(seen ? Math.min(wanted, from + 800) : wanted);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER, from * FLOATS * 4, coat.data, from * FLOATS, (coat.grown - from) * FLOATS);
-
-      if (coat.grown < wanted) {
-        engine.redraw();
-      }
-    }
-  }
+  // In the pass that is being drawn: how large a metre of the figure is on the screen, in pixels, and how many wisps it needs there.
+  let metre = 0;
+  let wanted = 0;
+  // How many wisps this frame has planted for the reflection.
+  let planted = 0;
 
   return {
     // How much of its light the coat gives back (a little less at night).
@@ -635,20 +627,37 @@ export function createHair(engine, coat, full = coat.count) {
         program: engine.program({ vertex: VERTEX, fragment: FRAGMENT }),
       };
     },
+    // Before each pass that shows it, also while the figure is out of the picture, so that it comes into it with its whole coat:
+    // plants the wisps that it needs and does not have yet. Before the first frame that is all of them at once, later (when the
+    // reader comes closer) some in each frame, as many as the time since the last one asks for.
+    grow(pass, { place, scale }) {
+      const { eye, projection } = engine.camera;
+
+      metre = (engine.renderHeight * 0.5 * projection[5] * scale[0]) / Math.max(0.1, Math.hypot(eye[0] - place[0], eye[1] - place[1], eye[2] - place[2]));
+      // (From afar a part of the wisps, each wider, is the same coat, and a third of that is coat enough for a reflection.)
+      wanted = Math.min(coat.count, Math.ceil(full * Math.min(1, Math.max(LEAST, metre / 850)) * (pass === 'reflection' ? 0.34 : 1)));
+
+      const color = pass === 'color';
+      const from = coat.grown;
+
+      if (from < wanted) {
+        const most = Math.ceil(PLANTED * Math.max(engine.passed, 1 / 60) * (color ? 1 : 0.5)) - planted;
+
+        coat.grow(seen ? Math.min(wanted, from + most) : wanted);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, from * FLOATS * 4, coat.data, from * FLOATS, (coat.grown - from) * FLOATS);
+
+        if (coat.grown < wanted) {
+          engine.redraw();
+        }
+      }
+
+      planted = color ? 0 : coat.grown - from;
+      seen = seen || color;
+    },
     draw(pass, { rig, tint, flash, glow, rim }) {
       const { program, uniforms: u } = gpu.program.color;
-      // How large a metre of it is on the screen, in pixels: from afar a part of the wisps, each wider, is the same coat
-      // (and a third of that is coat enough for a reflection).
-      const { eye, projection } = engine.camera;
-      const { place, scale } = rig;
-      const metre = (engine.renderHeight * 0.5 * projection[5] * scale[0]) / Math.max(0.1, Math.hypot(eye[0] - place[0], eye[1] - place[1], eye[2] - place[2]));
       const reflection = pass === 'reflection';
-      const share = Math.min(1, Math.max(LEAST, metre / 850)) * (reflection ? 0.34 : 1);
-      const wanted = Math.min(coat.count, Math.ceil(full * share));
-
-      grow(wanted);
-      seen = seen || pass === 'color';
-
       const drawn = Math.min(wanted, coat.grown);
       const far = metre < 150 || reflection;
 

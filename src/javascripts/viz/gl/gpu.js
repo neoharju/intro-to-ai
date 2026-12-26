@@ -152,15 +152,24 @@ export function createMesh(gl, geometry, instances = null) {
   };
 }
 
-// Draws a mesh, or so many copies of it; or only its first `count` indices.
-export function drawMesh(gl, mesh, instances = 0, count = mesh.count) {
+// Draws a mesh, or so many copies of it; or only `count` of its indices, from `first` on.
+export function drawMesh(gl, mesh, instances = 0, count = mesh.count, first = 0) {
+  const offset = first * (mesh.type === gl.UNSIGNED_INT ? 4 : 2);
+
   gl.bindVertexArray(mesh.vao);
 
   if (instances) {
-    gl.drawElementsInstanced(gl.TRIANGLES, count, mesh.type, 0, instances);
+    gl.drawElementsInstanced(gl.TRIANGLES, count, mesh.type, offset, instances);
   } else {
-    gl.drawElements(gl.TRIANGLES, count, mesh.type, 0);
+    gl.drawElements(gl.TRIANGLES, count, mesh.type, offset);
   }
+}
+
+// Lets the copies of a mesh begin with this one of its instances (WebGL 2 cannot be told so in the call that draws them).
+export function beginWith(gl, mesh, { buffer, stride, attributes }, instance) {
+  gl.bindVertexArray(mesh.vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  attributes.forEach(({ location, size, offset }) => gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset + instance * stride));
 }
 
 export function createTexture(gl, { width, height, internalFormat, format, type, filter = gl.LINEAR, wrap = gl.CLAMP_TO_EDGE, data = null }) {

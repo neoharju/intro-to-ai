@@ -288,16 +288,21 @@ export default function createBoidsScene(engine, init) {
     },
     update(dt) {
       if (running) {
-        // At most two steps a frame: if the steps take longer than the frames, the flock slows down rather than
-        // falling further and further behind.
-        owed = Math.min(2, owed + dt / STEP);
+        // As many steps as are due (a quarter of a second at most), so that the flock flies as fast on a slow screen; but only as
+        // long as they leave time for the frame: where they take too long, the flock slows down rather than the picture.
+        const from = performance.now();
+
+        owed = Math.min(15, owed + dt / STEP);
         time += dt;
 
-        while (owed >= 1) {
-          owed -= 1;
-          flock.step();
-        }
+        do {
+          if (owed >= 1) {
+            owed -= 1;
+            flock.step();
+          }
+        } while (owed >= 1 && performance.now() - from < 8);
 
+        owed -= Math.floor(owed);
         writeInstances(owed);
         sincePost += dt;
 

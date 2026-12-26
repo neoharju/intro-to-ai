@@ -63,29 +63,43 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
 
     // Pores and fine creases, blotches where the blood shows through, and freckles.
     vec3 q = vLocal;
-    float pores = noise3(q * 1700.0) * (1.0 - smoothstep(0.15, 0.5, pixel * 1700.0));
-    float grain = noise3(q * 700.0) * (1.0 - smoothstep(0.15, 0.5, pixel * 700.0));
+    float pores = fading(q * 1700.0, pixel * 1700.0, 0.15, 0.5);
+    float grain = fading(q * 700.0, pixel * 700.0, 0.15, 0.5);
     float blotch = noise3(q * 55.0) * 0.55 + noise3(q * 150.0 + 7.0) * 0.45;
-    float spots = smoothstep(0.7, 0.95, noise3(q * 330.0 + 3.0)) * smoothstep(0.4, 0.7, noise3(q * 40.0 + 1.0));
+    float spots = smoothstep(0.4, 0.7, noise3(q * 40.0 + 1.0));
     float lines = 0.0;
     float shut = 0.0;
     float behind = 1.0;
     vec2 rough = vec2(0.6, 1.0);
 
+    if (spots > 0.0) {
+      spots *= smoothstep(0.7, 0.95, noise3(q * 330.0 + 3.0));
+    }
+
     if (vMaterial == 13) {
       pores = noise3(q * vec3(500.0, 60.0, 500.0));
     } else if (q.y < 1.25) {
       // His hands: the skin folded over each joint (see folds in body.js), and dry, in small lozenges, all over.
-      float past = vFlow.x + 0.0026 * (noise3(q * 260.0) - 0.5);
+      if (pixel < 0.0018) {
+        if (vFlow.y > 0.0) {
+          float past = vFlow.x + 0.0026 * (noise3(q * 260.0) - 0.5);
 
-      for (int i = -1; i < 2; i++) {
-        lines += (0.75 - 0.3 * abs(float(i))) * groove(past - 0.0026 * float(i), 0.0006) * (0.4 + 0.9 * noise3(q * 300.0 + float(i) * 5.0));
+          for (int i = -1; i < 2; i++) {
+            lines += (0.75 - 0.3 * abs(float(i))) * groove(past - 0.0026 * float(i), 0.0006) * (0.4 + 0.9 * noise3(q * 300.0 + float(i) * 5.0));
+          }
+
+          lines *= vFlow.y;
+        }
+
+        lines += 0.22 * creases(q, 210.0);
+        lines *= 1.0 - smoothstep(0.0006, 0.0018, pixel);
       }
 
-      lines *= vFlow.y;
-      lines += 0.22 * creases(q, 210.0);
-      lines *= 1.0 - smoothstep(0.0006, 0.0018, pixel);
-      spots = max(spots, 0.8 * smoothstep(0.62, 0.85, noise3(q * 210.0 + 9.0)) * smoothstep(0.35, 0.6, noise3(q * 30.0)));
+      float aged = smoothstep(0.35, 0.6, noise3(q * 30.0));
+
+      if (aged > 0.0) {
+        spots = max(spots, 0.8 * smoothstep(0.62, 0.85, noise3(q * 210.0 + 9.0)) * aged);
+      }
     }
 
     if (q.y > 1.25) {
@@ -103,26 +117,35 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
       colour.a *= 1.0 - 0.16 * middle;
 
       if (vMaterial != 12 && f.z > 0.03) {
+        // (Where his lips meet.)
+        shut = groove(f.y + 0.0672 + 0.0008 * groove(f.x, 0.004) + 0.0016 * smoothstep(0.013, 0.026, f.x), 0.0006) * smoothstep(0.0285, 0.024, f.x) * step(0.07, f.z);
+
         // The folds of his age, soft and broken: across the forehead, between the brows, from the corners of the eyes,
         // beneath them. (From the corner of the eye the face turns back to the temple.)
-        float side = 0.4 * (f.x - 0.0455) + 0.92 * (0.0695 - f.z);
-        float r = length(vec2(side, f.y));
-        float a = atan(f.y, side);
+        if (pixel < 0.0026) {
+          float side = 0.4 * (f.x - 0.0455) + 0.92 * (0.0695 - f.z);
+          float r = length(vec2(side, f.y));
+          float a = atan(f.y, side);
 
-        for (int i = 0; i < 3; i++) {
-          float k = float(i);
-          float at = 0.0325 + 0.0088 * k + 0.003 * sin(min(f.x, 0.05) * 52.0) + 0.0034 * (noise3(vec3(q.x * 55.0, k * 5.0, 1.0)) - 0.5);
+          for (int i = 0; i < 3; i++) {
+            float k = float(i);
 
-          lines += (0.18 + 0.42 * noise3(vec3(q.x * 60.0, k * 9.0, 2.0))) * fold(f.y - at) * smoothstep(0.056, 0.024, f.x);
-          lines += 0.3 * groove((a + 0.62 - 0.5 * k - 7.0 * r * (noise3(vec3(k * 7.0, r * 90.0, 1.0)) - 0.5)) * r, 0.0009) * smoothstep(0.003, 0.009, r) * smoothstep(0.024, 0.01, r) * step(0.0, side);
+            if (f.y > 0.0 && f.x < 0.056) {
+              float at = 0.0325 + 0.0088 * k + 0.003 * sin(min(f.x, 0.05) * 52.0) + 0.0034 * (noise3(vec3(q.x * 55.0, k * 5.0, 1.0)) - 0.5);
+
+              lines += (0.18 + 0.42 * noise3(vec3(q.x * 60.0, k * 9.0, 2.0))) * fold(f.y - at) * smoothstep(0.056, 0.024, f.x);
+            }
+
+            if (side >= 0.0 && r > 0.003 && r < 0.024) {
+              lines += 0.3 * groove((a + 0.62 - 0.5 * k - 7.0 * r * (noise3(vec3(k * 7.0, r * 90.0, 1.0)) - 0.5)) * r, 0.0009) * smoothstep(0.003, 0.009, r) * smoothstep(0.024, 0.01, r);
+            }
+          }
+
+          lines += 0.5 * fold(f.x - 0.0072 - 0.1 * (f.y - 0.02)) * smoothstep(0.008, 0.016, f.y) * smoothstep(0.034, 0.022, f.y);
+          lines += 0.3 * fold(f.y + 0.0088 + 7.0 * (f.x - 0.034) * (f.x - 0.034)) * smoothstep(0.016, 0.024, f.x) * smoothstep(0.05, 0.042, f.x);
+          lines += 0.34 * fold(f.y + 0.0142 - 9.0 * (f.x - 0.034) * (f.x - 0.034)) * smoothstep(0.014, 0.02, f.x) * smoothstep(0.05, 0.036, f.x);
+          lines *= 0.75 * (1.0 - smoothstep(0.0009, 0.0026, pixel));
         }
-
-        // (And where his lips meet.)
-        shut = groove(f.y + 0.0672 + 0.0008 * groove(f.x, 0.004) + 0.0016 * smoothstep(0.013, 0.026, f.x), 0.0006) * smoothstep(0.0285, 0.024, f.x) * step(0.07, f.z);
-        lines += 0.5 * fold(f.x - 0.0072 - 0.1 * (f.y - 0.02)) * smoothstep(0.008, 0.016, f.y) * smoothstep(0.034, 0.022, f.y);
-        lines += 0.3 * fold(f.y + 0.0088 + 7.0 * (f.x - 0.034) * (f.x - 0.034)) * smoothstep(0.016, 0.024, f.x) * smoothstep(0.05, 0.042, f.x);
-        lines += 0.34 * fold(f.y + 0.0142 - 9.0 * (f.x - 0.034) * (f.x - 0.034)) * smoothstep(0.014, 0.02, f.x) * smoothstep(0.05, 0.036, f.x);
-        lines *= 0.75 * (1.0 - smoothstep(0.0009, 0.0026, pixel));
       }
     }
 
@@ -194,23 +217,33 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     float low = step(q.y, 0.5);
     float seams = cut * (groove(outer, 0.0024) * step(q.y, 1.05) + groove(q.x, 0.0024) * middle) + (1.0 - cut) * 0.5 * groove(edge - 0.0065, 0.0035)
       + cut * mix(groove(q.y - 1.055, 0.004), groove(edge - 0.0145, 0.003), low);
-    float rows = cut * step(q.y, 1.04) * (stitches(outer * sign(side), q.y, 0.0045, pixel) + stitches(outer * sign(side), q.y, 0.0105, pixel))
-      + cut * middle * stitches(abs(q.x), q.y, 0.004, pixel)
-      + cut * (1.0 - low) * (stitches(q.y, round, 1.052, pixel) + stitches(q.y, round, 1.058, pixel)) + cut * low * stitches(edge, atan(q.z, side) * 0.08, 0.0125, pixel);
+    float rows = 0.0;
 
-    if (cut < 0.5) {
-      float run = vFlow.y < vFlow.z ? vFlow.z : vFlow.y;
+    if (pixel < 0.0016) {
+      rows = cut * step(q.y, 1.04) * (stitches(outer * sign(side), q.y, 0.0045, pixel) + stitches(outer * sign(side), q.y, 0.0105, pixel))
+        + cut * middle * stitches(abs(q.x), q.y, 0.004, pixel)
+        + cut * (1.0 - low) * (stitches(q.y, round, 1.052, pixel) + stitches(q.y, round, 1.058, pixel)) + cut * low * stitches(edge, atan(q.z, side) * 0.08, 0.0125, pixel);
 
-      rows += stitches(edge, run, 0.0035, pixel) + stitches(edge, run, 0.0095, pixel);
+      if (cut < 0.5) {
+        float run = vFlow.y < vFlow.z ? vFlow.z : vFlow.y;
+
+        rows += stitches(edge, run, 0.0035, pixel) + stitches(edge, run, 0.0095, pixel);
+      }
     }
 
     float cloudy = noise3(q * 11.0) * 0.6 + noise3(q * 37.0) * 0.4;
-    float slub = noise3(vec3(q.x * 700.0, q.y * 60.0, q.z * 700.0)) * (1.0 - smoothstep(0.0006, 0.002, pixel));
+    float slub = fading(vec3(q.x * 700.0, q.y * 60.0, q.z * 700.0), pixel, 0.0006, 0.002);
     float knee = exp(-pow((q.y - 0.51) / 0.1, 2.0)) * smoothstep(0.0, 0.07, q.z);
     float thigh = exp(-pow((q.y - 0.75) / 0.14, 2.0)) * smoothstep(0.02, 0.09, q.z) * smoothstep(0.95, 0.85, q.y);
     float seat = exp(-pow((q.y - 0.9) / 0.09, 2.0)) * smoothstep(-0.06, -0.12, q.z);
+    float beside = 0.2 * cut * groove(outer - 0.0075, 0.004);
+
+    if (beside > 0.0) {
+      beside *= noise3(vec3(1.0, q.y * 160.0, 1.0));
+    }
+
     float worn = 0.3 + 0.28 * knee + 0.22 * thigh + 0.16 * seat + 0.34 * (cloudy - 0.5) + 60.0 * clamp(vFlow.x, -0.005, 0.007) + 0.26 * smoothstep(0.0045, 0.0, edge) * cloudy + 0.12 * (slub - 0.5)
-      + 0.2 * cut * groove(outer - 0.0075, 0.004) * noise3(vec3(1.0, q.y * 160.0, 1.0));
+      + beside;
 
     colour.rgb = exp(mix(log(vec3(0.034, 0.046, 0.08)), log(vec3(0.33, 0.42, 0.55)), clamp(worn, 0.0, 1.0))) * uColor[2].rgb;
 
@@ -220,9 +253,13 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     colour.rgb *= mix(1.0, 0.7 + 0.6 * twill, near) * (1.0 - 0.4 * min(seams, 1.0));
     colour.rgb = mix(colour.rgb, STITCH * (0.7 + 0.5 * cloudy), min(rows, 1.0) * 0.85);
 
-    float dust = (0.55 * knee + 0.6 * smoothstep(0.17, 0.04, q.y) * cut) * smoothstep(0.35, 0.75, noise3(q * 23.0) * 0.6 + noise3(q * 90.0) * 0.4);
+    float dust = 0.55 * knee + 0.6 * smoothstep(0.17, 0.04, q.y) * cut;
 
-    colour.rgb = mix(colour.rgb, vec3(0.2, 0.145, 0.095), dust * 0.6);
+    if (dust > 1e-6) {
+      dust *= smoothstep(0.35, 0.75, noise3(q * 23.0) * 0.6 + noise3(q * 90.0) * 0.4);
+      colour.rgb = mix(colour.rgb, vec3(0.2, 0.145, 0.095), dust * 0.6);
+    }
+
     ao = vSkin.w;
     colour.rgb *= mix(0.55, 1.0, vSkin.w);
     mirrored = 0.4;
@@ -233,12 +270,22 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     // the sole of black rubber, ribbed along its side.
     vec3 q = vSkin.xyz;
     float grain = noise3(q * 420.0) * 0.6 + noise3(q * 1100.0) * 0.4;
-    float mud = smoothstep(0.045, 0.012, q.y + 0.02 * (noise3(q * 70.0) - 0.5)) * (0.25 + 0.55 * smoothstep(0.3, 0.7, noise3(q * 45.0) * 0.5 + noise3(q * 210.0) * 0.5));
+    float mud = 0.0;
+
+    if (q.y < 0.056) {
+      mud = smoothstep(0.045, 0.012, q.y + 0.02 * (noise3(q * 70.0) - 0.5)) * (0.25 + 0.55 * smoothstep(0.3, 0.7, noise3(q * 45.0) * 0.5 + noise3(q * 210.0) * 0.5));
+    }
 
     if (vMaterial == 6) {
       // (Creased across, where the foot bends.)
-      float wave = q.z * 88.0 + 0.8 * noise3(q * 48.0) + 2.4 * noise3(q * 17.0);
-      float bend = pow(1.0 - abs(2.0 * fract(wave) - 1.0), 5.0) * smoothstep(0.035, 0.06, q.z) * smoothstep(0.105, 0.085, q.z) * noise3(q * 60.0 + 4.0) * 1.4;
+      float bend = 0.0;
+
+      if (q.z > 0.035 && q.z < 0.105) {
+        float wave = q.z * 88.0 + 0.8 * noise3(q * 48.0) + 2.4 * noise3(q * 17.0);
+
+        bend = pow(1.0 - abs(2.0 * fract(wave) - 1.0), 5.0) * smoothstep(0.035, 0.06, q.z) * smoothstep(0.105, 0.085, q.z) * noise3(q * 60.0 + 4.0) * 1.4;
+      }
+
       float scuff = smoothstep(0.45, 0.8, noise3(q * 60.0) * 0.5 + noise3(q * vec3(210.0, 330.0, 210.0)) * 0.5) * (smoothstep(0.1, 0.16, q.z) + 0.8 * smoothstep(-0.04, -0.075, q.z) + 0.25);
       float cap = groove(q.z - 0.105 + 2.2 * (abs(q.x) - 0.115) * (abs(q.x) - 0.115), 0.0012);
 
@@ -308,7 +355,11 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     float within = smoothstep(1.4, 1.6, vSkin.w);
 
     colour.rgb *= mix(vec3(1.0), vec3(0.6, 0.5, 0.4), 0.45 * min(vSkin.w, 1.0));
-    colour.rgb = mix(colour.rgb, vec3(0.13, 0.066, 0.034) * (0.75 + 0.5 * noise3(vLocal * 400.0)), within);
+
+    if (within > 0.0) {
+      colour.rgb = mix(colour.rgb, vec3(0.13, 0.066, 0.034) * (0.75 + 0.5 * noise3(vLocal * 400.0)), within);
+    }
+
     ao *= 1.0 - 0.6 * within;
     detailed.x = (straw * 0.5 + edge * 1.6) * near * (1.0 - within);
     relief = 0.0007;

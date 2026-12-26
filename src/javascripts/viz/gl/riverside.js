@@ -129,17 +129,32 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
   float kind = noise3(vec3(p.x * 4.3, 1.0, p.z * 4.3) + 3.0);
   float cloud = noise3(p * 26.0);
   float mottle = noise3(p * 88.0 + 5.0);
-  float grain = mix(noise3(p * 390.0) * 0.6 + noise3(p * 830.0) * 0.4, 0.5, smoothstep(0.0008, 0.0024, far));
-  float crack = smoothstep(0.035, 0.0, abs(noise3(p * vec3(31.0, 47.0, 31.0) + 11.0) - 0.5)) * smoothstep(0.45, 0.7, noise3(p * 17.0 + 2.0));
+  float grain = 0.5;
+  float crack = smoothstep(0.45, 0.7, noise3(p * 17.0 + 2.0));
+
+  if (far < 0.0024) {
+    grain = mix(noise3(p * 390.0) * 0.6 + noise3(p * 830.0) * 0.4, 0.5, smoothstep(0.0008, 0.0024, far));
+  }
+
+  if (crack > 0.0) {
+    crack *= smoothstep(0.035, 0.0, abs(noise3(p * vec3(31.0, 47.0, 31.0) + 11.0) - 0.5));
+  }
+
   vec3 rock = mix(mix(vec3(0.33, 0.325, 0.31), vec3(0.42, 0.33, 0.23), smoothstep(0.5, 0.68, kind)), vec3(0.16, 0.17, 0.185), smoothstep(0.42, 0.28, kind));
 
   rock *= (0.55 + 0.45 * cloud + 0.45 * mottle) * (0.62 + 0.76 * grain) * (1.0 - 0.6 * crack);
 
   // Lichen where it is dry and open to the sky: pale crusts, here and there an orange one; and moss low in the grass.
   float dry = smoothstep(${(level + 0.03).toFixed(3)}, ${(level + 0.06).toFixed(3)}, p.y);
-  float crust = smoothstep(0.57, 0.64, noise3(p * 61.0 + 21.0) * 0.75 + mottle * 0.25) * smoothstep(0.0, 0.5, n.y) * dry;
 
-  rock = mix(rock, mix(vec3(0.42, 0.43, 0.34), vec3(0.42, 0.27, 0.07), smoothstep(0.62, 0.7, noise3(p * 23.0 + 40.0))), 0.75 * crust);
+  if (n.y > 0.0 && dry > 0.0) {
+    float crust = smoothstep(0.57, 0.64, noise3(p * 61.0 + 21.0) * 0.75 + mottle * 0.25) * smoothstep(0.0, 0.5, n.y) * dry;
+
+    if (crust > 0.0) {
+      rock = mix(rock, mix(vec3(0.42, 0.43, 0.34), vec3(0.42, 0.27, 0.07), smoothstep(0.62, 0.7, noise3(p * 23.0 + 40.0))), 0.75 * crust);
+    }
+  }
+
   rock = mix(rock, vec3(0.055, 0.075, 0.018) * (0.6 + 0.8 * grain), 0.8 * dry * smoothstep(0.5, 0.7, cloud * 0.6 + 0.4 * mottle + 0.12 * n.y));
 
   float wet = 1.0 - smoothstep(${(level + 0.008).toFixed(3)}, ${(level + 0.024).toFixed(3)}, p.y + 0.012 * (mottle - 0.5));

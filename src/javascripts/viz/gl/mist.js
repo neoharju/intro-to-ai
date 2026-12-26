@@ -154,7 +154,7 @@ ${Array.from({ length: per }, (_, i) => `  cell(uSpan.z + ${i}.0);\n  outCell${i
 }
 `;
 
-// What lies behind everything.
+// What lies behind everything: drawn after what hides it, so that only what is left of it is worked out.
 const FAR = `
 void main() {
   gl_Position = vec4(vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0, 1.0, 1.0);
@@ -416,14 +416,17 @@ export function createMist(engine, { within, from, beyond, cast, air }) {
   }
 
   function behind() {
-    gl.disable(gl.DEPTH_TEST);
+    if (!mist.ok) {
+      return;
+    }
+
+    gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.CULL_FACE);
     gl.depthMask(false);
     gl.useProgram(gpu.behind.program);
     gl.bindVertexArray(gpu.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.depthMask(true);
-    gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
   }
 

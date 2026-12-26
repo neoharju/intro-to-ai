@@ -19,6 +19,10 @@ import { createMesh, drawMesh } from './gpu';
 
 const BONES = 16;
 const MATERIALS = 16;
+// How far a figure can reach beyond the balls round its bones (below), in its metres: where a joint bends, and with hair that grows
+// on it (more than the longest there is, in the goat's beard).
+const BEYOND = 0.02;
+const HAIR = 0.2;
 
 // How a figure stands: its place, size, tilt and bones, as uniforms, and the functions that carry a point or a direction
 // of its rest pose into the scene (shared with the hair of hair.js, which grows on the same skeleton). Of each bone: its
@@ -42,10 +46,14 @@ vec3 bone(int b, vec4 v) {
 // half its thickness. There it goes along the arc instead, about the joint of the two: the pivot of the child, which is
 // numbered after its parent.
 vec3 carried(int first, int second, float share, vec4 v) {
+  if (share == 0.0) {
+    return bone(first, v);
+  }
+
   vec3 straight = mix(bone(first, v), bone(second, v), share);
   vec4 joint = uJoints[max(first, second)];
 
-  if (joint.w == 0.0 || share == 0.0) {
+  if (joint.w == 0.0) {
     return straight;
   }
 
@@ -189,9 +197,24 @@ float noise3(vec3 p) {
       mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x), u.y), u.z);
 }
 
-// Noise, with so many of its cells to a pixel: where they are too small to be drawn, its mean.
-float resolved(float noise, float cells) {
-  return mix(noise, 0.5, smoothstep(0.4, 1.1, cells));
+// Noise, with so many of its cells to a pixel: where they are too small to be drawn, its mean. (Then it is not worked out: this is what
+// most of the shading of a figure is spent on. So it is with whatever a skin draws that would be finer than the pixels.)
+float resolved(vec3 p, float cells) {
+  if (cells >= 1.1) {
+    return 0.5;
+  }
+
+  return mix(noise3(p), 0.5, smoothstep(0.4, 1.1, cells));
+}
+
+// Noise that fades away as its cells grow smaller than the pixels: whole with up to so many of them to a pixel (least), gone with so
+// many (most).
+float fading(vec3 p, float cells, float least, float most) {
+  if (cells >= most) {
+    return 0.0;
+  }
+
+  return noise3(p) * (1.0 - smoothstep(least, most, cells));
 }
 
 // A material's detail at a point of the figure: the height of its relief (for the bump) and a factor of its
@@ -207,8 +230,8 @@ vec2 detail(vec4 d, vec3 q) {
     vec3 g = lie == 1 ? q.xzy : lie == 3 ? q.yxz : lie == 4 ? q.zyx : q;
     bool planks = lie < 2;
     float cells = max(fwidth(g.y), planks ? 0.0 : fwidth(g.z)) * s;
-    float grain = resolved(noise3(vec3(g.x * 4.0, g.y * s * 9.0, g.z * (planks ? 4.0 : s * 9.0))), cells * 9.0) * 0.6
-      + resolved(noise3(vec3(g.x * 2.0, g.y * s * 30.0, g.z * (planks ? 2.0 : s * 30.0))), cells * 30.0) * 0.4;
+    float grain = resolved(vec3(g.x * 4.0, g.y * s * 9.0, g.z * (planks ? 4.0 : s * 9.0)), cells * 9.0) * 0.6
+      + resolved(vec3(g.x * 2.0, g.y * s * 30.0, g.z * (planks ? 2.0 : s * 30.0)), cells * 30.0) * 0.4;
 
     if (!planks) {
       return vec2(grain * 0.5, 0.86 + 0.22 * grain);
@@ -279,18 +302,19 @@ void main() {
   dress(n, colour, surface, detailed, relief, ao);
 #endif
 
+  // The relief: the gradient of the pattern's height on the surface bends the normal. (How things change from pixel to pixel is
+  // taken before the branch, which not all the neighbours may go into.)
+  vec3 dpdx = dFdx(vWorld);
+  vec3 dpdy = dFdy(vWorld);
+  vec2 rise = vec2(dFdx(detailed.x), dFdy(detailed.x));
+
   if (relief > 0.0) {
-    // The relief: the gradient of the pattern's height on the surface bends the normal.
-    vec3 dpdx = dFdx(vWorld);
-    vec3 dpdy = dFdy(vWorld);
     vec3 r1 = cross(dpdy, n);
     vec3 r2 = cross(n, dpdx);
     float det = dot(dpdx, r1);
 
     if (abs(det) > 1e-12) {
-      vec3 gradient = (dFdx(detailed.x) * r1 + dFdy(detailed.x) * r2) / det;
-
-      n = normalize(n - relief * gradient);
+      n = normalize(n - relief * (rise.x * r1 + rise.y * r2) / det);
     }
   }
 
@@ -361,6 +385,47 @@ function turnOf(m, o, q, at) {
   });
 }
 
+// The balls that a figure lies in: for each bone that carries any of it, the middle of what it carries (at rest) and how far that
+// reaches, [bone, x, y, z, radius].
+function ballsOf({ positions, extra }) {
+  const count = positions.length / 3;
+  const size = extra.length / count;
+  const least = new Float64Array(BONES * 3).fill(Infinity);
+  const most = new Float64Array(BONES * 3).fill(-Infinity);
+  const reach = new Float64Array(BONES);
+  const each = visit => {
+    for (let i = 0; i < count; i++) {
+      const tag = Math.round(extra[i * size]);
+      const share = size > 2 ? extra[i * size + 2] : 0;
+
+      if (share < 1) {
+        visit(tag & 15, i * 3);
+      }
+
+      if (share > 0) {
+        visit(tag >> 4, i * 3);
+      }
+    }
+  };
+
+  each((bone, i) => {
+    for (let k = 0; k < 3; k++) {
+      least[bone * 3 + k] = Math.min(least[bone * 3 + k], positions[i + k]);
+      most[bone * 3 + k] = Math.max(most[bone * 3 + k], positions[i + k]);
+    }
+  });
+
+  const middle = least.map((v, k) => (v + most[k]) / 2);
+
+  each((bone, i) => {
+    const o = bone * 3;
+
+    reach[bone] = Math.max(reach[bone], Math.hypot(positions[i] - middle[o], positions[i + 1] - middle[o + 1], positions[i + 2] - middle[o + 2]));
+  });
+
+  return Array.from(reach, (r, bone) => [bone, middle[bone * 3], middle[bone * 3 + 1], middle[bone * 3 + 2], r]).filter(ball => Number.isFinite(ball[1]));
+}
+
 // Gives a program with RIG how a figure stands.
 export function setRig(gl, u, { place, scale, tilt, matrices, turns, joints }) {
   gl.uniform4fv(u.uPlace, place);
@@ -381,6 +446,7 @@ export function createFigure(engine, geometry, {
   twoSided = false, mask = false, reflected = true, skin = '', coat = false, shape = '', samplers = {}, bind = null, hair = null,
 } = {}) {
   const { gl } = engine;
+  const balls = ballsOf(geometry);
   const place = new Float32Array([0, 0, 0, 0]);
   const scale = new Float32Array([1, 1, 1, 0]);
   const tilt = new Float32Array(2);
@@ -462,6 +528,24 @@ export function createFigure(engine, geometry, {
       joints[j * 4 + 3] = arc;
     });
     posed = false;
+  }
+
+  // Whether any of it can be seen in the pass that is being drawn: any of its balls, carried by their bones as the shader carries
+  // its points.
+  function inSight() {
+    const [cp, sp, cr, sr, c, s] = [tilt[0], tilt[1], place[3]].flatMap(a => [Math.cos(a), Math.sin(a)]);
+    const largest = Math.max(scale[0], scale[1], scale[2]);
+
+    return balls.some(([j, bx, by, bz, r]) => {
+      const m = j * 12;
+      const x = scale[0] * (matrices[m] * bx + matrices[m + 1] * by + matrices[m + 2] * bz + matrices[m + 3]);
+      const y = scale[1] * (matrices[m + 4] * bx + matrices[m + 5] * by + matrices[m + 6] * bz + matrices[m + 7]);
+      const z = scale[2] * (matrices[m + 8] * bx + matrices[m + 9] * by + matrices[m + 10] * bz + matrices[m + 11]);
+      const [y1, z1] = [y * cp - z * sp, y * sp + z * cp];
+      const [x2, y2] = [x * cr - y1 * sr, x * sr + y1 * cr];
+
+      return engine.sees(place[0] + c * x2 + s * z1, place[1] + y2, place[2] - s * x2 + c * z1, (r + (hair ? HAIR : BEYOND)) * largest);
+    });
   }
 
   const figure = {
@@ -577,6 +661,14 @@ export function createFigure(engine, geometry, {
 
       if (posed) {
         pose();
+      }
+
+      if (hair && pass !== 'shadow') {
+        hair.grow(pass, rig);
+      }
+
+      if (!mask && !inSight()) {
+        return;
       }
 
       gl.useProgram(entry.program);

@@ -118,7 +118,7 @@ export function planMeal(s, places, facing, bitten, { speed, period, unit }) {
         p.height = last[1] + (next[1] - last[1]) * on + 0.02 * back;
         p.gape = eating * pulse(0, 0.17, 0.3, b);
         p.tug = eating * pulse(0.26, 0.42, 0.66, b);
-        p.chew = Math.max(eating * ease(0.5, 0.62, b), ease(lastBite, lastBite + 0.4, t)) * (1 - ease(strike - 0.1, strike, t));
+        p.chew = Math.max(eating * ease(0.5, 0.62, b), ease(lastBite, lastBite + 0.4, t)) * (wolf ? 1 - ease(strike - 0.1, strike, t) : 1);
         p.ahead = (0.035 * p.low * p.graze) / unit;
       }
 

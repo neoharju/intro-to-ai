@@ -182,14 +182,18 @@ pool of light on the floor and glowing emissive parts.
 **What keeps frames cheap.** A frame is drawn only when something changed (the camera moves or sways, a
 simulation runs, the size or the theme changed), never sooner than 9.2 ms after the last one (the header's rule:
 every frame of a screen of up to 100 Hz, every second or third of a faster one), and not at all while the figure
-is off screen or the tab hidden. The scene's resolution follows the GPU's time (timer queries where the browser
-has them, frames that come late otherwise), down to one drawn pixel for each CSS pixel and no further (less would
-blur hair, leaves and thin lines), with at most 2.4 million pixels whatever the canvas; a filter that keeps edges
-(Catmull-Rom) scales it up. If that is not enough, every second refresh is left out, for an even rhythm at half the
-rate.
-Nothing is allocated in a frame: the scenes write into typed arrays made once. The flock's 3000 birds find their
-neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them; when its
-steps take longer than the frames, it slows down rather than falling behind.
+is off screen or the tab hidden. The picture never depends on how busy the computer is: its resolution is that of the
+screen (with at most two pixels to each CSS pixel and at most 2.4 million in all, which only a very large canvas
+exceeds; a filter that keeps edges, Catmull-Rom, scales that one up), and nothing of it is given up for speed. What is
+saved is only what nobody can see: figures, plants, grass and ground outside the picture, the ground under the water and
+the grass (drawn last, where the depth test skips what is hidden), the parts of a reflection that the water does not
+show; and in the shaders whatever counts for nothing where it is: pores and threads finer than the pixels, the earth
+under closed turf, the mist before it begins. What never changes is worked out once: the shadows of what stands still,
+and how the sward varies over the meadow. A scene moves on by the time that has passed since the last frame, up to a
+second, so that a late one does not slow it down; what is worked out step by step catches up too, the waves of the river
+and the flock by a quarter of a second at most, and the flock only as long as its steps leave time for the frame. The
+scenes write into typed arrays made once, which leaves little to the garbage collector. The flock's 3000 birds find their
+neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them.
 
 **Fallbacks.** Where the browser cannot start the module worker or hand a canvas over, or where the worker gets
 no WebGL 2 context, the same scene is drawn on the page's own thread (`worker.js` imported by host.js, on a new
@@ -271,9 +275,9 @@ between two materials; the figures of a scene share one program, but one with a 
 turn and leap on planned footprints, `motion.js` does the rest of what a man does (he stoops, steps over something, jumps for
 joy; arms and legs that reach by inverse kinematics), `pace.js` does long work a little at a time, and `spring.js` moves
 values on critically damped springs, as `createSpring` of `viz/lib.js` does on the page.
-A scene with water sets `engine.reflection` to the height of its plane, and the engine draws the scene again before its colour pass, mirrored
-in that plane and clipped to what lies above it (an oblique near plane), at half the resolution, into a texture that
-the water samples at its own pixels. A scene with mist sets `engine.mist` (`mist.js`): then every program of the scene that ends in
+A scene with water sets `engine.reflection` (the height of its plane, and where it lies), and the engine draws the scene again before its
+colour pass, mirrored in that plane, clipped to what lies above it (an oblique near plane) and only as far as the water shows it, at half
+the resolution, into a texture that the water samples at its own pixels (`mirror.js`). A scene with mist sets `engine.mist` (`mist.js`): then every program of the scene that ends in
 `writeColor()` stands in it, and `writeFading()` lets the edges of what it stands on dissolve in it.
 
 **Measuring.** With `introai-gl-debug` set to `1` in `localStorage`, each renderer records the intervals between
@@ -313,7 +317,7 @@ each frame.
 (`scripts/models/simplify.mjs`: edge after edge collapses, and each step is checked against the sculpture for its place,
 its normal, its bones and its colours) and packed (`scripts/models/pack.mjs`; `packed.js` reads it): the triangles by how
 the mesh is wound up along its border, the points by how far off a guess from their neighbours is, all of it through an
-adaptive range coder. The four take 620 kB in `javascripts/models/`. Each file begins with a fingerprint of the code that
+adaptive range coder. The four take 660 kB in `javascripts/models/`. Each file begins with a fingerprint of the code that
 made it, and a build makes only those again whose code has changed.
 
 **The banks.** The trees and bushes (`foliage.js`) are grown when the scene starts: limbs divide towards clumps of leaves

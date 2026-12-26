@@ -572,7 +572,7 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     colour.rgb = mix(iris, vec3(0.018, 0.013, 0.011), smoothstep(0.61, 0.67, length(vSkin.xy)));
   } else if (vMaterial == 2) {
     // The pebbled leather of the nose.
-    detailed.x = noise3(vLocal * 750.0) * (1.0 - smoothstep(0.12, 0.4, length(fwidth(vLocal)) * 750.0));
+    detailed.x = fading(vLocal * 750.0, length(fwidth(vLocal)) * 750.0, 0.12, 0.4);
     relief = 0.0005;
 
     // The nostrils, black, and the groove that runs down from between them.
@@ -590,7 +590,7 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     if (vMaterial == 8) {
       colour.rgb *= mix(vec3(0.1, 0.06, 0.1), vec3(1.0), smoothstep(0.004, 0.0185, (vLocal.z - 0.736) * 0.62 - (vLocal.y - 0.797) * 0.8));
       colour.rgb *= 1.0 - 0.4 * exp(-vLocal.x * vLocal.x * 3.0e5);
-      detailed.x = noise3(vLocal * 1400.0) * (1.0 - smoothstep(0.15, 0.5, length(fwidth(vLocal)) * 1400.0));
+      detailed.x = fading(vLocal * 1400.0, length(fwidth(vLocal)) * 1400.0, 0.15, 0.5);
       relief = 0.0002;
     }
   }

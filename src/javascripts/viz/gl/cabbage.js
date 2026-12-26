@@ -348,10 +348,18 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
 
   if (vMaterial == 2) {
     // What a bite lays bare: only where there is a head to bite, and no other bite.
+    if (vSkin.x >= taken) {
+      discard;
+    }
+
     vec3 q = (vLocal - HEAD) / vec3(1.0, ${TALL.toFixed(3)}, 1.0);
     float r = length(q);
+    float wave = noise3(vLocal * 42.0) * 0.011 + noise3(vLocal * 95.0) * 0.004;
+    float layers = (r + wave) / 0.0068;
+    // (Before the rest of it is cut away: a pixel at the edge takes the difference to its neighbour there.)
+    float wide = fwidth(layers);
 
-    if (vSkin.x >= taken || r > ${(RADIUS - 0.006).toFixed(4)} || bitten(vLocal, 1.0, int(vSkin.x + 0.5)) < 0.0) {
+    if (r > ${(RADIUS - 0.006).toFixed(4)} || bitten(vLocal, 1.0, int(vSkin.x + 0.5)) < 0.0) {
       discard;
     }
 
@@ -360,10 +368,7 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
     vec3 up = vec3(0.0, ${Math.cos(LEAN).toFixed(4)}, ${(-Math.sin(LEAN)).toFixed(4)});
     float high = dot(vLocal - HEAD, up) + HEAD.y;
     float stalk = length(vLocal - HEAD - up * (high - HEAD.y)) - mix(0.021, 0.004, smoothstep(0.02, 0.17, high));
-    float wave = noise3(vLocal * 42.0) * 0.011 + noise3(vLocal * 95.0) * 0.004;
-    float layers = (r + wave) / 0.0068;
     float leaf = abs(fract(layers) - 0.5) * 2.0;
-    float wide = fwidth(layers);
     float gap = smoothstep(0.72, 0.95, leaf) * (1.0 - smoothstep(0.35, 0.8, wide)) * step(0.0, stalk);
     float skinned = smoothstep(0.35, 0.72, leaf) * (1.0 - smoothstep(0.35, 0.8, wide));
     vec3 flesh = mix(vec3(0.86, 0.9, 0.56), vec3(0.62, 0.78, 0.26), smoothstep(0.045, 0.115, r));
@@ -387,22 +392,23 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
   vec3 p = vec3(uColor[15].g * vLocal.x - uColor[15].b * vLocal.z, vLocal.y, uColor[15].b * vLocal.x + uColor[15].g * vLocal.z);
   bool head = vMaterial == 0;
   float edge = taken > 0.0 ? bitten(p, head ? 1.0 : 1.32, -1) : 1.0;
+  // The leaf: its veins and its slopes in the texture, the outside raised where the inside is sunken.
+  vec4 leaf = texture(uLeaf, vec2(clamp(vSkin.x, 0.004, 0.996) * 0.5 + (head ? 0.0 : 0.5), vSkin.y));
+  vec3 dpdx = dFdx(vWorld);
+  vec3 dpdy = dFdy(vWorld);
+  vec2 dx = dFdx(vSkin.xy);
+  vec2 dy = dFdy(vSkin.xy);
+  float rim = fwidth(vSkin.z);
 
   if (edge < 0.0) {
     discard;
   }
 
-  // The leaf: its veins and its slopes in the texture, the outside raised where the inside is sunken.
-  vec4 leaf = texture(uLeaf, vec2(clamp(vSkin.x, 0.004, 0.996) * 0.5 + (head ? 0.0 : 0.5), vSkin.y));
   vec2 slope = (leaf.xy - 0.5) * 2.0;
   bool inside = !gl_FrontFacing;
-  vec3 dpdx = dFdx(vWorld);
-  vec3 dpdy = dFdy(vWorld);
   vec3 r1 = cross(dpdy, n);
   vec3 r2 = cross(n, dpdx);
   float side = sign(dot(dpdx, r1));
-  vec2 dx = dFdx(vSkin.xy);
-  vec2 dy = dFdy(vSkin.xy);
   vec3 across = side * (dx.x * r1 + dy.x * r2);
   vec3 along = side * (dx.y * r1 + dy.y * r2);
 
@@ -439,7 +445,7 @@ void dress(inout vec3 n, inout vec4 colour, inout vec4 surface, inout vec2 detai
 
   colour.rgb = mix(lamina * lit, ribs * mix(1.0, lit, 0.5), vein * 0.92);
   // Its cut edge is pale, and so is a torn one.
-  colour.rgb = mix(colour.rgb, vec3(0.66, 0.84, 0.28), 0.8 * smoothstep(0.0016 + fwidth(vSkin.z), 0.0004, vSkin.z) * smoothstep(0.1, 0.3, vSkin.y));
+  colour.rgb = mix(colour.rgb, vec3(0.66, 0.84, 0.28), 0.8 * smoothstep(0.0016 + rim, 0.0004, vSkin.z) * smoothstep(0.1, 0.3, vSkin.y));
   colour.rgb = mix(colour.rgb, vec3(0.78, 0.9, 0.42), smoothstep(0.0045, 0.0012, edge));
   colour.a = head ? 0.36 : inside ? 0.44 : 0.5;
   // Between the leaves it is dark, and what a leaf mirrors there is the next one, no sky.

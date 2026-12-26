@@ -1,4 +1,4 @@
-import{q as f,r as d}from"./chunk-SMGDX6LF.js";var c=12,_=`
+import{q as f,r as d}from"./chunk-VUQCYYFU.js";var c=12,_=`
 layout(location = 3) in vec4 aFrom;
 layout(location = 4) in vec4 aTo;
 layout(location = 5) in vec4 aColor;
