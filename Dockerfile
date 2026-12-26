@@ -1,7 +1,7 @@
 # Course site image: the front-end assets are built from src/ with Node, and the static site is
 # served by an unprivileged nginx. Base images are pinned by digest and written out in the FROM
 # lines, where Dependabot finds them (.github/dependabot.yml) and proposes tag and digest together.
-FROM node:24.22.1-alpine3.24@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS build
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS build
 WORKDIR /build
 
 # Dependencies first, so editing pages or sources does not reinstall them. `npm ci` installs
