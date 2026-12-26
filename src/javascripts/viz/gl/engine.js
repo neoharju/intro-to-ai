@@ -309,8 +309,9 @@ export function createEngine(canvas, options, post) {
     }
   }
 
-  // The driver refused something without which nothing can be drawn: the figure falls back. A context that is being
-  // lost refuses everything too, a moment before the browser says so; then the figure is built again when it is back.
+  // The driver refused something without which nothing can be drawn, or the scene broke: the figure falls back. A context
+  // that is being lost refuses everything too, a moment before the browser says so; then the figure is built again when it
+  // is back.
   function refused(reason, error) {
     const build = builds;
 
@@ -801,7 +802,7 @@ export function createEngine(canvas, options, post) {
     } catch (error) {
       // On a lost context nothing can be made. The next build does it, when the context is back.
       if (!gl.isContextLost()) {
-        throw error;
+        refused('error', error);
       }
     }
   }
@@ -834,7 +835,7 @@ export function createEngine(canvas, options, post) {
     gpu = null;
 
     if (parts) {
-      build().catch(error => options.fail('error', error));
+      build();
     }
   });
 
@@ -847,10 +848,17 @@ export function createEngine(canvas, options, post) {
     }
   }
 
-  // The programs of every scene are compiled while the scene's module loads.
-  if (!gl.isContextLost()) {
-    createQueries();
-    gpu = createGpu();
+  // The programs of every scene are compiled while the scene's module loads. (A context that is lost gives out nothing to
+  // make them with: then build() does it, when the context is back.)
+  try {
+    if (!gl.isContextLost()) {
+      createQueries();
+      gpu = createGpu();
+    }
+  } catch (error) {
+    if (!gl.isContextLost()) {
+      throw error;
+    }
   }
 
   return {
@@ -878,7 +886,7 @@ export function createEngine(canvas, options, post) {
       } catch (error) {
         // (A context that is lost meanwhile gives out nothing to draw with: the figure is built again when it is back.)
         if (!gl.isContextLost()) {
-          throw error;
+          refused('error', error);
         }
       }
     },

@@ -619,9 +619,13 @@ export default function createDriftScene(engine, init) {
       }
     },
     motion() {
-      // Reduced motion during a drive: show its end at once.
-      if (engine.still && driving) {
+      // Reduced motion during a drive, or while its last fix still flares: show its end at once.
+      if (engine.still) {
+        driving = false;
         progress = steps;
+        clock = Infinity;
+        write();
+        engine.shadowsMoved();
       }
     },
     update(dt) {
@@ -630,12 +634,9 @@ export default function createDriftScene(engine, init) {
       if (driving) {
         progress = Math.min(steps, progress + dt * SPEED);
         clock += dt;
+        driving = progress < steps;
         write();
         engine.shadowsMoved();
-
-        if (progress >= steps) {
-          driving = false;
-        }
       } else if (lit) {
         clock += dt;
         write();

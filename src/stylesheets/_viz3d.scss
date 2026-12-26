@@ -27,11 +27,15 @@
   &__canvas {
     display: block;
     width: 100%;
-    opacity: 0;
     cursor: grab;
     // A vertical swipe scrolls the page as everywhere else; a sideways one turns the scene.
     touch-action: pan-y;
     -webkit-tap-highlight-color: transparent;
+
+    // (Important, because only then an animation gives way to it: river.js fades the canvas out and in for a new game.)
+    &:not(.is-ready) {
+      opacity: 0 !important;
+    }
 
     &.is-ready {
       opacity: 1;
