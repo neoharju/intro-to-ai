@@ -1,12 +1,11 @@
 # On every push and pull request: the committed files are what the sources build, and every page loads in
 # Chromium without errors (scripts/check-pages.mjs), from the files and from the image of the Dockerfile. See "Checks"
-# in README.md.
+# in README.md. On a push, pages.yml runs it (workflow_call) and publishes the site only if it passes.
 name: Check
 
 on:
-  push:
-    branches: [gh-pages]
   pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
