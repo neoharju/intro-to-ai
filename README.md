@@ -808,6 +808,8 @@ cd ..
 npm run starter
 ```
 
+In between, only security updates change them (see "Updates by Dependabot").
+
 ## Checks
 
 Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions; on a push it is the first part of
@@ -864,7 +866,8 @@ only if Issues are on (Settings, General, Features).
 
 Dependabot (`.github/dependabot.yml`) proposes weekly updates of the npm packages, the actions and the
 Docker base images, each release only 14 days after it came out (most malicious releases are found and
-pulled within days), and of nginx only the stable ones.
+pulled within days), and of nginx only the stable ones. The course folder for students is left out on purpose, as its
+versions change before a new course only; security updates come for it too.
 
 An update of the npm packages changes the built files as well, which Dependabot cannot build, so the checks fail on its
 commit. `.github/workflows/rebuild.yml` puts that right by itself: whenever Dependabot pushes such an update, it runs
@@ -889,6 +892,12 @@ the checks as it is.)
   commit the built files with it. With `[dependabot skip]` in its message too, it lasts until the next rebase only. The
   comment `@dependabot recreate` on the pull request starts over, without any commit that was added.
 - **After 30 days** Dependabot no longer rebases a pull request by itself; the comment `@dependabot rebase` asks it to.
+- **Security updates of the course folder** (`starter/`) get the new zip in the same way. But uv takes only releases there
+  that are at least 14 days old (`exclude-newer`), also when Dependabot runs it. If the release with the fix is younger,
+  the update fails with a note on the alert, and Dependabot does not try again by itself
+  ([its open issue](https://github.com/dependabot/dependabot-core/issues/16984)). When the release is old enough, "Create
+  Dependabot security update" on the page of the alert starts it again. The checks do not install the course folder:
+  before merging, `uv run check_setup.py` in `starter/` shows whether the new versions work together.
 
 If an update needs a change of the sources as well (a new major version may), the workflow or the checks fail. Then
 make the change on the branch of the pull request, build the files there, and commit everything that has changed:
