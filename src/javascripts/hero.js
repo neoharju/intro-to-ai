@@ -15,9 +15,9 @@
 const KEY = 'introai-hero-v2';
 const SCRIPT = document.currentScript ? document.currentScript.src : '';
 
-function stored(key) {
+function stored(key, storage = 'sessionStorage') {
   try {
-    return window.sessionStorage.getItem(key);
+    return window[storage].getItem(key);
   } catch (error) {
     return null;
   }
@@ -39,8 +39,6 @@ function mountHero(hero) {
   const still = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const previous = still ? null : saved();
   const navigation = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
-  const intro = !still && !previous && !window.location.hash && !document.hidden && !root.hasAttribute('data-zen')
-    && !(navigation && navigation.type === 'back_forward');
   const dark = () => root.getAttribute('data-theme') === 'dark';
   // For measuring and testing only (sessionStorage 'introai-graphics-debug': "1" for the frames, "gpu" for GPU times
   // too): the event introai:graphics-ask asks the renderer for its statistics, or (detail "lose") to lose its context.
@@ -50,11 +48,13 @@ function mountHero(hero) {
   let size = { width: 0, height: 0 };
   // The latest state of the network (from the renderer), kept for the next page.
   let state = null;
-  // Messages for the renderer, until it is there.
+  // Messages for the renderer, until it is there; and what gives it the canvas (`flat`: to draw on it in 2D).
   let queue = [];
   let send = message => queue.push(message);
+  let hand = null;
 
-  if (intro) {
+  if (!still && !previous && !window.location.hash && !document.hidden && !root.hasAttribute('data-zen')
+    && !(navigation && navigation.type === 'back_forward')) {
     root.classList.add('hero-intro');
   }
 
@@ -65,6 +65,12 @@ function mountHero(hero) {
       state = message;
     } else if (message.type === 'ready') {
       canvas.classList.add('is-ready');
+    } else if (message.type === 'canvas') {
+      // WebGL 2 could not be used after all: another canvas, for the network in 2D.
+      newCanvas();
+      hand(true);
+      send(measure());
+      show();
     } else if (message.type === 'mask') {
       canvas.classList.toggle('is-masked', message.on);
     } else if (message.type === 'intro') {
@@ -95,7 +101,10 @@ function mountHero(hero) {
     canvas = next;
   }
 
-  const init = () => ({ type: 'init', still, dark: dark(), intro, previous, page: window.location.href, debug });
+  const init = flat => ({
+    type: 'init', still, dark: dark(), software: stored('introai-gl-software', 'localStorage') === '1',
+    intro: root.classList.contains('hero-intro'), previous, page: window.location.href, debug, flat,
+  });
   const pending = () => {
     const messages = queue;
 
@@ -117,7 +126,8 @@ function mountHero(hero) {
       const render = window.IntroAIHeroRender(receive);
 
       send = render;
-      render({ ...init(), canvas });
+      hand = flat => render({ ...init(flat), canvas });
+      hand();
       [...messages.filter(message => message.type !== 'init'), ...pending()].forEach(render);
     };
     document.head.append(script);
@@ -133,15 +143,19 @@ function mountHero(hero) {
   if (SCRIPT && canvas.transferControlToOffscreen && typeof Worker === 'function') {
     try {
       const worker = new Worker(new URL('hero-render.js', SCRIPT).href);
-      const offscreen = canvas.transferControlToOffscreen();
 
+      hand = flat => {
+        const offscreen = canvas.transferControlToOffscreen();
+
+        worker.postMessage({ ...init(flat), canvas: offscreen }, [offscreen]);
+      };
       worker.onmessage = event => receive(event.data);
       // A worker that cannot start (blocked, or the file missing): the page draws instead.
       worker.onerror = () => {
         worker.terminate();
         onPage();
       };
-      worker.postMessage({ ...init(), canvas: offscreen }, [offscreen]);
+      hand();
       pending().forEach(message => worker.postMessage(message));
       send = message => worker.postMessage(message);
     } catch (error) {

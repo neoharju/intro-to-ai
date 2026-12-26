@@ -29,18 +29,23 @@ const root = document.documentElement;
 let renderer = null;
 let unavailable = false;
 
-function debugFlag() {
+function stored(storage, key) {
   try {
-    return window.sessionStorage.getItem('introai-graphics-debug');
+    return window[storage].getItem(key);
   } catch (error) {
     return null;
   }
 }
 
+const debugFlag = () => stored('sessionStorage', 'introai-graphics-debug');
+
 function createRenderer() {
   const canvas = document.createElement('canvas');
   const made = { canvas, send: null, receive: () => {}, end: () => {} };
-  const init = { view: 'map', type: 'init', still: prefersReducedMotion(), dark: root.getAttribute('data-theme') === 'dark', debug: debugFlag() };
+  const init = {
+    view: 'map', type: 'init', still: prefersReducedMotion(), dark: root.getAttribute('data-theme') === 'dark',
+    software: stored('localStorage', 'introai-gl-software') === '1', debug: debugFlag(),
+  };
 
   canvas.className = 'course-map__canvas';
   canvas.setAttribute('aria-hidden', 'true');
