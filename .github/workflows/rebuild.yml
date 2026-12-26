@@ -154,12 +154,13 @@ jobs:
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
   # The checks that GitHub starts for a commit of a workflow wait until somebody approves them on the pull request. So
-  # they run here, on that commit.
+  # they run here, on that commit, the last one of the branch. (If somebody pushes another one meanwhile, the run which
+  # that starts cancels this one.)
   check:
     needs: commit
     uses: ./.github/workflows/check.yml
     with:
-      commit: ${{ needs.commit.outputs.sha }}
+      latest: true
 
   # A pull request shows the jobs of its last commit only, and those of "check" belong to the one before, which has
   # started this run. (It never shows the jobs of a run that was started with workflow_dispatch.) So the last commit
