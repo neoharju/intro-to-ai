@@ -1069,7 +1069,7 @@
         </p>
 
         <p>
-          During the Second World War, Alan Turing worked on breaking the messages that the German military encrypted with the Enigma machine. Breaking them meant testing a vast number of possibilities, a task that people struggled with but that machines could handle relatively quickly. (The machines used against Enigma, the Bombes, were electromechanical devices, not computers. The first programmable electronic computer, Colossus, was used from 1944 against a different German cipher, Lorenz.) But machines are not a cure for every hard problem. For the <b>NP-hard problems</b>, no known algorithm solves every instance in polynomial time, and none exists unless P = NP, which is a famous open question. On their hardest instances, every known exact method takes exponential time, and no computer, however fast, can work a miracle there. Many practical instances can still be solved, exactly or approximately, with clever algorithms and heuristics.
+          During the Second World War, Alan Turing worked on breaking the messages that the German military encrypted with the Enigma machine. Breaking them meant testing a vast number of possibilities, a task that people struggled with but that machines could handle relatively quickly. (The machines used against Enigma, the Bombes, were electromechanical devices, not computers. The first programmable electronic computer, Colossus, was used from 1944 against a different German cipher, Lorenz.) But machines are not a cure for every hard problem. For the <b>NP-hard problems</b>, no known algorithm solves every instance in polynomial time, and none exists unless P = NP, which is a famous open question. On their hardest instances, the time that every known exact method takes grows faster than any polynomial in the size of the problem, for many of them exponentially, and no computer, however fast, can work a miracle there. Many practical instances can still be solved, exactly or approximately, with clever algorithms and heuristics.
         </p>
 
         <p>
@@ -2282,7 +2282,7 @@
         </p>
 
         <p>
-          Suppose that we're given a training dataset <span class="math">X = \{(x_i, y_i)\}_{i=1}^{N}</span>, where <span class="math">x_i \in X</span> and <span class="math">y_i \in Y = \{1, \dots, C\}</span>, together with a symmetric distance function <span class="math">\rho\colon X \times X \to [0, +\infty)</span>. To classify a new object <span class="math">u</span>, we find the <span class="math">k</span> nearest neighbours of <span class="math">u</span> in the training dataset, as measured by the distance <span class="math">\rho</span>:
+          Suppose that we're given a training dataset <span class="math">\{(x_i, y_i)\}_{i=1}^{N}</span>. Its objects <span class="math">X = \{x_1, \dots, x_N\}</span> are points of some feature space <span class="math">\mathcal{X}</span>, and their labels are <span class="math">y_i \in Y = \{1, \dots, C\}</span>. We also need a symmetric distance function <span class="math">\rho\colon \mathcal{X} \times \mathcal{X} \to [0, +\infty)</span>. To classify a new object <span class="math">u</span>, we find the <span class="math">k</span> nearest neighbours of <span class="math">u</span> in the training dataset, as measured by the distance <span class="math">\rho</span>:
         </p>
         
         <div class="math">

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import random
 
-pE = 0.009
-pB = 0.0027
+pE = 1 / 111      # an earthquake every 111th day
+pB = 1 / 365      # a burglary once a year
 pAnotEnotB = 0.0095
 pAEnotB = 0.81
 pAnotEB = 0.92

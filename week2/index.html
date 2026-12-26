@@ -1248,7 +1248,8 @@
 
           <p>
             Our spam filter computes <span class="math">\log R</span>, the logarithm of the posterior odds, but in
-            the end we want a probability. Since <span class="math">R / (1 + R) = 1 / (1 + e^{-\log R})</span>, the
+            the end we want a probability. Here the base does matter, and we take the natural logarithm. Since
+            <span class="math">R / (1 + R) = 1 / (1 + e^{-\ln R})</span>, the
             probability is the logistic (or sigmoid) function of the log-odds, the same function that you'll meet
             in logistic regression in Week 3. Written naively, though, even this can fail. Python's
             <code>math.exp</code> raises <code>OverflowError</code> above about 709, so
@@ -1259,7 +1260,7 @@
           <pre class="sh_python code-highlight"><code>import math
 
 def spam_probability(log_r):
-    """P(spam | message) from log R, the log of the posterior odds, without overflow."""
+    """P(spam | message) from ln R, the natural log of the posterior odds, without overflow."""
     if log_r &gt;= 0:
         return 1.0 / (1.0 + math.exp(-log_r))
     odds = math.exp(log_r)          # at most 1, so it cannot overflow

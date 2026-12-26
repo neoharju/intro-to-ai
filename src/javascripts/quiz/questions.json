@@ -189,7 +189,7 @@
           "gives the same value to every node"
         ],
         "answer": 0,
-        "explain": "With an admissible heuristic, A* returns a cheapest path. Straight-line distance is a classic example, and <span class=\"math\">h = 0</span> is admissible too: it turns A* into Dijkstra's algorithm."
+        "explain": "With an admissible heuristic, A* returns a cheapest path. (Our template expands every node only once, and for that the heuristic must also be consistent.) Straight-line distance is a classic example, and <span class=\"math\">h = 0</span> is admissible too: it turns A* into Dijkstra's algorithm. Both are consistent."
       },
       {
         "q": "MAX moves at the root of a game tree. Its three children have minimax values 3, −2 and 5 (MIN moves at each child). What is the value of the root, and which move should MAX make?",
@@ -1012,7 +1012,7 @@
         "explain": "A decoder generates from left to right, one token at a time. BERT-style encoders are mostly used for understanding tasks such as classification."
       },
       {
-        "q": "Each Transformer block adds its sublayer to its input, <span class=\"math\">x + F(\\operatorname{LN}(x))</span>. What do these residual connections help with?",
+        "q": "Every sublayer of a Transformer block adds its input back to its output, <span class=\"math\">x + F(x)</span>. What do these residual connections help with?",
         "options": [
           "Training deep stacks: gradients flow through the additions",
           "Shrinking the vocabulary to fewer tokens",
@@ -1463,7 +1463,7 @@
           "Stop training new models for two years"
         ],
         "answer": 0,
-        "explain": "They must also provide technical documentation and comply with copyright rules. Models with systemic risk also need evaluations, adversarial testing, incident reporting and cybersecurity protections."
+        "explain": "They must also comply with copyright rules. Most must provide technical documentation too, but free and open-licence models are exempt from that unless they present a systemic risk. Models with systemic risk also need evaluations, adversarial testing, incident reporting and cybersecurity protections."
       },
       {
         "q": "The Moral Machine collected about 40 million decisions from 233 countries and territories. What do its results show?",
