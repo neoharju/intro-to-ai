@@ -11,6 +11,8 @@
 //     visited in turn from the first one without leaving the document, and must then have its title, its
 //     header, its figures and formulas, no duplicate ids and no errors, under the same navigation bar and
 //     header animation;
+//   - an index of the search (search.json, which scripts/sync.mjs makes outside the browser) that is not what the
+//     browser reads in the pages, or a search that does not lead to what it found;
 //   - a service worker (src/sw.js) that does not install, because a file of its shell is missing, or that does not
 //     show a page again without a connection. The page registers it without a word, so nothing else would tell.
 //
@@ -29,6 +31,7 @@ import { readFile, stat } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
 import { chromium } from 'playwright';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -405,6 +408,46 @@ for (const [page, result] of results) {
     if (problems.length > before) {
       failures.push(`changing page to ${page}`);
     }
+  }
+
+  await context.close();
+}
+
+// The search. Its code reads the index both ways here: from search.json, and from the pages, as it does when that file
+// cannot be had (src/javascripts/search-index.js). Then a reader's search, up to the section that it finds.
+{
+  const { context, tab, problems } = await open('index.html', { viewport: DESKTOP });
+  const { outputFiles: [code] } = await esbuild.build({
+    entryPoints: [path.join(repo, 'src', 'javascripts', 'search-index.js')],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'searchIndex',
+    define: { 'import.meta.url': JSON.stringify(`${base}javascripts/main.js`) },
+  });
+  const [file, pages] = await tab.evaluate(`${code.text}; Promise.all([searchIndex.fromFile().catch(() => []), searchIndex.fromPages()])`);
+  const differs = pages.findIndex((entry, i) => JSON.stringify(entry) !== JSON.stringify(file[i]));
+
+  if (!pages.length || differs >= 0 || file.length !== pages.length) {
+    const entry = pages[differs] || file[pages.length];
+
+    problems.push(`search.json is not what the browser reads in the pages: ${file.length} and ${pages.length} entries${
+      entry ? `, the first difference in “${entry.title}” (${entry.page})` : ''}`);
+  }
+
+  await tab.keyboard.press('/');
+  await tab.keyboard.type('backpropagation');
+  await tab.waitForSelector('.search__result[aria-selected="true"]', { timeout: 10000 })
+    .then(() => tab.keyboard.press('Enter'))
+    .then(() => tab.waitForFunction(() => window.location.hash
+      && document.getElementById(decodeURIComponent(window.location.hash.slice(1))), null, { timeout: 15000 }))
+    .catch(() => problems.push('a search for “backpropagation” does not lead to a section about it'));
+
+  console.log(`${problems.length ? '✗' : '✓'} the search`);
+  problems.forEach(problem => console.log(`    ${problem}`));
+
+  if (problems.length) {
+    failures.push('the search');
   }
 
   await context.close();

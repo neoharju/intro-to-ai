@@ -553,16 +553,23 @@ on purpose, so that it keeps its size and still fits on one line.
 
 ## Search
 
-The search (`src/javascripts/search.js`, styles in `_search.scss`) needs no index file. The first time it
-opens, it fetches the pages of the navigation bar (not the quiz, whose questions are not in its HTML) and
-splits them into sections and exercises, leaving out formulas, figures, buttons and the folded example
-solutions (whose answers would show in the results), so the results always match the pages. Every term of the
-query must occur in a result; titles count more than the text. A result links to the anchor of its section or
-exercise. The anchors are made from the heading text
-(`src/javascripts/anchors.js`), the same way in the page and in the search; a heading that has an `id` in the
+The search (`src/javascripts/search.js`, styles in `_search.scss`) looks in `search.json`, which `npm run sync`
+writes and the browser fetches the first time the search opens: the pages of the navigation bar (not the quiz, whose
+questions are not in its HTML) and the glossary, split into their sections and exercises, without formulas, figures,
+buttons and the folded example solutions, whose answers would show in the results
+(`src/javascripts/search-entries.js`). Every term of the query must occur in a result; titles count more than the
+text. Without a connection, a reader who has not searched before does not have that file; the pages that they have
+opened are then split in the browser, by the same code (`src/javascripts/search-index.js`).
+
+`npm run sync` reads the pages with a small parser of its own (`scripts/html.mjs`), which knows the HTML that they are
+written in and stops at anything that a browser would have to repair, with its line. The page check compares
+`search.json` with what Chromium reads in the pages, so that a result always matches its page.
+
+A result links to the anchor of its section or exercise. The anchors are made from the heading text
+(`src/javascripts/anchor-ids.js`), the same way in the page and in the search; a heading that has an `id` in the
 HTML keeps it, so links such as `../week4/#optimization` stay valid, and the earlier addresses
-(`#section-12-…`, `#exercise-3-…`) still lead to their section or exercise. An exercise opens when its
-address is visited.
+(`#section-12-…`, `#exercise-3-…`) still lead to their section or exercise (`src/javascripts/anchors.js`). An exercise
+opens when its address is visited.
 
 ## The practice quiz
 
@@ -655,8 +662,9 @@ Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions
 - `npm run check` (`scripts/check-pages.mjs`) loads every page in Chromium, on a desktop and at phone width
   (390 px), with the simplified English off and on. It fails on errors in the console, uncaught
   exceptions, requests that the Content-Security-Policy blocks, formulas that KaTeX cannot typeset,
-  duplicate ids, links to pages, files or anchors that do not exist, pages wider than the phone, and a service
-  worker that does not install or does not show a page again without a connection;
+  duplicate ids, links to pages, files or anchors that do not exist, pages wider than the phone, an index of the
+  search that does not match the pages, and a service worker that does not install or does not show a page again
+  without a connection;
 - the image of the `Dockerfile` is built and started, and the same page check loads every page from it, under the
   headers of `docker/nginx.conf` (`npm run check -- --url=http://localhost:4567/`), so that a file that the image
   lacks is noticed.
