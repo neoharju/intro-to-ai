@@ -5,7 +5,7 @@
 // pointer, wheel, touch and keys, which arrive here and are forwarded. The figure's own messages (its parameters)
 // go the same way, and its read-outs come back.
 //
-// The canvas is handed over when the reader comes near the figure. A page has up to two of them, some of its readers
+// The canvas is handed over when the reader comes near the figure. A page has up to three of them, some of its readers
 // never get there, and each takes a context, a few programs and tens of megabytes of the GPU's memory. Until then the
 // worker only loads what the figure will need (the scene's module, the glyph atlas), so that it starts at once.
 //

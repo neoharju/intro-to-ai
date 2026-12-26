@@ -23,7 +23,6 @@
 //
 // make() makes the textures that every frame fills anew, and release() gives them back, for a figure that has left the screen
 // (engine.js). The light's texture stays: it is small, and takes the longest to work out.
-import { createProgram, finishProgram } from './gpu';
 import { cross, lookAt, mat4, multiply, normalize, ortho } from './math';
 import { FRAME, FULLSCREEN, HEADER } from './shaders';
 
@@ -253,8 +252,8 @@ export function createMist(engine, { within, from, beyond, cast, air }) {
       carries: [],
       targets: [],
       puffs: volume(SMOOTH, SMOOTH, SMOOTH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, puffs(), gl.REPEAT),
-      fill: createProgram(gl, FULLSCREEN, fill(air, count), UNITS),
-      lit: createProgram(gl, FULLSCREEN, LIT, UNITS),
+      fill: engine.link(FULLSCREEN, fill(air, count), UNITS),
+      lit: engine.link(FULLSCREEN, LIT, UNITS),
       behind: engine.program({ vertex: FAR, fragment: BEHIND }).color,
       empty: gl.createVertexArray(),
     };
@@ -317,8 +316,6 @@ export function createMist(engine, { within, from, beyond, cast, air }) {
     if (!mist.ok || light) {
       return;
     }
-
-    [gpu.fill, gpu.lit].forEach(entry => finishProgram(gl, entry));
 
     const side = normalize([0, 0, 0], cross([0, 0, 0], [0, 1, 0], direction));
     const up = cross([0, 0, 0], direction, side);

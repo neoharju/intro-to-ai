@@ -18,7 +18,7 @@
 // water's reflection less is drawn.
 import { createRandom } from '../random';
 import { add, cross, dot, mul, unit } from './clay';
-import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from './gpu';
+import { createBuffer, createFramebuffer, createMesh, createTexture, drawMesh } from './gpu';
 import { linearRgb } from './math';
 import { noise } from './sculpt';
 import { FULLSCREEN, HEADER } from './shaders';
@@ -831,14 +831,22 @@ export function createGrove(engine, { trees, bushes }, models) {
     return count;
   }
 
-  function paint() {
+  // The atlas of the sprays, painted as soon as its program is there.
+  function createAtlas() {
     gl.activeTexture(gl.TEXTURE0 + UNIT);
 
     const atlas = createTexture(gl, {
       width: ATLAS, height: ATLAS, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.LINEAR_MIPMAP_LINEAR,
     });
+    const { program } = engine.link(FULLSCREEN, PAINT);
+
+    engine.once(() => paint(atlas, program));
+
+    return atlas;
+  }
+
+  function paint(atlas, program) {
     const framebuffer = createFramebuffer(gl, atlas);
-    const { program } = finishProgram(gl, createProgram(gl, FULLSCREEN, PAINT));
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.viewport(0, 0, ATLAS, ATLAS);
@@ -849,6 +857,8 @@ export function createGrove(engine, { trees, bushes }, models) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(framebuffer);
     gl.deleteProgram(program);
+    gl.activeTexture(gl.TEXTURE0 + UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, atlas);
     gl.generateMipmap(gl.TEXTURE_2D);
 
     // (A spray seen askew stays sharp where the driver can filter along the slant.)
@@ -857,8 +867,6 @@ export function createGrove(engine, { trees, bushes }, models) {
     if (slant) {
       gl.texParameterf(gl.TEXTURE_2D, slant.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     }
-
-    return atlas;
   }
 
   return {
@@ -901,7 +909,7 @@ export function createGrove(engine, { trees, bushes }, models) {
       const samplers = { uSprays: UNIT };
 
       gpu = {
-        atlas: paint(),
+        atlas: createAtlas(),
         leaf: engine.program({ vertex: LEAF_VERTEX, fragment: LEAF_FRAGMENT, samplers }).color,
         shade: engine.program({ vertex: `#define SHADOW\n${LEAF_VERTEX}`, fragment: LEAF_SHADOW, samplers }).color,
         bark: engine.program({ vertex: BARK_VERTEX, fragment: BARK_FRAGMENT, shadow: true }),

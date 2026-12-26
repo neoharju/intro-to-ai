@@ -8,7 +8,7 @@
 // top of each other, and add up. The target is a map of that side of the boat, from end to end and from the water upwards, in
 // which the boat's skin (`painted`) looks itself up.
 import { HULL, HULL_SIDE } from './characters';
-import { createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from './gpu';
+import { createFramebuffer, createMesh, createTexture, drawMesh } from './gpu';
 import { FRAME, HEADER } from './shaders';
 
 export const GLIMMER_UNIT = 16;
@@ -158,19 +158,13 @@ export function createGlimmer(engine, { water, samplers, set, grid, scale }) {
       gpu = {
         texture,
         framebuffer: createFramebuffer(gl, texture),
-        program: createProgram(gl, `${HEADER}${FRAME}${VERTEX(water, scale)}`, `${HEADER}${FRAGMENT}`, samplers),
+        program: engine.link(`${HEADER}${FRAME}${VERTEX(water, scale)}`, `${HEADER}${FRAGMENT}`, samplers),
         mesh: createMesh(gl, grid),
-        ready: false,
       };
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     },
     // The light of this moment on the boat whose waterline has its middle at (x, y, z).
     draw(x, y, z) {
-      if (!gpu.ready) {
-        finishProgram(gl, gpu.program);
-        gpu.ready = true;
-      }
-
       const u = gpu.program.uniforms;
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.framebuffer);

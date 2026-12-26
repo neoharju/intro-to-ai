@@ -135,7 +135,9 @@ export function createEngine(canvas, options, post) {
   } : null;
   // A ring of timer queries, for the debug report only: one in flight per frame, read a few frames later.
   const queries = [];
+  // The programs that are still being compiled, and what is to be drawn once when they are there (program, link and once below).
   const pending = [];
+  const paintings = [];
   const settings = { exposure: 1, bloom: 0, vignette: 0, seed: 0 };
   // The figure's messages that arrive while the scene's module is still loading.
   const early = [];
@@ -219,6 +221,8 @@ export function createEngine(canvas, options, post) {
     // The mist that the scene stands in (mist.js), or null: a scene that has one sets it before it makes its programs.
     mist: null,
     program,
+    link,
+    once: paint => paintings.push(paint),
     mesh: (geometry, instances) => createMesh(gl, geometry, instances),
     send: message => post({ type: 'scene', id, message }),
     redraw() {
@@ -258,6 +262,17 @@ export function createEngine(canvas, options, post) {
     if (entry.shadow) {
       pending.push(entry.shadow);
     }
+
+    return entry;
+  }
+
+  // A program of the scene without the shared code, for what it draws into textures of its own. The worker waits for it as for
+  // the others, without standing still (compiled() below). Where such a texture never changes, the scene draws it once, in a
+  // function that it gives to engine.once(): it is called when all programs are there, before the first frame.
+  function link(vertex, fragment, samplers = {}) {
+    const entry = createProgram(gl, vertex, fragment, samplers);
+
+    pending.push(entry);
 
     return entry;
   }
@@ -336,7 +351,7 @@ export function createEngine(canvas, options, post) {
     }
   }
 
-  // Waits for every program made so far; false (and the figure falls back) if one does not link.
+  // Waits for every program made so far; false (and the figure falls back) if one does not link. Then what is drawn once is drawn.
   function finishPrograms() {
     try {
       gpu.post.finish();
@@ -344,13 +359,15 @@ export function createEngine(canvas, options, post) {
       while (pending.length) {
         finishProgram(gl, pending.shift());
       }
-
-      return true;
     } catch (error) {
       refused('shader', error);
 
       return false;
     }
+
+    paintings.splice(0).forEach(paint => paint());
+
+    return true;
   }
 
   function applySize() {
@@ -818,6 +835,7 @@ export function createEngine(canvas, options, post) {
     whole = false;
     ready = false;
     pending.length = 0;
+    paintings.length = 0;
     post({ type: 'lost', id });
     awaitContext();
   });

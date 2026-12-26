@@ -26,6 +26,7 @@
 // Two things are worked out when the site is built (scripts/models.mjs), on the mesh as it was sculpted: what lies beneath
 // the coat (dye) and how much of it grows round each vertex (thickness). The wisps themselves, too many to send, are planted
 // here (growCoat), and only as many of them as show: the others when the reader comes closer.
+import { createRandom } from '../random';
 import { RIG, setRig } from './figures';
 import { createBuffer, createMesh, drawMesh } from './gpu';
 import { bounced } from './occlusion';
@@ -219,21 +220,6 @@ function strip(rings) {
   return { positions: new Float32Array(positions), normals: new Float32Array(positions.length), indices: new Uint16Array(indices), extra: null };
 }
 
-// A random number generator from a seed (the same coat on every visit).
-function seeded(seed) {
-  let a = seed;
-
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 // The bones and the material of a vertex of a sculpture, from its tags.
 const tagsOf = (mesh, v) => {
   const packed = Math.round(mesh.extra[v * 4]);
@@ -312,7 +298,7 @@ export function areaOf(p, indices, t) {
 // area round it), in a random order, so that any first part of them is an even, thinner coat. grow(n) plants the first n:
 // their numbers are in `data` then, for createHair. It is made a little at a time (pace.js), with the first `begun` planted.
 export function* growCoat(mesh, style, count, seed = 1, begun = 0) {
-  const random = seeded(seed);
+  const random = createRandom(seed);
   const { positions: p, normals: n, indices, dense, open } = mesh;
   const triangles = indices.length / 3;
   const sums = new Float64Array(triangles + 1);

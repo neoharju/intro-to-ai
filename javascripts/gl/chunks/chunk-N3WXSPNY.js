@@ -1,9 +1,9 @@
-import{a as H,b as te,c as O,d as oe,f as ae,g as ie,p as $,q as ce}from"./chunk-6WURGTSP.js";var I=`#version 300 es
+import{a as H,b as re,c as O,d as te,f as oe,g as ae}from"./chunk-6WURGTSP.js";var I=`#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
 precision highp sampler2DShadow;
-`;var ne=`
+`;var ie=`
 layout(std140) uniform Frame {
 mat4 uView;
 mat4 uProj;
@@ -28,13 +28,13 @@ vec4 uSH[9];
 vec4 uMist;
 
 };
-`,de=`
+`,me=`
 vec3 irradiance(vec3 n) {
 return max(uSH[0].rgb + uSH[1].rgb * n.y + uSH[2].rgb * n.z + uSH[3].rgb * n.x + uSH[4].rgb * (n.x * n.y)
 + uSH[5].rgb * (n.y * n.z) + uSH[6].rgb * (3.0 * n.z * n.z - 1.0) + uSH[7].rgb * (n.x * n.z)
 + uSH[8].rgb * (n.x * n.x - n.y * n.y), vec3(0.0));
 }
-`,_e=`
+`,Re=`
 const float PI = 3.14159265359;
 struct Material {
 vec3 albedo;
@@ -72,7 +72,7 @@ return vec2(-1.04, 1.04) * a004 + r.zw;
 }
 
 float mirrored = 1.0;
-${de}
+${me}
 
 vec3 sgFiltered(vec4 lobe, vec3 amplitude, vec3 r, float s2) {
 float m = length(lobe.w * lobe.xyz + s2 * r);
@@ -189,7 +189,7 @@ return mix(uFog.rgb, color, exp(-uFog.w * distance));
 vec3 toLinear(vec3 c) {
 return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
-`,Ae=`
+`,Fe=`
 layout(location = 0) out vec4 outColor;
 #ifdef MIST
 uniform highp sampler3D uAir;
@@ -234,17 +234,17 @@ color = throughMist(color);
 #endif
 writeBare(there < 1.0 ? mix(nothing(), color, there) : color, alpha);
 }
-`,j=`${I}
+`,$=`${I}
 out vec2 vUv;
 void main() {
 vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
 vUv = p;
 gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }
-`,we=`${I}
+`,_e=`${I}
 void main() {
 }
-`;var W=14,N={uLit:13,uPuffs:12,uCarry:15,uShadowMap:15},y=32,he=.042,q=32;function pe(){let x=new Uint8Array(y**3),w=(u,C)=>{let e=new Float32Array(u**3),g=C;for(let c=0;c<e.length;c++)g=g*16807%2147483647,e[c]=g/2147483647;let E=(c,d,R)=>e[(R%u*u+d%u)*u+c%u],b=c=>c*c*c*(c*(c*6-15)+10),T=(c,d,R)=>c+(d-c)*R;return(c,d,R)=>{let[a,l,n]=[c,d,R].map(L=>Math.floor(L*u)),[F,M,t]=[c*u-a,d*u-l,R*u-n].map(b);return T(T(T(E(a,l,n),E(a+1,l,n),F),T(E(a,l+1,n),E(a+1,l+1,n),F),M),T(T(E(a,l,n+1),E(a+1,l,n+1),F),T(E(a,l+1,n+1),E(a+1,l+1,n+1),F),M),t)}},P=w(4,7),p=w(8,23);for(let u=0,C=0;u<y;u++)for(let e=0;e<y;e++)for(let g=0;g<y;g++){let E=[g,e,u].map(b=>(b+.5)/y);x[C++]=Math.round(255*(.64*P(...E)+.36*p(...E)))}return x}var ge=`${I}
+`;var j=14,N={uLit:13,uPuffs:12,uCarry:15,uShadowMap:15},y=32,Te=.042,W=32;function de(){let p=new Uint8Array(y**3),w=(u,P)=>{let e=new Float32Array(u**3),x=P;for(let c=0;c<e.length;c++)x=x*16807%2147483647,e[c]=x/2147483647;let E=(c,d,R)=>e[(R%u*u+d%u)*u+c%u],b=c=>c*c*c*(c*(c*6-15)+10),T=(c,d,R)=>c+(d-c)*R;return(c,d,R)=>{let[a,l,n]=[c,d,R].map(L=>Math.floor(L*u)),[F,M,t]=[c*u-a,d*u-l,R*u-n].map(b);return T(T(T(E(a,l,n),E(a+1,l,n),F),T(E(a,l+1,n),E(a+1,l+1,n),F),M),T(T(E(a,l,n+1),E(a+1,l,n+1),F),T(E(a,l+1,n+1),E(a+1,l+1,n+1),F),M),t)}},C=w(4,7),g=w(8,23);for(let u=0,P=0;u<y;u++)for(let e=0;e<y;e++)for(let x=0;x<y;x++){let E=[x,e,u].map(b=>(b+.5)/y);p[P++]=Math.round(255*(.64*C(...E)+.36*g(...E)))}return p}var he=`${I}
 uniform highp sampler2DShadow uShadowMap;
 uniform vec2 uCell;
 uniform float uDepth;
@@ -257,9 +257,9 @@ light += texture(uShadowMap, vec3(vUv + (vec2(i % 4, i / 4) - 1.5) * 0.36 * uCel
 }
 outColor = vec4(light / 16.0);
 }
-`,xe=(x,w)=>`${I}
+`,pe=(p,w)=>`${I}
 precision highp sampler3D;
-${ne}
+${ie}
 uniform sampler3D uLit;
 uniform sampler3D uPuffs;
 uniform sampler2D uCarry;
@@ -271,13 +271,13 @@ uniform vec3 uDrift;
 uniform float uThick;
 uniform float uFocus;
 in vec2 vUv;
-${Array.from({length:w},(P,p)=>`layout(location = ${p}) out vec4 outCell${p};`).join(`
+${Array.from({length:w},(C,g)=>`layout(location = ${g}) out vec4 outCell${g};`).join(`
 `)}
 layout(location = ${w}) out vec4 outCarry;
 float puffs(vec3 p) {
 return texture(uPuffs, p).r;
 }
-${x}
+${p}
 vec3 light = vec3(0.0);
 float through = 1.0;
 vec3 ray;
@@ -304,17 +304,17 @@ vec4 before = texelFetch(uCarry, ivec2(gl_FragCoord.xy), 0);
 light = before.rgb;
 through = before.a;
 }
-${Array.from({length:w},(P,p)=>`  cell(uSpan.z + ${p}.0);
-  outCell${p} = vec4(light, through);`).join(`
+${Array.from({length:w},(C,g)=>`  cell(uSpan.z + ${g}.0);
+  outCell${g} = vec4(light, through);`).join(`
 `)}
 outCarry = vec4(light, through);
 }
-`,Re=`
+`,ge=`
 void main() {
 gl_Position = vec4(vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0, 1.0, 1.0);
 }
-`,Fe=`
+`,xe=`
 void main() {
 writeBare(nothing(), 1.0);
 }
-`;function Le(x,{within:w,from:P,beyond:p,cast:u,air:C}){let{gl:e}=x,[g,E]=[160,96],[b,T]=w,c=[0,1,2,3,4,5,6,7].map(r=>[r&1?T[0]:b[0],r&2?T[1]:b[1],r&4?T[2]:b[2]]),d=H(),R=H(),a={sun:new Float32Array(3),sky:new Float32Array(3),thick:1,drift:new Float32Array(3),ok:!1,gpu:le,make:Q,release:Y,prepare:ue,aim:fe,draw:se,behind:Ee},l=new Float32Array(2),n=0,F=0,M=0,t=null,L=null,B=0;function G(r,i,f,s,v,_,m,h=e.CLAMP_TO_EDGE){let A=e.createTexture();return e.bindTexture(e.TEXTURE_3D,A),e.texParameteri(e.TEXTURE_3D,e.TEXTURE_MIN_FILTER,e.LINEAR),e.texParameteri(e.TEXTURE_3D,e.TEXTURE_MAG_FILTER,e.LINEAR),[e.TEXTURE_WRAP_S,e.TEXTURE_WRAP_T,e.TEXTURE_WRAP_R].forEach(D=>e.texParameteri(e.TEXTURE_3D,D,h)),m?(e.pixelStorei(e.UNPACK_ALIGNMENT,1),e.texImage3D(e.TEXTURE_3D,0,s,r,i,f,0,v,_,m),e.pixelStorei(e.UNPACK_ALIGNMENT,4)):e.texStorage3D(e.TEXTURE_3D,1,s,r,i,f),A}function K(r,i,f){let s=e.createTexture();return e.bindTexture(e.TEXTURE_2D,s),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_MIN_FILTER,e.NEAREST),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_MAG_FILTER,e.NEAREST),e.texStorage2D(e.TEXTURE_2D,1,r,i,f),s}function le(){a.ok=!1,L=null,t=null,x.caps.floatTargets&&(n=Math.min(e.getParameter(e.MAX_DRAW_BUFFERS),e.getParameter(e.MAX_COLOR_ATTACHMENTS),8)-1,F=Math.ceil(56/n),M=F*n,e.activeTexture(e.TEXTURE15),t={air:null,carries:[],targets:[],puffs:G(y,y,y,e.R8,e.RED,e.UNSIGNED_BYTE,pe(),e.REPEAT),fill:$(e,j,xe(C,n),N),lit:$(e,j,ge,N),behind:x.program({vertex:Re,fragment:Fe}).color,empty:e.createVertexArray()},Q())}function Q(){if(!t||a.ok)return;e.activeTexture(e.TEXTURE15);let r=G(g,E,M,e.RGBA16F),i=[0,1].map(()=>K(e.RGBA16F,g,E)),f=Array.from({length:F},(s,v)=>{let _=e.createFramebuffer(),m=Array.from({length:n+1},(h,A)=>e.COLOR_ATTACHMENT0+A);e.bindFramebuffer(e.FRAMEBUFFER,_);for(let h=0;h<n;h++)e.framebufferTextureLayer(e.FRAMEBUFFER,m[h],r,0,v*n+h);return e.framebufferTexture2D(e.FRAMEBUFFER,m[n],e.TEXTURE_2D,i[(v+1)%2],0),e.drawBuffers(m),e.checkFramebufferStatus(e.FRAMEBUFFER)===e.FRAMEBUFFER_COMPLETE?_:null});if(e.bindFramebuffer(e.FRAMEBUFFER,null),Object.assign(t,{air:r,carries:i,targets:f}),f.some(s=>!s)){Y(),t=null;return}e.activeTexture(e.TEXTURE0+W),e.bindTexture(e.TEXTURE_3D,t.air),a.ok=!0}function Y(){t&&(t.targets.splice(0).forEach(r=>e.deleteFramebuffer(r)),[t.air,...t.carries.splice(0)].forEach(r=>e.deleteTexture(r)),t.air=null),a.ok=!1}function ue(r,i){if(!a.ok||L)return;[t.fill,t.lit].forEach(o=>ce(e,o));let f=te([0,0,0],O([0,0,0],[0,1,0],r)),s=O([0,0,0],r,f),v=[0,1,2].map(o=>(b[o]+T[o])/2),_=o=>Math.max(...c.map(S=>Math.abs(S.reduce((V,U,k)=>V+(U-v[k])*o[k],0)))),[m,h,A]=[f,s,r].map(_),[D,X]=[m,h].map(o=>Math.ceil(2*o/he)),me=ie(H(),v.map((o,S)=>o+r[S]*(A+p)),v,s),Z=2*A+p,ve=Math.min(6,e.getParameter(e.MAX_TEXTURE_SIZE)/Math.max(D,X)),[J,ee]=[D,X].map(o=>Math.floor(o*ve));oe(R,ae(H(),-m,m,-h,h,0,Z),me),e.activeTexture(e.TEXTURE15);let z=K(e.DEPTH_COMPONENT24,J,ee);[e.TEXTURE_MIN_FILTER,e.TEXTURE_MAG_FILTER].forEach(o=>e.texParameteri(e.TEXTURE_2D,o,e.LINEAR)),[e.TEXTURE_WRAP_S,e.TEXTURE_WRAP_T].forEach(o=>e.texParameteri(e.TEXTURE_2D,o,e.CLAMP_TO_EDGE)),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_COMPARE_MODE,e.COMPARE_REF_TO_TEXTURE),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_COMPARE_FUNC,e.LEQUAL);let re=e.createFramebuffer();e.bindTexture(e.TEXTURE_2D,null),e.bindFramebuffer(e.FRAMEBUFFER,re),e.framebufferTexture2D(e.FRAMEBUFFER,e.DEPTH_ATTACHMENT,e.TEXTURE_2D,z,0),e.drawBuffers([e.NONE]),e.viewport(0,0,J,ee),e.depthMask(!0),e.clearDepth(1),e.clear(e.DEPTH_BUFFER_BIT),e.enable(e.DEPTH_TEST),e.depthFunc(e.LESS),e.enable(e.CULL_FACE),e.disable(e.BLEND),i(R,u),e.activeTexture(e.TEXTURE0+N.uLit),L=G(D,X,q,e.R8),e.activeTexture(e.TEXTURE15),e.bindTexture(e.TEXTURE_2D,z),e.framebufferTexture2D(e.FRAMEBUFFER,e.DEPTH_ATTACHMENT,e.TEXTURE_2D,null,0),e.drawBuffers([e.COLOR_ATTACHMENT0]),e.viewport(0,0,D,X),e.disable(e.DEPTH_TEST),e.disable(e.CULL_FACE),e.useProgram(t.lit.program),e.uniform2f(t.lit.uniforms.uCell,1/D,1/X),e.bindVertexArray(t.empty);for(let o=0;o<q;o++)e.framebufferTextureLayer(e.FRAMEBUFFER,e.COLOR_ATTACHMENT0,L,0,o),e.uniform1f(t.lit.uniforms.uDepth,(p+(o+.5)/q*2*A)/Z),e.drawArrays(e.TRIANGLES,0,3);e.bindTexture(e.TEXTURE_2D,null),e.bindFramebuffer(e.FRAMEBUFFER,null),e.deleteFramebuffer(re),e.deleteTexture(z),d.fill(0),[[f,m],[s,h],[r.map(o=>-o),A]].forEach(([o,S],V)=>{for(let U=0;U<3;U++)d[U*4+V]=o[U]/(2*S);d[12+V]=.5-o.reduce((U,k,Te)=>U+k*v[Te],0)/(2*S)}),d[15]=1}function fe(r,i){let{view:f,eye:s,center:v}=x.camera,_=c.map(m=>-(f[2]*m[0]+f[6]*m[1]+f[10]*m[2]+f[14]));B=Math.hypot(v[0]-s[0],v[1]-s[1],v[2]-s[2]),l[0]=Math.max(.05,B+P,Math.min(..._)),l[1]=Math.max(.1,Math.max(..._)-l[0]),r[i]=l[0],r[i+1]=1/l[1],r[i+2]=M,r[i+3]=1}function se(){let r=t.fill.uniforms;e.activeTexture(e.TEXTURE0+W),e.bindTexture(e.TEXTURE_3D,null),e.viewport(0,0,g,E),e.disable(e.DEPTH_TEST),e.disable(e.CULL_FACE),e.disable(e.BLEND),e.useProgram(t.fill.program),e.bindVertexArray(t.empty),e.uniformMatrix4fv(r.uToLight,!1,d),e.uniform3fv(r.uSun,a.sun),e.uniform3fv(r.uSky,a.sky),e.uniform3fv(r.uDrift||null,a.drift),e.uniform1f(r.uThick,a.thick),e.uniform1f(r.uFocus||null,B),e.activeTexture(e.TEXTURE0+N.uLit),e.bindTexture(e.TEXTURE_3D,L),e.activeTexture(e.TEXTURE0+N.uPuffs),e.bindTexture(e.TEXTURE_3D,t.puffs),e.activeTexture(e.TEXTURE0+N.uCarry);for(let i=0;i<F;i++)e.bindTexture(e.TEXTURE_2D,t.carries[i%2]),e.bindFramebuffer(e.FRAMEBUFFER,t.targets[i]),e.uniform4f(r.uSpan,l[0],l[1]/M,i*n,i?0:1),e.drawArrays(e.TRIANGLES,0,3);e.bindTexture(e.TEXTURE_2D,null),e.bindFramebuffer(e.FRAMEBUFFER,null),e.activeTexture(e.TEXTURE0+W),e.bindTexture(e.TEXTURE_3D,t.air),e.enable(e.DEPTH_TEST),e.enable(e.CULL_FACE)}function Ee(){a.ok&&(e.depthFunc(e.LEQUAL),e.disable(e.CULL_FACE),e.depthMask(!1),e.useProgram(t.behind.program),e.bindVertexArray(t.empty),e.drawArrays(e.TRIANGLES,0,3),e.depthMask(!0),e.enable(e.CULL_FACE))}return a}export{I as a,ne as b,de as c,_e as d,Ae as e,j as f,we as g,W as h,Le as i};
+`;function Ue(p,{within:w,from:C,beyond:g,cast:u,air:P}){let{gl:e}=p,[x,E]=[160,96],[b,T]=w,c=[0,1,2,3,4,5,6,7].map(r=>[r&1?T[0]:b[0],r&2?T[1]:b[1],r&4?T[2]:b[2]]),d=H(),R=H(),a={sun:new Float32Array(3),sky:new Float32Array(3),thick:1,drift:new Float32Array(3),ok:!1,gpu:ce,make:K,release:Q,prepare:ne,aim:le,draw:ue,behind:fe},l=new Float32Array(2),n=0,F=0,M=0,t=null,L=null,B=0;function G(r,i,f,s,m,_,v,h=e.CLAMP_TO_EDGE){let A=e.createTexture();return e.bindTexture(e.TEXTURE_3D,A),e.texParameteri(e.TEXTURE_3D,e.TEXTURE_MIN_FILTER,e.LINEAR),e.texParameteri(e.TEXTURE_3D,e.TEXTURE_MAG_FILTER,e.LINEAR),[e.TEXTURE_WRAP_S,e.TEXTURE_WRAP_T,e.TEXTURE_WRAP_R].forEach(D=>e.texParameteri(e.TEXTURE_3D,D,h)),v?(e.pixelStorei(e.UNPACK_ALIGNMENT,1),e.texImage3D(e.TEXTURE_3D,0,s,r,i,f,0,m,_,v),e.pixelStorei(e.UNPACK_ALIGNMENT,4)):e.texStorage3D(e.TEXTURE_3D,1,s,r,i,f),A}function q(r,i,f){let s=e.createTexture();return e.bindTexture(e.TEXTURE_2D,s),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_MIN_FILTER,e.NEAREST),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_MAG_FILTER,e.NEAREST),e.texStorage2D(e.TEXTURE_2D,1,r,i,f),s}function ce(){a.ok=!1,L=null,t=null,p.caps.floatTargets&&(n=Math.min(e.getParameter(e.MAX_DRAW_BUFFERS),e.getParameter(e.MAX_COLOR_ATTACHMENTS),8)-1,F=Math.ceil(56/n),M=F*n,e.activeTexture(e.TEXTURE15),t={air:null,carries:[],targets:[],puffs:G(y,y,y,e.R8,e.RED,e.UNSIGNED_BYTE,de(),e.REPEAT),fill:p.link($,pe(P,n),N),lit:p.link($,he,N),behind:p.program({vertex:ge,fragment:xe}).color,empty:e.createVertexArray()},K())}function K(){if(!t||a.ok)return;e.activeTexture(e.TEXTURE15);let r=G(x,E,M,e.RGBA16F),i=[0,1].map(()=>q(e.RGBA16F,x,E)),f=Array.from({length:F},(s,m)=>{let _=e.createFramebuffer(),v=Array.from({length:n+1},(h,A)=>e.COLOR_ATTACHMENT0+A);e.bindFramebuffer(e.FRAMEBUFFER,_);for(let h=0;h<n;h++)e.framebufferTextureLayer(e.FRAMEBUFFER,v[h],r,0,m*n+h);return e.framebufferTexture2D(e.FRAMEBUFFER,v[n],e.TEXTURE_2D,i[(m+1)%2],0),e.drawBuffers(v),e.checkFramebufferStatus(e.FRAMEBUFFER)===e.FRAMEBUFFER_COMPLETE?_:null});if(e.bindFramebuffer(e.FRAMEBUFFER,null),Object.assign(t,{air:r,carries:i,targets:f}),f.some(s=>!s)){Q(),t=null;return}e.activeTexture(e.TEXTURE0+j),e.bindTexture(e.TEXTURE_3D,t.air),a.ok=!0}function Q(){t&&(t.targets.splice(0).forEach(r=>e.deleteFramebuffer(r)),[t.air,...t.carries.splice(0)].forEach(r=>e.deleteTexture(r)),t.air=null),a.ok=!1}function ne(r,i){if(!a.ok||L)return;let f=re([0,0,0],O([0,0,0],[0,1,0],r)),s=O([0,0,0],r,f),m=[0,1,2].map(o=>(b[o]+T[o])/2),_=o=>Math.max(...c.map(S=>Math.abs(S.reduce((V,U,k)=>V+(U-m[k])*o[k],0)))),[v,h,A]=[f,s,r].map(_),[D,X]=[v,h].map(o=>Math.ceil(2*o/Te)),se=ae(H(),m.map((o,S)=>o+r[S]*(A+g)),m,s),Y=2*A+g,Ee=Math.min(6,e.getParameter(e.MAX_TEXTURE_SIZE)/Math.max(D,X)),[Z,J]=[D,X].map(o=>Math.floor(o*Ee));te(R,oe(H(),-v,v,-h,h,0,Y),se),e.activeTexture(e.TEXTURE15);let z=q(e.DEPTH_COMPONENT24,Z,J);[e.TEXTURE_MIN_FILTER,e.TEXTURE_MAG_FILTER].forEach(o=>e.texParameteri(e.TEXTURE_2D,o,e.LINEAR)),[e.TEXTURE_WRAP_S,e.TEXTURE_WRAP_T].forEach(o=>e.texParameteri(e.TEXTURE_2D,o,e.CLAMP_TO_EDGE)),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_COMPARE_MODE,e.COMPARE_REF_TO_TEXTURE),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_COMPARE_FUNC,e.LEQUAL);let ee=e.createFramebuffer();e.bindTexture(e.TEXTURE_2D,null),e.bindFramebuffer(e.FRAMEBUFFER,ee),e.framebufferTexture2D(e.FRAMEBUFFER,e.DEPTH_ATTACHMENT,e.TEXTURE_2D,z,0),e.drawBuffers([e.NONE]),e.viewport(0,0,Z,J),e.depthMask(!0),e.clearDepth(1),e.clear(e.DEPTH_BUFFER_BIT),e.enable(e.DEPTH_TEST),e.depthFunc(e.LESS),e.enable(e.CULL_FACE),e.disable(e.BLEND),i(R,u),e.activeTexture(e.TEXTURE0+N.uLit),L=G(D,X,W,e.R8),e.activeTexture(e.TEXTURE15),e.bindTexture(e.TEXTURE_2D,z),e.framebufferTexture2D(e.FRAMEBUFFER,e.DEPTH_ATTACHMENT,e.TEXTURE_2D,null,0),e.drawBuffers([e.COLOR_ATTACHMENT0]),e.viewport(0,0,D,X),e.disable(e.DEPTH_TEST),e.disable(e.CULL_FACE),e.useProgram(t.lit.program),e.uniform2f(t.lit.uniforms.uCell,1/D,1/X),e.bindVertexArray(t.empty);for(let o=0;o<W;o++)e.framebufferTextureLayer(e.FRAMEBUFFER,e.COLOR_ATTACHMENT0,L,0,o),e.uniform1f(t.lit.uniforms.uDepth,(g+(o+.5)/W*2*A)/Y),e.drawArrays(e.TRIANGLES,0,3);e.bindTexture(e.TEXTURE_2D,null),e.bindFramebuffer(e.FRAMEBUFFER,null),e.deleteFramebuffer(ee),e.deleteTexture(z),d.fill(0),[[f,v],[s,h],[r.map(o=>-o),A]].forEach(([o,S],V)=>{for(let U=0;U<3;U++)d[U*4+V]=o[U]/(2*S);d[12+V]=.5-o.reduce((U,k,ve)=>U+k*m[ve],0)/(2*S)}),d[15]=1}function le(r,i){let{view:f,eye:s,center:m}=p.camera,_=c.map(v=>-(f[2]*v[0]+f[6]*v[1]+f[10]*v[2]+f[14]));B=Math.hypot(m[0]-s[0],m[1]-s[1],m[2]-s[2]),l[0]=Math.max(.05,B+C,Math.min(..._)),l[1]=Math.max(.1,Math.max(..._)-l[0]),r[i]=l[0],r[i+1]=1/l[1],r[i+2]=M,r[i+3]=1}function ue(){let r=t.fill.uniforms;e.activeTexture(e.TEXTURE0+j),e.bindTexture(e.TEXTURE_3D,null),e.viewport(0,0,x,E),e.disable(e.DEPTH_TEST),e.disable(e.CULL_FACE),e.disable(e.BLEND),e.useProgram(t.fill.program),e.bindVertexArray(t.empty),e.uniformMatrix4fv(r.uToLight,!1,d),e.uniform3fv(r.uSun,a.sun),e.uniform3fv(r.uSky,a.sky),e.uniform3fv(r.uDrift||null,a.drift),e.uniform1f(r.uThick,a.thick),e.uniform1f(r.uFocus||null,B),e.activeTexture(e.TEXTURE0+N.uLit),e.bindTexture(e.TEXTURE_3D,L),e.activeTexture(e.TEXTURE0+N.uPuffs),e.bindTexture(e.TEXTURE_3D,t.puffs),e.activeTexture(e.TEXTURE0+N.uCarry);for(let i=0;i<F;i++)e.bindTexture(e.TEXTURE_2D,t.carries[i%2]),e.bindFramebuffer(e.FRAMEBUFFER,t.targets[i]),e.uniform4f(r.uSpan,l[0],l[1]/M,i*n,i?0:1),e.drawArrays(e.TRIANGLES,0,3);e.bindTexture(e.TEXTURE_2D,null),e.bindFramebuffer(e.FRAMEBUFFER,null),e.activeTexture(e.TEXTURE0+j),e.bindTexture(e.TEXTURE_3D,t.air),e.enable(e.DEPTH_TEST),e.enable(e.CULL_FACE)}function fe(){a.ok&&(e.depthFunc(e.LEQUAL),e.disable(e.CULL_FACE),e.depthMask(!1),e.useProgram(t.behind.program),e.bindVertexArray(t.empty),e.drawArrays(e.TRIANGLES,0,3),e.depthMask(!0),e.enable(e.CULL_FACE))}return a}export{I as a,ie as b,me as c,Re as d,Fe as e,$ as f,_e as g,j as h,Ue as i};

@@ -9,7 +9,7 @@
 //
 // Two things are worked out only once: how the sward changes over the meadow (younger here, drier there), which is painted on a
 // map; and in which piece of the meadow each tuft stands, so that the pieces out of the picture are not drawn.
-import { beginWith, createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from './gpu';
+import { beginWith, createBuffer, createFramebuffer, createMesh, createTexture, drawMesh } from './gpu';
 import { linearRgb } from './math';
 import { FULLSCREEN, HEADER, SKY } from './shaders';
 
@@ -321,16 +321,24 @@ export function createMeadow(engine, { noise, land, area, height, tufts }) {
   const field = [area[0], area[1], 1 / (area[2] - area[0]), 1 / (area[3] - area[1])];
   let gpu = null;
 
-  // Paints the tile, its edges smoothed in a multisampled buffer.
-  function paint() {
+  // The tile, painted as soon as its program is there.
+  function createTile() {
     gl.activeTexture(gl.TEXTURE0 + UNIT);
 
     const tile = createTexture(gl, {
       width: SIZE, height: SIZE, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.LINEAR_MIPMAP_LINEAR, wrap: gl.REPEAT,
     });
+    const { program } = engine.link(STRAND_VERTEX, STRAND_FRAGMENT);
+
+    engine.once(() => paint(tile, program));
+
+    return tile;
+  }
+
+  // Paints it, its edges smoothed in a multisampled buffer.
+  function paint(tile, program) {
     const [many, one] = [gl.createFramebuffer(), gl.createFramebuffer()];
     const buffer = gl.createRenderbuffer();
-    const { program } = finishProgram(gl, createProgram(gl, STRAND_VERTEX, STRAND_FRAGMENT));
 
     gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
     gl.renderbufferStorageMultisample(gl.RENDERBUFFER, Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), gl.RGBA8, SIZE, SIZE);
@@ -354,6 +362,8 @@ export function createMeadow(engine, { noise, land, area, height, tufts }) {
     gl.deleteFramebuffer(one);
     gl.deleteRenderbuffer(buffer);
     gl.deleteProgram(program);
+    gl.activeTexture(gl.TEXTURE0 + UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, tile);
     gl.generateMipmap(gl.TEXTURE_2D);
 
     const slant = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -361,19 +371,24 @@ export function createMeadow(engine, { noise, land, area, height, tufts }) {
     if (slant) {
       gl.texParameterf(gl.TEXTURE_2D, slant.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     }
-
-    return tile;
   }
 
-  // Paints the sward's map.
-  function survey() {
+  // The sward's map, painted as soon as its program is there.
+  function createMap() {
     const [width, height] = [area[2] - area[0], area[3] - area[1]].map(v => Math.round(v * FINE));
 
     gl.activeTexture(gl.TEXTURE0 + MAP_UNIT);
 
     const map = createTexture(gl, { width, height, internalFormat: gl.RGB10_A2, format: gl.RGBA, type: gl.UNSIGNED_INT_2_10_10_10_REV });
+    const surveyor = engine.link(FULLSCREEN, MAP_FRAGMENT(noise));
+
+    engine.once(() => survey(map, width, height, surveyor));
+
+    return map;
+  }
+
+  function survey(map, width, height, { program, uniforms }) {
     const target = createFramebuffer(gl, map);
-    const { program, uniforms } = finishProgram(gl, createProgram(gl, FULLSCREEN, MAP_FRAGMENT(noise)));
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, target);
     gl.viewport(0, 0, width, height);
@@ -385,8 +400,6 @@ export function createMeadow(engine, { noise, land, area, height, tufts }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(target);
     gl.deleteProgram(program);
-
-    return map;
   }
 
   const wear = uniforms => {
@@ -444,8 +457,8 @@ export function createMeadow(engine, { noise, land, area, height, tufts }) {
       const mesh = tuftMesh();
 
       gpu = {
-        tile: paint(),
-        map: survey(),
+        tile: createTile(),
+        map: createMap(),
         program: engine.program({ vertex: blades(`${noise}${land}`), fragment: BLADE_FRAGMENT, samplers: { uGround: 8, uSward: MAP_UNIT } }).color,
         tufts: tufts.map(list => {
           const instances = {

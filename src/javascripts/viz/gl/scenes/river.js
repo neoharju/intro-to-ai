@@ -59,7 +59,7 @@ import { ankleOf, bow, CHEER, cheer, hold, lay, legTo, stepOver, stoop } from '.
 import { quad } from '../geometry';
 import { createGrove, growPlants } from '../foliage';
 import { GLIMMER_UNIT, createGlimmer, painted } from '../glimmer';
-import { createBuffer, createFramebuffer, createMesh, createProgram, createTexture, drawMesh, finishProgram } from '../gpu';
+import { createBuffer, createFramebuffer, createMesh, createTexture, drawMesh } from '../gpu';
 import { linearRgb, normalize, srgbRgb } from '../math';
 import { createMeadow, TURF } from '../meadow';
 import { createMist } from '../mist';
@@ -209,7 +209,8 @@ const LILIES = [
   [1.02, -1.3, 0.09, 5.1, 1], [0.6, -1.95, 0.08, 3.3, 0], [-0.4, -2.2, 0.1, 0.9, 1], [-0.85, -2.5, 0.08, 2.6, 0],
 ];
 
-// A random number generator from a seed (the same banks on every visit).
+// A random number generator from a seed (the same banks on every visit). Not the figures' own (random.js): where every stone, tuft
+// and flower of the banks stands hangs on these numbers.
 function seeded(seed) {
   let s = seed;
 
@@ -2918,8 +2919,7 @@ export default function createRiverScene(engine, init, made) {
       textures,
       framebuffers,
       current: 0,
-      program: createProgram(gl, FULLSCREEN, STEP_FRAGMENT, { uState: 9, uGround: 8 }),
-      ready: false,
+      program: engine.link(FULLSCREEN, STEP_FRAGMENT, { uState: 9, uGround: 8 }),
       vao: gl.createVertexArray(),
     };
   }
@@ -2938,9 +2938,8 @@ export default function createRiverScene(engine, init, made) {
     return {
       texture,
       framebuffer,
-      program: createProgram(gl, `${HEADER}${FRAME}${CAUSTICS_VERTEX}`, `${HEADER}${CAUSTICS_FRAGMENT}`, { uWaves: 4, uGround: 8 }),
+      program: engine.link(`${HEADER}${FRAME}${CAUSTICS_VERTEX}`, `${HEADER}${CAUSTICS_FRAGMENT}`, { uWaves: 4, uGround: 8 }),
       mesh: createMesh(gl, plane(SIM_W - 1, SIM_H - 1)),
-      ready: false,
     };
   }
 
@@ -2954,11 +2953,6 @@ export default function createRiverScene(engine, init, made) {
   // draws (in update), so that the frame sees them; the engine sets its own framebuffer, viewport and state for its
   // passes afterwards.
   function simulate(steps) {
-    if (!sim.ready) {
-      finishProgram(gl, sim.program);
-      sim.ready = true;
-    }
-
     const u = sim.program.uniforms;
 
     gl.useProgram(sim.program.program);
@@ -3005,11 +2999,6 @@ export default function createRiverScene(engine, init, made) {
   }
 
   function drawCaustics() {
-    if (!caustics.ready) {
-      finishProgram(gl, caustics.program);
-      caustics.ready = true;
-    }
-
     const u = caustics.program.uniforms;
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, caustics.framebuffer);

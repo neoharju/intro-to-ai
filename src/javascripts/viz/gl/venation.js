@@ -7,7 +7,7 @@
 // the whole piece, then every vein as a stroke, the highest winning), then what a shader needs of them: the slopes, how
 // much of a vein there is, and how high the leaf stands, with mipmaps, so that the veins stay smooth at any distance.
 import { createRandom } from '../random';
-import { createBuffer, createFramebuffer, createProgram, createTexture, createVertexArray, finishProgram } from './gpu';
+import { createBuffer, createFramebuffer, createTexture, createVertexArray } from './gpu';
 import { FULLSCREEN, HEADER } from './shaders';
 
 // The piece of leaf in each half of the texture, in metres: its side, and how far it reaches below the point where the
@@ -262,14 +262,28 @@ void main() {
 }
 `;
 
-// The texture: RGBA8 with mipmaps, two pieces side by side.
+// The texture: RGBA8 with mipmaps, two pieces side by side; drawn as soon as its programs are there.
 export function createVenation(engine, seed = 3) {
-  const { gl, caps } = engine;
-  const { strokes, coarse } = veins(seed);
+  const { gl } = engine;
+  const lines = veins(seed);
+
+  gl.activeTexture(gl.TEXTURE15);
+
+  const texture = createTexture(gl, { width: 2 * SIZE, height: SIZE, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.LINEAR_MIPMAP_LINEAR });
+  const programs = [engine.link(FULLSCREEN, GROUND), engine.link(STROKE_VERTEX, STROKE_FRAGMENT), engine.link(FULLSCREEN, SLOPES, { uHeights: 15 })];
+
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  engine.once(() => drawVenation(engine, lines, texture, programs));
+
+  return texture;
+}
+
+function drawVenation({ gl, caps }, { strokes, coarse }, texture, programs) {
+  gl.activeTexture(gl.TEXTURE15);
+
   const heights = createTexture(gl, caps.floatTargets
     ? { width: 2 * SIZE, height: SIZE, internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.NEAREST }
     : { width: 2 * SIZE, height: SIZE, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.NEAREST });
-  const texture = createTexture(gl, { width: 2 * SIZE, height: SIZE, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.LINEAR_MIPMAP_LINEAR });
   const targets = [createFramebuffer(gl, heights), createFramebuffer(gl, texture)];
   const buffer = createBuffer(gl, gl.ARRAY_BUFFER, strokes);
   const vao = createVertexArray(gl, [
@@ -277,8 +291,6 @@ export function createVenation(engine, seed = 3) {
     { buffer, location: 1, size: 2, stride: 24, offset: 16, divisor: 1 },
   ]);
   const bare = gl.createVertexArray();
-  const programs = [createProgram(gl, FULLSCREEN, GROUND), createProgram(gl, STROKE_VERTEX, STROKE_FRAGMENT), createProgram(gl, FULLSCREEN, SLOPES, { uHeights: 15 })]
-    .map(entry => finishProgram(gl, entry));
   const anisotropic = gl.getExtension('EXT_texture_filter_anisotropic');
 
   gl.disable(gl.DEPTH_TEST);
@@ -305,7 +317,6 @@ export function createVenation(engine, seed = 3) {
   gl.viewport(0, 0, 2 * SIZE, SIZE);
   gl.bindFramebuffer(gl.FRAMEBUFFER, targets[1]);
   gl.useProgram(programs[2].program);
-  gl.activeTexture(gl.TEXTURE15);
   gl.bindTexture(gl.TEXTURE_2D, heights);
   gl.bindVertexArray(bare);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -328,6 +339,4 @@ export function createVenation(engine, seed = 3) {
   gl.deleteTexture(heights);
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);
-
-  return texture;
 }
