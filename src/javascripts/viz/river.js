@@ -1,6 +1,8 @@
 import { GOAL, ITEMS, NAMES, START, bfs, label, meals, moves, neighbours, problem, side } from './river-core';
 import { mountScene } from './gl/mount';
-import { button, createLoop, el, frame, observeResize, onThemeChange, prefersReducedMotion, stat, svg, uid } from './lib';
+import {
+  button, createLoop, el, frame, observeResize, onReducedMotion, onThemeChange, prefersReducedMotion, stat, svg, uid,
+} from './lib';
 
 // The scene: two banks with the river in between; every item has a fixed place on either bank. The
 // compact layout is for narrow screens, where the wide one would shrink its labels too much.
@@ -90,7 +92,9 @@ export default function mountRiver(figure) {
   const sceneStage = el('div', { class: 'vz-stage', style: 'padding:.5rem' });
   let scene = null;
   let gl3d = null;
+  // The last state that the 3D scene was told, and how many it has been told: each has its number (tell()).
   let shown = null;
+  let told = 0;
   let layout = null;
   let boat;
   let wake;
@@ -202,7 +206,8 @@ export default function mountRiver(figure) {
     renderScene();
     observeResize(sceneStage, chooseLayout);
 
-    if (problem(state)) {
+    // (A losing move whose end the 3D scene did not come to show.)
+    if (problem(state) && !lost) {
       lose();
     }
   }
@@ -240,6 +245,14 @@ export default function mountRiver(figure) {
   loop.onChange(running => {
     budget = running ? 1 : 0;
     render();
+  });
+
+  // Reduced motion, turned on while the search is shown: the rest of it at once.
+  onReducedMotion(reduced => {
+    if (reduced && loop.isRunning()) {
+      loop.stop();
+      finish();
+    }
   });
 
   // --- read-outs ---
@@ -386,15 +399,20 @@ export default function mountRiver(figure) {
     });
 
     if (prefersReducedMotion()) {
-      while (events.length) {
-        events.shift()();
-      }
-
-      render();
+      finish();
     } else {
       render();
       loop.start();
     }
+  }
+
+  // The search and the farmer's way to their end, without showing how they come there.
+  function finish() {
+    while (events.length) {
+      events.shift()();
+    }
+
+    render();
   }
 
   // --- drawing ---
@@ -404,6 +422,13 @@ export default function mountRiver(figure) {
 
   function place(node, x, y) {
     node.style.transform = `translate(${x}px, ${y}px)`;
+  }
+
+  // Tells the 3D scene a state. Its number says whether a scene that is made later (init below) was made with it.
+  function tell(message) {
+    told += 1;
+    shown = message.state;
+    gl3d.send({ type: 'state', turn: told, ...message });
   }
 
   // The 3D scene set up for a new game: it goes out, is put back to the start, and comes back.
@@ -416,8 +441,7 @@ export default function mountRiver(figure) {
       dimmed = null;
 
       if (gl3d) {
-        gl3d.send({ type: 'state', state: START, fresh: true });
-        shown = START;
+        tell({ state: START, fresh: true });
         // (A move made in the meantime.)
         renderScene();
       }
@@ -448,8 +472,7 @@ export default function mountRiver(figure) {
           fresh = false;
 
           if (shown !== state) {
-            gl3d.send({ type: 'state', state, quick: loop.isRunning(), back: undoing });
-            shown = state;
+            tell({ state, quick: loop.isRunning(), back: undoing });
           }
         }
       }
@@ -617,6 +640,18 @@ export default function mountRiver(figure) {
     stats.losses.set(String(losses));
   }
 
+  // What a scene starts with. The first one starts with the game, and plays what the reader has done before it was there;
+  // one that takes its place, because it could not go on, is set up as the game stands (gl/mount.js).
+  let made = false;
+
+  function init() {
+    const game = made ? { at: state, turn: told, lost } : { at: START, turn: 0, lost: false };
+
+    made = true;
+
+    return { ...game, palette: palette() };
+  }
+
   gl3d = mountScene(sceneStage, {
     scene: 'river',
     label: 'The farmer, the wolf, the goat and the cabbage on the banks of a river, seen in 3D, with the boat. Tap a piece on '
@@ -625,7 +660,7 @@ export default function mountRiver(figure) {
     aspect: 0.5,
     minHeight: 240,
     maxHeight: 440,
-    init: { state: START, palette: palette() },
+    init,
     still: 'river',
     onMessage: message => {
       if (message.type === 'take' && !loop.isRunning() && state !== GOAL) {

@@ -5,7 +5,7 @@
 //
 // draw(pass, ghost) with ghost > 0 draws what is hidden behind other surfaces, faintly and flat (the depth test
 // reversed): a scene uses it for markers that a surface covers, so that they stay readable.
-import { createBuffer, createMesh, drawMesh } from './gpu';
+import { createBuffer, createMesh, drawMesh, upload } from './gpu';
 
 const PROP_FLOATS = 12;
 
@@ -75,7 +75,8 @@ export function createProps(engine, geometry, capacity) {
   const data = new Float32Array(capacity * PROP_FLOATS);
   const rim = new Float32Array(3);
   let gpu = null;
-  let uploaded = false;
+  // How many copies the GPU has as they are now.
+  let uploaded = 0;
 
   const props = {
     data,
@@ -88,7 +89,7 @@ export function createProps(engine, geometry, capacity) {
       data[o] = x; data[o + 1] = y; data[o + 2] = z; data[o + 3] = yaw;
       data[o + 4] = sx; data[o + 5] = sy; data[o + 6] = sz; data[o + 7] = glow;
       data[o + 8] = r; data[o + 9] = g; data[o + 10] = b; data[o + 11] = roughness;
-      uploaded = false;
+      uploaded = 0;
     },
     // The GPU's side (again after a lost context).
     gpu() {
@@ -103,17 +104,16 @@ export function createProps(engine, geometry, capacity) {
         }),
         program: engine.program({ vertex: VERTEX, fragment: FRAGMENT, shadow: true }),
       };
-      uploaded = false;
+      uploaded = 0;
     },
     draw(pass, ghost = 0) {
       if (!props.count) {
         return;
       }
 
-      if (!uploaded) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, props.count * PROP_FLOATS);
-        uploaded = true;
+      if (uploaded < props.count) {
+        upload(gl, gpu.buffer, data, props.count * PROP_FLOATS);
+        uploaded = props.count;
       }
 
       const entry = pass === 'shadow' ? gpu.program.shadow : gpu.program.color;

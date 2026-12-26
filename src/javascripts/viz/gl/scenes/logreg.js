@@ -13,13 +13,16 @@
 // same code as the 2D figure, 120 iterations a second); the surface and the glass follow the weights and the threshold
 // on springs, so that a step, a reset or new data glide to their new shape.
 //
+// The scene starts with the page's controls (init: seed, rate, threshold, label, running) and, in the place of a scene
+// that failed, with the model that one had trained and the points that the reader had added (state).
+//
 // Messages from the figure: run { running }, step, reset, data { seed }, rate { rate }, threshold { value },
 // label { value }.
 // To the figure: state { iterations, loss, w, correct, positives, count, xs, ys, cleared }, running { running }.
 import { MAX_ITERATIONS, MAX_POINTS, X_RANGE, Y_RANGE, createModel, evaluate, sigmoid } from '../../logreg-core';
 import { sceneColor } from '../environment';
 import { quad, roundedBox, sphere } from '../geometry';
-import { createBuffer, createMesh, createVertexArray, drawMesh } from '../gpu';
+import { createBuffer, createMesh, createVertexArray, drawMesh, upload } from '../gpu';
 import { createLines } from '../lines';
 import { damp, linearRgb, srgbRgb } from '../math';
 import { createProps } from '../props';
@@ -314,7 +317,7 @@ export default function createLogisticScene(engine, init) {
   const labelDraw = { world: false, screenWidth: 1, screenHeight: 1, halo: new Float32Array(4), haloWidth: 0.16 };
   let threshold = init.threshold;
   let label = init.label;
-  let running = Boolean(init.running);
+  let running = false;
   let ringCount = 0;
   let changed = true;
   let dirty = true;
@@ -324,7 +327,10 @@ export default function createLogisticScene(engine, init) {
   let gpu = null;
 
   model.rate = init.rate;
+  model.resume(init.state);
+  run(init.running);
   grown.fill(1);
+  shown.set(model.w);
   shown[3] = threshold;
 
   engine.floor.height = -0.06;
@@ -594,9 +600,21 @@ export default function createLogisticScene(engine, init) {
     sent = 0;
   }
 
+  // Trains on, or stops. Once the training is over, the button goes back.
+  function run(on) {
+    running = on && model.iterations < MAX_ITERATIONS;
+    model.owed = 0;
+
+    if (on && !running) {
+      engine.send({ type: 'running', running: false });
+    }
+  }
+
   theme();
 
   return {
+    drawsFloor: true,
+    state: model.snapshot,
     gpu() {
       const ringBuffer = createBuffer(gl, gl.ARRAY_BUFFER, ringData.byteLength, gl.DYNAMIC_DRAW);
 
@@ -622,14 +640,7 @@ export default function createLogisticScene(engine, init) {
     message(message) {
       switch (message.type) {
         case 'run':
-          running = message.running && model.iterations < MAX_ITERATIONS;
-          model.owed = 0;
-
-          // At the end of the training already: the button goes back.
-          if (message.running && !running) {
-            engine.send({ type: 'running', running: false });
-          }
-
+          run(message.running);
           break;
         case 'step':
           running = false;
@@ -761,6 +772,7 @@ export default function createLogisticScene(engine, init) {
         return;
       }
 
+      engine.drawFloor();
       guides.draw();
 
       gl.enable(gl.BLEND);
@@ -786,8 +798,7 @@ export default function createLogisticScene(engine, init) {
         const ring = gpu.ringProgram.color;
         const pixel = engine.renderWidth / engine.width;
 
-        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.ringBuffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ringData, 0, ringCount * 4);
+        upload(gl, gpu.ringBuffer, ringData, ringCount * 4);
         gl.useProgram(ring.program);
         gl.uniform1f(ring.uniforms.uPixel, pixel);
         gl.uniform1f(ring.uniforms.uWidth, 1.6 * pixel);

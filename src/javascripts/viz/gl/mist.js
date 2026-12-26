@@ -20,6 +20,9 @@
 // still (reduced motion) is right at once.
 //
 // Without float targets there is no mist, and the scene looks as it does without it.
+//
+// make() makes the textures that every frame fills anew, and release() gives them back, for a figure that has left the screen
+// (engine.js). The light's texture stays: it is small, and takes the longest to work out.
 import { createProgram, finishProgram } from './gpu';
 import { cross, lookAt, mat4, multiply, normalize, ortho } from './math';
 import { FRAME, FULLSCREEN, HEADER } from './shaders';
@@ -171,10 +174,7 @@ void main() {
 // `beyond`: how far towards the light from the box something can stand that keeps it off; `cast`: draws what does; `air`: see above.
 export function createMist(engine, { within, from, beyond, cast, air }) {
   const { gl } = engine;
-  const count = Math.min(gl.getParameter(gl.MAX_DRAW_BUFFERS), gl.getParameter(gl.MAX_COLOR_ATTACHMENTS), 8) - 1;
   const [WIDTH, HEIGHT] = [160, 96];
-  const groups = Math.ceil(56 / count);
-  const cells = groups * count;
   const [least, most] = within;
   const corners = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [i & 1 ? most[0] : least[0], i & 2 ? most[1] : least[1], i & 4 ? most[2] : least[2]]);
   const toLight = mat4();
@@ -188,12 +188,18 @@ export function createMist(engine, { within, from, beyond, cast, air }) {
     drift: new Float32Array(3),
     ok: false,
     gpu: createGpu,
+    make,
+    release,
     prepare,
     aim,
     draw,
     behind,
   };
   const span = new Float32Array(2);
+  // How many cells deep one draw goes (as many as the driver lets it), in how many draws, and how many that are.
+  let count = 0;
+  let groups = 0;
+  let cells = 0;
   let gpu = null;
   let light = null;
   // How far from the eye that is what the reader looks at.
@@ -232,8 +238,32 @@ export function createMist(engine, { within, from, beyond, cast, air }) {
   function createGpu() {
     mist.ok = false;
     light = null;
+    gpu = null;
 
     if (!engine.caps.floatTargets) {
+      return;
+    }
+
+    count = Math.min(gl.getParameter(gl.MAX_DRAW_BUFFERS), gl.getParameter(gl.MAX_COLOR_ATTACHMENTS), 8) - 1;
+    groups = Math.ceil(56 / count);
+    cells = groups * count;
+    gl.activeTexture(gl.TEXTURE15);
+    gpu = {
+      air: null,
+      carries: [],
+      targets: [],
+      puffs: volume(SMOOTH, SMOOTH, SMOOTH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, puffs(), gl.REPEAT),
+      fill: createProgram(gl, FULLSCREEN, fill(air, count), UNITS),
+      lit: createProgram(gl, FULLSCREEN, LIT, UNITS),
+      behind: engine.program({ vertex: FAR, fragment: BEHIND }).color,
+      empty: gl.createVertexArray(),
+    };
+    make();
+  }
+
+  // Makes the texture that fills the camera's view and what carries the sum from one draw to the next, unless they are there.
+  function make() {
+    if (!gpu || mist.ok) {
       return;
     }
 
@@ -258,24 +288,28 @@ export function createMist(engine, { within, from, beyond, cast, air }) {
     });
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    Object.assign(gpu, { air: air3, carries, targets });
 
+    // (A driver that cannot draw into them is not asked again.)
     if (targets.some(target => !target)) {
+      release();
+      gpu = null;
       return;
     }
 
-    gpu = {
-      air: air3,
-      carries,
-      targets,
-      puffs: volume(SMOOTH, SMOOTH, SMOOTH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, puffs(), gl.REPEAT),
-      fill: createProgram(gl, FULLSCREEN, fill(air, count), UNITS),
-      lit: createProgram(gl, FULLSCREEN, LIT, UNITS),
-      behind: engine.program({ vertex: FAR, fragment: BEHIND }).color,
-      empty: gl.createVertexArray(),
-    };
     gl.activeTexture(gl.TEXTURE0 + MIST_UNIT);
     gl.bindTexture(gl.TEXTURE_3D, gpu.air);
     mist.ok = true;
+  }
+
+  function release() {
+    if (gpu) {
+      gpu.targets.splice(0).forEach(target => gl.deleteFramebuffer(target));
+      [gpu.air, ...gpu.carries.splice(0)].forEach(texture => gl.deleteTexture(texture));
+      gpu.air = null;
+    }
+
+    mist.ok = false;
   }
 
   // The light's texture: along the light (its depth), and across it a grid that the box fits into.

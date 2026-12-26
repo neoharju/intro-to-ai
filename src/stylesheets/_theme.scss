@@ -193,7 +193,7 @@ pre code.hljs {
 
 // Line numbers of pseudocode listings (see pseudocode.js): a quiet gutter that the text refers to.
 .hljs-line-number {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 // Tables (wrapped in .table-wrap by ui.js, so wide tables scroll on small screens).

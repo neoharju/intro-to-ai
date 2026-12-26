@@ -1,38 +1,59 @@
 // The index and the matching of the material search (search.js).
 //
-// The index is built in the browser the first time the search opens: the pages of the navigation bar are
-// fetched (from the browser cache when they were visited) and split into their sections and exercises,
-// with the anchors of anchors.js. The results therefore always match the pages, and there is no index
-// file to rebuild. Formulas, figures, buttons and the example solutions are left out of the text.
-import { anchors } from './anchors';
+// The index is a file, search.json: scripts/sync.mjs splits the pages into their sections and exercises when the site is
+// built (search-entries.js), so that the first search has no page to fetch and to parse. A reader without a connection
+// may not have that file yet; then the pages that the service worker has stored are split here, by the same code.
+import { clean, entriesOf } from './search-entries.js';
+import { SCRIPTS } from './scripts-url';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'BUTTON', 'SELECT', 'TEXTAREA', 'CANVAS', 'IFRAME']);
-const BLOCK = /^(?:P|LI|DIV|TD|TH|H[1-6]|PRE|FIGCAPTION|BLOCKQUOTE|DT|DD|SUMMARY|TR|BR|UL|OL|TABLE|FIGURE)$/;
+// The root of the site: the scripts are in javascripts/ under it.
+const ROOT = new URL('../', SCRIPTS);
 export const MAX_RESULTS = 20;
 
-// Lower case without accents, one character for one character, so that positions in the normalized
-// text are positions in the original text too.
-export function norm(text) {
-  let out = '';
-
-  for (const ch of text) {
-    const base = ch.normalize('NFD')[0] || ch;
-
-    out += base.toLowerCase()[0] || base;
-  }
-
-  return out;
+// One character for one character, so that positions in the normalized text are positions in the original text too.
+function plain(ch) {
+  return ch.length > 1 ? ch : ch.normalize('NFD')[0].toLowerCase()[0];
 }
 
-function clean(text) {
-  return text.replace(/\s+/g, ' ').trim();
+// Lower case without accents. (Most of the text is ASCII, which needs no more than toLowerCase.)
+export function norm(text) {
+  return text.replace(/[\u0080-\u{10ffff}]/gu, plain).toLowerCase();
 }
 
 // --- The index -------------------------------------------------------------------------------------------
 
+// An entry of search-entries.js, on the page { name, url }, as the matching and the results need it.
+function ready(page, { kind, number, title, id, text }) {
+  const full = number ? `${number}. ${title}` : title;
+
+  return {
+    kind,
+    page: page.name,
+    url: id ? `${page.url}#${id}` : page.url,
+    id: id || '',
+    title: full,
+    text,
+    ntitle: norm(full),
+    nbare: norm(title),
+    ntext: norm(text),
+    npage: norm(page.name),
+  };
+}
+
+export async function fromFile() {
+  const response = await fetch(new URL('search.json', ROOT).href, { credentials: 'same-origin' });
+
+  if (!response.ok) {
+    throw new Error(`search.json: ${response.status}`);
+  }
+
+  const { pages } = await response.json();
+
+  return pages.flatMap(({ name, path, entries }) => entries.map(entry => ready({ name, url: new URL(path, ROOT).href }, entry)));
+}
+
 // The pages of the navigation bar and the footer links marked data-search (the glossary), without the quiz
-// (its questions are not in its HTML).
+// (its questions are not in its HTML): the same as in scripts/sync.mjs.
 function sitePages() {
   const seen = new Set();
 
@@ -47,123 +68,35 @@ function sitePages() {
     .filter(page => !/\/quiz\/(?:index\.html)?$/.test(new URL(page.url).pathname) && !seen.has(page.url) && seen.add(page.url));
 }
 
-// The section numbers of the table of contents (table-of-contents.js): 1, 1.1, 1.2, 2, ...
-function sectionNumbers(headings) {
-  const stack = [{ level: 0, number: '', count: 0 }];
+export async function fromPages() {
+  const parser = new DOMParser();
+  const lists = await Promise.all(sitePages().map(async page => {
+    try {
+      const response = await fetch(page.url, { credentials: 'same-origin' });
 
-  return headings.map(node => {
-    const level = Number(node.tagName.slice(1));
-
-    while (stack[stack.length - 1].level >= level) {
-      stack.pop();
+      return response.ok
+        ? entriesOf(page.name, parser.parseFromString(await response.text(), 'text/html')).map(entry => ready(page, entry))
+        : [];
+    } catch (error) {
+      return [];
     }
-
-    const parent = stack[stack.length - 1];
-
-    parent.count += 1;
-
-    const number = parent.number ? `${parent.number}.${parent.count}` : `${parent.count}`;
-
-    stack.push({ level, number, count: 0 });
-
-    return number;
-  });
-}
-
-function indexPage(page, doc) {
-  const { sections, exercises } = anchors(doc);
-  // A page without section numbers (the glossary: data-unnumbered) shows its titles as they are.
-  const numbered = !doc.querySelector('#material[data-unnumbered]');
-  const numbers = numbered ? sectionNumbers(sections.map(section => section.node)) : [];
-  const intro = { kind: 'page', title: page.name, id: '', parts: [] };
-  const sectionOf = new Map(sections.map((section, i) => [section.node, {
-    kind: 'section', number: numbers[i], title: clean(section.node.textContent), id: section.id, parts: [],
-  }]));
-  const exerciseOf = new Map(exercises.map(exercise => {
-    const heading = exercise.node.querySelector('.exercise__heading');
-
-    return [exercise.node, { kind: 'exercise', title: clean(heading ? heading.textContent : 'Exercise'), id: exercise.id, parts: [] }];
   }));
-  let current = intro;
 
-  // Every piece of text goes to the section it follows, or to its exercise.
-  function walk(node, exercise) {
-    for (const child of node.childNodes) {
-      if (child.nodeType === 3) {
-        (exercise || current).parts.push(child.nodeValue);
-        continue;
-      }
-
-      // The model solutions are left out too: a result would show the answer in its excerpt, and lead to a
-      // section where the answer is folded away.
-      if (child.nodeType !== 1 || child.namespaceURI === SVG_NS || SKIP.has(child.tagName)
-        || child.classList.contains('math') || child.classList.contains('solution')) {
-        continue;
-      }
-
-      if (sectionOf.has(child)) {
-        current = sectionOf.get(child);
-        continue;
-      }
-
-      if (exerciseOf.has(child)) {
-        walk(child, exerciseOf.get(child));
-        continue;
-      }
-
-      if (child.classList.contains('exercise__heading')) {
-        continue;
-      }
-
-      const block = BLOCK.test(child.tagName);
-
-      if (block) {
-        (exercise || current).parts.push(' ');
-      }
-
-      walk(child, exercise);
-
-      if (block) {
-        (exercise || current).parts.push(' ');
-      }
-    }
-  }
-
-  walk(doc.getElementById('material') || doc.body, null);
-
-  return [intro, ...sectionOf.values(), ...exerciseOf.values()]
-    .map(entry => {
-      const text = clean(entry.parts.join(''));
-      const title = entry.number ? `${entry.number}. ${entry.title}` : entry.title;
-
-      return {
-        kind: entry.kind,
-        page: page.name,
-        pageUrl: page.url,
-        url: entry.id ? `${page.url}#${entry.id}` : page.url,
-        id: entry.id,
-        title,
-        text,
-        ntitle: norm(title),
-        nbare: norm(entry.title),
-        ntext: norm(text),
-        npage: norm(page.name),
-      };
-    })
-    .filter(entry => entry.kind !== 'page' || entry.text);
+  return lists.flat();
 }
 
 let indexPromise = null;
 
 export function loadIndex() {
   if (!indexPromise) {
-    const parser = new DOMParser();
+    indexPromise = fromFile().catch(() => {
+      // With a connection again, the next search asks for the file again: not every page may have been stored.
+      window.addEventListener('online', () => {
+        indexPromise = null;
+      }, { once: true });
 
-    indexPromise = Promise.all(sitePages().map(page => fetch(page.url, { credentials: 'same-origin' })
-      .then(response => (response.ok ? response.text() : ''))
-      .then(html => (html ? indexPage(page, parser.parseFromString(html, 'text/html')) : []))
-      .catch(() => [])))
-      .then(lists => lists.flat());
+      return fromPages();
+    });
   }
 
   return indexPromise;

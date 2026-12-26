@@ -19,7 +19,9 @@
 //
 // and it writes pages.json, which the router (src/javascripts/router.js) shows a page from at once while the
 // page itself loads: for every page, its title, its header and the top of its material (everything before its
-// first section heading: the lecture and deadline boxes, the list of exercises, the learning objectives).
+// first section heading: the lecture and deadline boxes, the list of exercises, the learning objectives); and
+// search.json, the index of the search (src/javascripts/search-index.js): the sections and the exercises of the
+// pages, with their text.
 //
 //   npm run sync              rewrites the pages
 //   npm run sync -- --check   only reports the pages that are out of date (for CI); exits with 1 if any
@@ -30,6 +32,12 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { exerciseLinks, exercisesOf } from '../src/javascripts/exercise-list.js';
+import { escapeHtml, toHtml } from '../src/javascripts/markup.js';
+import { quizHome } from '../src/javascripts/quiz-home.js';
+import { entriesOf } from '../src/javascripts/search-entries.js';
+import { parseHtml } from './html.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const check = process.argv.includes('--check');
@@ -68,10 +76,6 @@ const textFont = (await readdir(path.join(root, 'fonts', 'vendor'))).find(file =
 
 if (!textFont) {
   throw new Error('fonts/vendor has no inter-latin-wght-normal-*.woff2: run node scripts/build.mjs first');
-}
-
-function escapeHtml(text) {
-  return text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
 // The path from a page back to the site root: '' for index.html, '../' for week3/index.html.
@@ -175,9 +179,9 @@ function readingTime(words) {
   return rest ? `${hours} h ${rest} min read` : `${hours} h read`;
 }
 
-// The reading time (about 200 words a minute for technical text), the exercises and the interactive figures
-// of the material, from its HTML: what textContent and querySelectorAll would give in the browser.
-function syncMeta(text, page) {
+// The reading time (about 200 words a minute for technical text), from the HTML of the material: what textContent would
+// give in the browser; and the number of exercises.
+function syncMeta(text, page, exercises) {
   return text.replace(/^([ \t]*)<ul class="page-hero__meta"([^>]*)>[\s\S]*?<\/ul>/m, (match, indent, attributes) => {
     const open = text.indexOf('id="material"');
     const start = text.indexOf('>', open) + 1;
@@ -196,11 +200,11 @@ function syncMeta(text, page) {
       .replace(/&[#\w]+;/g, 'x')
       .split(/\s+/)
       .filter(Boolean).length;
-    const exercises = (material.match(/<div class="exercise"[\s>]/g) || []).length;
+    const count = exercises.length;
     const items = [
       ['fa-regular fa-clock', readingTime(words)],
-      ...(exercises ? [['fa fa-pencil', `${exercises} exercise${exercises === 1 ? '' : 's'}`]] : []),
-      ...(exercises ? [['fa fa-check', `0 of ${exercises} done`, 'page-hero__progress']] : []),
+      ...(count ? [['fa fa-pencil', `${count} exercise${count === 1 ? '' : 's'}`]] : []),
+      ...(count ? [['fa fa-check', `0 of ${count} done`, 'page-hero__progress']] : []),
     ];
 
     return [
@@ -209,21 +213,6 @@ function syncMeta(text, page) {
       `${indent}</ul>`,
     ].join('\n');
   });
-}
-
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', ndash: '\u2013', mdash: '\u2014', middot: '\u00b7' };
-
-// The text of some HTML, as textContent would give it.
-function textOf(html) {
-  return html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, name) => {
-      if (name[0] === '#') {
-        return String.fromCodePoint(name[1].toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10));
-      }
-
-      return ENTITIES[name.toLowerCase()] ?? match;
-    });
 }
 
 // The HTML without its comments (the pages keep some exercises commented out), with the comments replaced by
@@ -248,39 +237,14 @@ function materialOf(text, page) {
   return { start: open.index + open[0].length, end, className: open[1], data };
 }
 
-// "Towers of Hanoi (1p)" -> { name: "Towers of Hanoi", points: "1p" }, as exercises.js splits a heading.
-const POINTS = /\s*\(((?:up to )?\d+(?:\.\d+)?p|no points)\)\s*$/;
-
-function splitPoints(heading) {
-  const name = heading.replace(/\s+/g, ' ').trim();
-  const match = name.match(POINTS);
-
-  return match ? { name: name.slice(0, match.index), points: match[1] } : { name, points: undefined };
-}
-
-// The list of exercises, as exercises.js renders it, but with links to the list itself (the anchors of the
-// exercises are only made in the browser, anchors.js) and without data-bs-toggle (Bootstrap would fold the
-// list). The links are replaced as soon as exercises.js runs.
-function syncExerciseList(text, page) {
+// The list of exercises, as exercises.js makes it, but with links to the list itself (the anchors of the exercises are only
+// made in the browser, anchors.js) and without data-bs-toggle (which would fold the list). The links are replaced as soon
+// as exercises.js runs.
+function syncExerciseList(text, exercises) {
   return text.replace(/^([ \t]*)(<div class="exercise-list__content" id="exercise-list">)[\s\S]*?<\/div>/m, (match, indent, open) => {
-    const { start, end } = materialOf(text, page);
-    const material = blankComments(text.slice(start, end));
-    const exercises = [...material.matchAll(/<div class="exercise"[\s>][\s\S]*?<h1 class="exercise__heading">([\s\S]*?)<\/h1>/g)]
-      .map(([, heading]) => splitPoints(textOf(heading)));
+    const links = exerciseLinks(exercises, () => ({ href: '#exercises' })).map(link => `${indent}  ${toHtml(link)}`);
 
-    if (!exercises.length) {
-      return `${indent}${open}</div>`;
-    }
-
-    const links = exercises.map(({ name, points }, index) => {
-      const label = `Exercise ${index + 1}: ${name}${points ? ` (${points})` : ''}`;
-
-      return `${indent}  <a class="exercise-list__link" href="#exercises" aria-label="${escapeHtml(label)}">`
-        + `<span class="exercise-list__number">${index + 1}</span><span class="exercise-list__name">${escapeHtml(name)}</span>`
-        + `${points ? `<span class="points-pill">${escapeHtml(points)}</span>` : ''}</a>`;
-    });
-
-    return [`${indent}${open}`, ...links, `${indent}</div>`].join('\n');
+    return links.length ? [`${indent}${open}`, ...links, `${indent}</div>`].join('\n') : `${indent}${open}</div>`;
   });
 }
 
@@ -338,40 +302,30 @@ function shellOf(text, page, config) {
   };
 }
 
-// The first view of the quiz, as showHome() in src/javascripts/quiz.js writes it with no results yet (the
-// numbers of answers are filled in by quiz.js; the layout stays). Without JavaScript it is not shown (_quiz.scss).
-const MIX_LENGTH = Number(((await read('src/javascripts/quiz.js')).match(/const MIX_LENGTH = (\d+);/) || [])[1]);
+// The pages that the search finds things in, [path, name]: those of the navigation bar, without the quiz (its questions
+// are not in its HTML), and those whose link in the footer has data-search (the glossary).
+const searched = [
+  ...site.nav.filter(item => item.path !== 'quiz/').map(item => [item.path, item.label]),
+  ...[...partials.footer.matchAll(/<a href="\{\{root\}\}([^"]+)" data-search>([^<]+)<\/a>/g)].map(([, href, name]) => [href, name]),
+];
 
-if (!MIX_LENGTH) {
-  throw new Error('src/javascripts/quiz.js: no const MIX_LENGTH');
+// search.json, an entry a line, so that a change of a page shows as one.
+function searchIndex(texts) {
+  const pages = searched.map(([href, name]) => {
+    const page = `${href}index.html`;
+    const entries = entriesOf(name, parseHtml(texts.get(page), page)).map(entry => JSON.stringify(entry));
+
+    return `{"name":${JSON.stringify(name)},"path":${JSON.stringify(href)},"entries":[\n${entries.join(',\n')}\n]}`;
+  });
+
+  return `{"pages":[\n${pages.join(',\n')}\n]}\n`;
 }
 
-function quizHome() {
-  const total = quizWeeks.reduce((sum, week) => sum + week.questions.length, quizExam.questions.length);
-  const span = (className, text) => `<span class="${className}">${escapeHtml(text)}</span>`;
-  const decks = quizWeeks.map(week => `<li id="week-${week.week}"><button type="button" class="quiz-deck">`
-    + span('quiz-deck__week', `Week ${week.week}`) + span('quiz-deck__title', week.title) + span('quiz-deck__tagline', week.tagline)
-    + '<span class="quiz-meter" aria-hidden="true"><span style="width:0%"></span></span>'
-    + span('quiz-deck__score', `${week.questions.length} questions`) + '</button></li>');
-
-  decks.push('<li><button type="button" class="quiz-deck quiz-deck--mix">'
-    + '<span class="quiz-deck__week"><i class="fa fa-random" aria-hidden="true"></i> All weeks</span>'
-    + span('quiz-deck__title', 'Mixed bag') + span('quiz-deck__tagline', `${MIX_LENGTH} random questions from the whole course.`)
-    + span('quiz-deck__score', `${total} questions in the pool`) + '</button></li>');
-
-  decks.push('<li id="sample-exam"><button type="button" class="quiz-deck quiz-deck--exam">'
-    + '<span class="quiz-deck__week"><i class="fa fa-pencil" aria-hidden="true"></i> Exam practice</span>'
-    + span('quiz-deck__title', quizExam.title) + span('quiz-deck__tagline', quizExam.tagline)
-    + '<span class="quiz-meter" aria-hidden="true"><span style="width:0%"></span></span>'
-    + span('quiz-deck__score', `${quizExam.questions.length} questions`) + '</button></li>');
-
-  return `<div class="quiz-home"><p class="quiz-home__total"><b>0 of ${total}</b> questions answered correctly so far</p>`
-    + `<ul class="quiz-decks">${decks.join('')}</ul></div>`;
-}
-
+// The first view of the quiz, as quiz.js shows it with no results yet (the numbers of answers are filled in by quiz.js; the
+// layout stays).
 function syncQuiz(text) {
   return text.replace(/^([ \t]*)(<div class="quiz" id="quiz">)[\s\S]*?(<noscript>[\s\S]*?<\/noscript>)[\s\S]*?\n\1<\/div>/m,
-    (match, indent, open, noscript) => `${indent}${open}\n${indent}  ${noscript}\n${indent}  ${quizHome()}\n${indent}</div>`);
+    (match, indent, open, noscript) => `${indent}${open}\n${indent}  ${noscript}\n${indent}  ${toHtml(quizHome(quizWeeks, quizExam))}\n${indent}</div>`);
 }
 
 function syncPage(text, page, config) {
@@ -390,7 +344,9 @@ function syncPage(text, page, config) {
     out = `${out.slice(0, i + start.length)}\n${render(name, page, config).replace(/\n$/, '')}\n${out.slice(out.lastIndexOf('\n', j) + 1)}`;
   });
 
-  return syncCourseMap(syncQuiz(syncExerciseList(syncMeta(syncDates(out, page), page), page)));
+  const exercises = exercisesOf(parseHtml(out, page));
+
+  return syncCourseMap(syncQuiz(syncExerciseList(syncMeta(syncDates(out, page), page, exercises), exercises)));
 }
 
 const changed = [];
@@ -416,18 +372,21 @@ async function update(file, transform) {
 }
 
 const shells = {};
+const texts = new Map();
 
 for (const [page, config] of Object.entries(site.pages)) {
   await update(page, text => {
     const synced = syncPage(text, page, config);
 
     shells[page.replace(/index\.html$/, '')] = shellOf(synced, page, config);
+    texts.set(page, synced);
 
     return synced;
   });
 }
 
 await update('pages.json', () => `${JSON.stringify({ pages: shells })}\n`);
+await update('search.json', () => searchIndex(texts));
 
 for (const name of (await readdir(path.join(root, 'src', 'simple'))).filter(file => file.endsWith('.txt'))) {
   await update(`src/simple/${name}`, text => syncDates(text, `src/simple/${name}`));
@@ -446,7 +405,7 @@ const chunks = (await filesUnder('javascripts/chunks')).sort();
 const shell = ['stylesheets/main.css', 'stylesheets/math.css', 'javascripts/theme.js', 'javascripts/hero.js', 'javascripts/hero-render.js', 'javascripts/main.js',
   'javascripts/math.js', ...chunks, `fonts/vendor/${textFont}`, 'img/favicon.svg', 'pages.json'];
 const versioned = [
-  ...Object.keys(site.pages), 'pages.json',
+  ...Object.keys(site.pages), 'pages.json', 'search.json',
   ...(await Promise.all(['javascripts', 'stylesheets', 'fonts', 'img'].map(filesUnder))).flat(),
   ...Object.keys(site.pages).map(page => page.replace(/index\.html$/, 'simple.json')),
 ].filter((file, index, all) => all.indexOf(file) === index).sort();

@@ -1,9 +1,11 @@
 # Allowlist: the build context holds only the published site and the asset sources.
-# Built assets (javascripts/, stylesheets/, fonts/vendor/) are rebuilt inside the image, all but the pictures of the 3D
-# scenes (npm run stills), which take a GPU.
+# What npm run build writes (javascripts/, stylesheets/, fonts/vendor/, pages.json, search.json, sw.js) is rebuilt inside
+# the image, all but the pictures of the 3D scenes (npm run stills), which take a GPU.
 *
 !index.html
+!simple.json
 !LICENSE
+!THIRD_PARTY_NOTICES.txt
 !week*/
 !quiz/
 !glossary/

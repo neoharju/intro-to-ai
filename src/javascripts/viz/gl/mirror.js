@@ -4,6 +4,7 @@
 // Only what the water can show is drawn: the part of the picture where there is water, and as much round it as the waves bend the
 // image. Everywhere else the depth buffer is closed before anything is drawn, so that no pixel there is shaded, and what cannot reach
 // into it need not be drawn at all (`planes`, for engine.sees). Without water in the picture there is no reflection to draw.
+// release() gives the texture back, for a figure that has left the screen (engine.js); the next reflection makes it again.
 import { createFramebuffer, createProgram, createRenderbuffer, createTexture, finishProgram } from './gpu';
 import { mat4, multiply } from './math';
 import { HEADER, SHADOW_FRAGMENT } from './shaders';
@@ -44,6 +45,7 @@ export function createMirror(gl) {
     aim,
     begin,
     end,
+    release,
   };
 
   // The camera mirrored in the plane y = h: the view after the reflection (x, y, z) -> (x, 2h - y, z), and a projection whose
@@ -134,12 +136,7 @@ export function createMirror(gl) {
       return target.framebuffer ? target : null;
     }
 
-    if (target) {
-      gl.deleteFramebuffer(target.framebuffer);
-      gl.deleteTexture(target.texture);
-      gl.deleteRenderbuffer(target.depth);
-    }
-
+    release();
     gl.activeTexture(gl.TEXTURE0 + UNIT);
 
     const image = createTexture(gl, { width: w, height: h, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE });
@@ -149,6 +146,15 @@ export function createMirror(gl) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
     return target.framebuffer ? target : null;
+  }
+
+  function release() {
+    if (target) {
+      gl.deleteFramebuffer(target.framebuffer);
+      gl.deleteTexture(target.texture);
+      gl.deleteRenderbuffer(target.depth);
+      target = null;
+    }
   }
 
   // Begins to draw into the texture, for a scene of this size; false if the driver cannot.

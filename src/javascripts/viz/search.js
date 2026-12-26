@@ -43,6 +43,9 @@ const COLOR = {
   get goal() { return COLORS.violet; },
 };
 
+// The read-outs of a search that has not begun: only the start is in node_list.
+const BLANK = { expanded: 0, list: 1, ended: false, found: false, moves: 0, cost: 0 };
+
 const LABEL = `A grid of ${COLS} by ${ROWS} cells in 3D, as a board of tiles: the start S and the goal G are pedestals, walls `
   + 'stand up and mud is sunk and hatched. A tile rises as the search visits it, bluer the later, the tiles in node_list are '
   + 'edged in yellow, and the path found is an orange tube. Press a tile to draw on it with the tool, drag S or G to move '
@@ -66,7 +69,7 @@ export default function mountSearch(figure) {
   // back, so that a read-out sent before the latest one is ignored); whether the end of the search has been
   // announced; and a copy of the search made from the read-outs for the labels of the cells (a search is
   // deterministic: the same grid and the same number of visits give the same state).
-  let shown = { expanded: 0, list: 1, ended: false, found: false, moves: 0, cost: 0 };
+  let shown = BLANK;
   let epoch = 0;
   let announced = false;
   let copy = null;
@@ -212,6 +215,7 @@ export default function mountSearch(figure) {
     if (scene) {
       epoch += 1;
       announced = false;
+      shown = instant && shown.ended ? shown : BLANK;
       copy = null;
       scene.send({ type: 'restart', cells: grid.cells, start, goal, algorithm, edit: instant, epoch });
     } else {
@@ -350,7 +354,8 @@ export default function mountSearch(figure) {
     return true;
   }
 
-  // A copy of the scene's search at its read-outs, for the labels of the cells.
+  // A copy of the scene's search at its read-outs, for the labels of the cells and for the 2D drawing that takes over
+  // from the scene.
   function copyOfSearch() {
     if (!copy && (shown.expanded > 0 || shown.ended)) {
       copy = createSearch(grid, start, goal, algorithm);
@@ -415,10 +420,12 @@ export default function mountSearch(figure) {
       return;
     }
 
+    // An edit on the board: a search that had ended has run again, any other starts over.
     if (message.type === 'grid') {
       grid.cells = message.cells;
       start = message.start;
       goal = message.goal;
+      shown = shown.ended ? shown : BLANK;
       copy = null;
 
       if (compareVisible) {
@@ -461,6 +468,16 @@ export default function mountSearch(figure) {
     stage.classList.remove('is-over-cell', 'is-over-marker');
     cells.remove();
     hint.remove();
+
+    // Where the scene's search was, if there was a scene.
+    search = copyOfSearch();
+    current = search ? search.order.indexOf(search.expanded - 1) : -1;
+
+    if (search && search.result) {
+      pathProgress = 1;
+      loop.stop();
+    }
+
     view = createCanvas(stage, {
       aspect: ROWS / COLS,
       minHeight: 150,
@@ -755,7 +772,10 @@ export default function mountSearch(figure) {
     aspect: 0.46,
     minHeight: 200,
     maxHeight: 520,
-    init: { cells: grid.cells, start, goal, algorithm, speed, tool, ramp: ramp() },
+    init: () => ({
+      cells: grid.cells, start, goal, algorithm, speed, tool, ramp: ramp(), epoch, focused: focusedCell,
+      visits: shown.expanded, ended: shown.ended, running: loop.isRunning(),
+    }),
     onMessage: receive,
     onFallback: flat,
   });
@@ -766,6 +786,13 @@ export default function mountSearch(figure) {
     stage.after(cells);
     key.after(hint);
     loop.use(remote);
+    // Running again after a finished search starts a new one.
+    remote.onChange(running => {
+      if (running && shown.ended) {
+        shown = BLANK;
+        copy = null;
+      }
+    });
     setStats(0, 1, null);
     // The ramp follows the theme (the palette itself goes to the scene with the theme, from mount.js).
     onThemeChange(() => {

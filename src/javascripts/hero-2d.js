@@ -4,7 +4,7 @@
 // the WebGL network (hero-render.js), of which it uses:
 //
 //   init { canvas, still, dark, intro, previous }, resize { width, height, ratio }, visible { visible },
-//   theme { dark }, page (the router changes page: the wave), skip (the reader ends the intro),
+//   theme { dark }, motion { still }, page (the router changes page: the wave), skip (the reader ends the intro),
 //   carry { previous } (back to the page from the browser's memory)
 //
 // and sends ready (the first drawing), intro { at } (the intro has started, at this time since the epoch),
@@ -46,6 +46,7 @@ function createRenderer(post) {
   let context = null;
   let width = 0;
   let height = 0;
+  let ratio = 1;
   let nodes = [];
   let still = false;
   let dark = false;
@@ -310,7 +311,7 @@ function createRenderer(post) {
   function tick(time) {
     frame = 0;
 
-    if (!visible) {
+    if (!visible || still) {
       drawn = 0;
       state();
       return;
@@ -361,6 +362,13 @@ function createRenderer(post) {
         dark = message.dark;
         previous = message.previous && message.previous.kind === '2d' ? message.previous : null;
         intro = message.intro ? { start: 0 } : null;
+        // A context that was lost (the GPU was reset) comes back empty, without its scale.
+        canvas.addEventListener('contextrestored', () => {
+          if (width) {
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+            draw();
+          }
+        });
         break;
       case 'resize': {
         const oldWidth = width;
@@ -372,9 +380,10 @@ function createRenderer(post) {
 
         width = message.width;
         height = message.height;
-        canvas.width = Math.round(width * message.ratio);
-        canvas.height = Math.round(height * message.ratio);
-        context.setTransform(message.ratio, 0, 0, message.ratio, 0, 0);
+        ratio = message.ratio;
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
         fitNodes(oldWidth, oldHeight);
         draw();
         start();
@@ -386,6 +395,20 @@ function createRenderer(post) {
         break;
       case 'theme':
         dark = message.dark;
+        break;
+      case 'motion':
+        still = message.still;
+
+        if (still) {
+          intro = null;
+          pulse = null;
+
+          if (width) {
+            draw();
+          }
+        }
+
+        start();
         break;
       case 'page':
         if (!still) {

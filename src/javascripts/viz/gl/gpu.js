@@ -87,6 +87,14 @@ export function createBuffer(gl, target, data, usage = gl.STATIC_DRAW) {
   return buffer;
 }
 
+// Writes the first `length` numbers of `data` into a vertex buffer that changes while it is drawn from. The GPU may
+// still be reading what the last frame drew, and writing over that would make the driver wait for it: so the buffer
+// gets new storage with the new data, and the old one goes when nothing reads it any more.
+export function upload(gl, buffer, data, length = data.length) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW, 0, length);
+}
+
 // A vertex array from attributes [{ buffer, location, size, stride, offset, divisor, type }] and optional indices.
 export function createVertexArray(gl, attributes, indices = null) {
   const vao = gl.createVertexArray();
