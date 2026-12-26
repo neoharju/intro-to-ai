@@ -4,6 +4,8 @@
 // scripts/sync.mjs also runs, outside the browser) make them with this same function, so that they always agree.
 import { kebabCase } from 'lodash-es';
 
+import { exerciseNodes } from './exercise-list.js';
+
 function claim(base, taken) {
   let id = base;
 
@@ -27,7 +29,7 @@ export function anchors(doc) {
     id: node.id || claim(kebabCase(node.textContent) || 'section', taken),
   }));
 
-  const exercises = [...doc.querySelectorAll('.exercise')].map(node => {
+  const exercises = exerciseNodes(doc).map(node => {
     const heading = node.querySelector('.exercise__heading');
 
     return { node, id: claim(`exercise-${kebabCase(heading ? heading.textContent : '') || 'item'}`, taken) };

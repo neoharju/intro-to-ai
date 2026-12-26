@@ -626,6 +626,10 @@ reader's number). They are in the page itself, so they are there when it is firs
 of the front page too (`<ol class="course-map__weeks">`), a link to every week with the title of its header, so that
 the map never names a week by an old title.
 
+The list of exercises of a week and the decks of the quiz are in the pages too, and their scripts make them again with
+what the reader has done. Both are described once, in `src/javascripts/exercise-list.js` and `quiz-home.js`:
+`npm run sync` writes the description as HTML, the browser makes nodes of it (`markup.js`).
+
 The dates of the course are in `src/schedule.json`. A date in a page or in `src/simple/weekN.txt` is written
 as `<time data-date="lecture-5">We 11/11</time>`; `npm run sync` fills in its text and its `datetime` from the
 schedule, so next year's dates change in one file. `npm run sync -- --check` only reports pages that are out
