@@ -2,12 +2,8 @@ import {
   COLORS, button, createCanvas, createLoop, createRandom, el, fmt, frame, playButton,
   prefersReducedMotion, slider, stat,
 } from './lib';
+import { MAX_FORCE, MAX_SPEED, MIN_SPEED, SEPARATION_RADIUS } from './boids-rules';
 import { mountScene, proxyLoop, remoteLoop } from './gl/mount';
-
-const MAX_SPEED = 2.2;
-const MIN_SPEED = 0.9;
-const MAX_FORCE = 0.06;
-const SEPARATION_RADIUS = 18;
 
 // Reynolds' boids: each boid steers by three local rules, using only the neighbours within its
 // view radius: separation (move away from boids that are too close), alignment (match the average
@@ -232,7 +228,7 @@ export default function mountBoids(figure) {
     aspect: 0.56,
     minHeight: 260,
     maxHeight: 470,
-    init: { weights: { ...weights }, radius, running: flying },
+    init: () => ({ weights: { ...weights }, radius, running: loop.isRunning() }),
     onMessage: message => {
       if (message.type === 'order') {
         order.set(fmt(message.value, 2));

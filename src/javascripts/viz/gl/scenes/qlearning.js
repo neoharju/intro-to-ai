@@ -10,14 +10,17 @@
 // The learning itself runs here, in the worker (qlearning-core.js, the same code as the 2D figure), at the speed of
 // the figure's slider; the page gets read-outs (the numbers of the last update, the episodes) for its panels.
 //
+// The scene starts with the page's controls (init: params, running, focused) and, in the place of a scene that failed,
+// with what the agent had learnt there (state).
+//
 // Messages from the figure: params { params }, run { running }, step, reset, focus { cell }.
 // To the figure: state { episode, moves, goal, pit, timeout, last, xs, ys, cleared, q }.
 import {
   ACTIONS, COLS, GOAL, MOVES_PER_SECOND, PIT, ROWS, START, WALLS, createSession, maxValue, policyArrow,
 } from '../../qlearning-core';
 import { arrow, roundedBox, sphere } from '../geometry';
-import { createBuffer, createMesh, createVertexArray, drawMesh } from '../gpu';
-import { damp, linearRgb, project, srgbRgb, srgbToLinear } from '../math';
+import { createBuffer, createMesh, createVertexArray, drawMesh, upload } from '../gpu';
+import { damp, linearRgb, luminance, project, scaled, srgbRgb } from '../math';
 import { sceneColor } from '../environment';
 import { createProps } from '../props';
 
@@ -203,19 +206,6 @@ void main() {
 }
 `;
 
-// Linear RGB of an sRGB colour (0..1) scaled, into `out`.
-function scaled(out, srgb, power) {
-  out[0] = srgbToLinear(srgb[0]) * power;
-  out[1] = srgbToLinear(srgb[1]) * power;
-  out[2] = srgbToLinear(srgb[2]) * power;
-
-  return out;
-}
-
-function luminance(r, g, b) {
-  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
-}
-
 export default function createQLearningScene(engine, init) {
   const { gl } = engine;
   const session = createSession();
@@ -252,12 +242,12 @@ export default function createQLearningScene(engine, init) {
   const labels = engine.text.batch(640);
   const side = engine.text.batch(16);
   const card = engine.text.batch(96);
-  let running = Boolean(init && init.running);
+  let running = init.running;
   let changed = true;
   let columnsDirty = true;
   let quadrant = -1;
   let hovered = -1;
-  let focused = -1;
+  let focused = init.focused;
   let tapped = -1;
   let lastPost = -Infinity;
   let stateDirty = true;
@@ -266,7 +256,10 @@ export default function createQLearningScene(engine, init) {
   let labelsAlpha = 0;
   let gpu = null;
 
-  Object.assign(session.params, init && init.params);
+  Object.assign(session.params, init.params);
+  session.resume(init.state);
+  agent.from = session.state;
+  agent.to = session.state;
 
   engine.floor.height = BOTTOM;
   engine.floor.footprint = [0, 0, COLS / 2 - 0.05, ROWS / 2 - 0.05];
@@ -683,6 +676,8 @@ export default function createQLearningScene(engine, init) {
   theme();
 
   return {
+    drawsFloor: true,
+    state: session.snapshot,
     gpu() {
       const columnBuffer = createBuffer(gl, gl.ARRAY_BUFFER, columns.byteLength, gl.DYNAMIC_DRAW);
       const trailBuffer = createBuffer(gl, gl.ARRAY_BUFFER, trail.byteLength, gl.DYNAMIC_DRAW);
@@ -840,8 +835,7 @@ export default function createQLearningScene(engine, init) {
       const entry = shadow ? gpu.column.shadow : gpu.column.color;
 
       if (columnsDirty) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.columnBuffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, columns);
+        upload(gl, gpu.columnBuffer, columns);
         columnsDirty = false;
       }
 
@@ -866,6 +860,7 @@ export default function createQLearningScene(engine, init) {
         return;
       }
 
+      engine.drawFloor();
       labels.draw(labelDraw);
       side.draw(sideDraw);
 
@@ -876,8 +871,7 @@ export default function createQLearningScene(engine, init) {
       if (gpu.trailCount > 1) {
         const trailEntry = gpu.trailProgram.color;
 
-        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.trailBuffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, trail, 0, gpu.trailCount * 8);
+        upload(gl, gpu.trailBuffer, trail, gpu.trailCount * 8);
         gl.useProgram(trailEntry.program);
         gl.uniform4fv(trailEntry.uniforms.uColor, c.trail);
         gl.bindVertexArray(gpu.trail);

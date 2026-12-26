@@ -12,7 +12,10 @@
 // colour and the lines, so the surface is smooth at any zoom. The training itself runs here, in the worker
 // (mlp-core.js, the same code as the 2D figure, 240 epochs a second).
 //
-// Messages from the figure: config { kind, hidden, activation }, reseed, units { on }, run { running }.
+// The scene starts with the page's controls (init: config, units, running) and, in the place of a scene that failed,
+// with the network that one had trained (state).
+//
+// Messages from the figure: config { kind, hidden, activation, seed }, units { on }, run { running }.
 // To the figure: progress { epoch, loss, accuracy, xs, ys, cleared }, running { running }.
 import { accuracy, createTrainer, MAX_EPOCHS } from '../../mlp-core';
 import { grid, roundedBox, sphere } from '../geometry';
@@ -223,12 +226,13 @@ export default function createMlpScene(engine, init) {
   const guides = createLines(engine, 16);
   const labels = engine.text.batch(32);
   const labelDraw = { world: false, screenWidth: 1, screenHeight: 1, halo: new Float32Array(4), haloWidth: 0.16 };
-  let running = Boolean(init && init.running);
-  let showUnits = false;
+  let running = false;
+  let showUnits = init.units;
   let changed = true;
   let sincePost = POST_EVERY;
   let cleared = true;
-  let sent = 0;
+  // The last epoch of the history that the page has.
+  let sent = -1;
   let gpu = null;
 
   engine.floor.height = -0.06;
@@ -240,31 +244,32 @@ export default function createMlpScene(engine, init) {
   engine.bounds.center = [0, 0.5, 0];
   engine.bounds.radius = 2.4;
 
-  if (init && init.config) {
-    configure(init.config);
-  }
+  configure(init.config);
+  trainer.resume(init.state);
+  run(init.running);
 
-  function configure({ kind, hidden, activation }) {
+  // A new network: the chart starts again, and the points are placed for the data set.
+  function configure({ kind, hidden, activation, seed }) {
     trainer.hidden = hidden;
     trainer.activation = activation;
-
-    if (kind !== trainer.kind) {
-      trainer.setData(kind);
-    } else {
-      trainer.reset();
-    }
-
-    restart();
-  }
-
-  // After a new network: the chart starts again, and the points are placed for the data set.
-  function restart() {
+    trainer.seed = seed;
+    trainer.setData(kind);
     running = false;
     cleared = true;
-    sent = 0;
+    sent = -1;
     sincePost = POST_EVERY;
     writePoints();
     changed = true;
+  }
+
+  // Trains on, or stops. Once the training is over, the button goes back.
+  function run(on) {
+    running = on && trainer.epoch < MAX_EPOCHS;
+    trainer.owed = 0;
+
+    if (on && !running) {
+      engine.send({ type: 'running', running: false });
+    }
   }
 
   function writeNetwork() {
@@ -371,7 +376,7 @@ export default function createMlpScene(engine, init) {
       cleared,
     });
 
-    sent = history.xs.length ? history.xs[history.xs.length - 1] : 0;
+    sent = history.xs[history.xs.length - 1];
     cleared = false;
     sincePost = 0;
   }
@@ -394,6 +399,8 @@ export default function createMlpScene(engine, init) {
   theme();
 
   return {
+    drawsFloor: true,
+    state: trainer.snapshot,
     gpu() {
       gpu = {
         // Its height needs fewer vertices than its shading (which is exact in every pixel): 96 x 96 quads.
@@ -411,17 +418,11 @@ export default function createMlpScene(engine, init) {
         case 'config':
           configure(message);
           break;
-        case 'reseed':
-          trainer.seed += 1;
-          trainer.reset();
-          restart();
-          break;
         case 'units':
           showUnits = message.on;
           break;
         case 'run':
-          running = message.running && trainer.epoch < MAX_EPOCHS;
-          trainer.owed = 0;
+          run(message.running);
           break;
         default:
       }
@@ -494,6 +495,7 @@ export default function createMlpScene(engine, init) {
         return;
       }
 
+      engine.drawFloor();
       guides.draw();
       stems.draw();
 

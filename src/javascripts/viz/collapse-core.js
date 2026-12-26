@@ -88,6 +88,8 @@ export function createRun(onGeneration = () => {}) {
     step,
     reset,
     advance,
+    snapshot,
+    resume,
     // A run ends after MAX_GENERATIONS, or earlier when one category has all the probability and no real data comes
     // in, because then nothing can change any more.
     finished: () => run.generation >= MAX_GENERATIONS || (REAL_SHARES[run.shareIndex] === 0 && run.model.includes(1)),
@@ -110,6 +112,28 @@ export function createRun(onGeneration = () => {}) {
     run.history.ys.length = 0;
     run.history.xs.push(0);
     run.history.ys.push(CATEGORIES);
+  }
+
+  // How far the run has come, as plain data, for another run to go on with (the figure's 3D scene can fail:
+  // viz/gl/host.js).
+  function snapshot() {
+    const { sizeIndex, shareIndex, model, generation, history } = run;
+
+    return { sizeIndex, shareIndex, model, generation, history };
+  }
+
+  // Goes on from another run's snapshot, if that had the settings of this one; false if not.
+  function resume(from) {
+    if (!from || from.sizeIndex !== run.sizeIndex || from.shareIndex !== run.shareIndex) {
+      return false;
+    }
+
+    run.model = from.model;
+    run.generation = from.generation;
+    run.history = from.history;
+    run.budget = 0;
+
+    return true;
   }
 
   // Runs for `dt` milliseconds at GENERATIONS_PER_SECOND; false once the run has finished.

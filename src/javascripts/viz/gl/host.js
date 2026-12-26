@@ -5,10 +5,16 @@
 // pointer, wheel, touch and keys, which arrive here and are forwarded. The figure's own messages (its parameters)
 // go the same way, and its read-outs come back.
 //
+// The canvas is handed over when the reader comes near the figure. A page has up to two of them, some of its readers
+// never get there, and each takes a context, a few programs and tens of megabytes of the GPU's memory. Until then the
+// worker only loads what the figure will need (the scene's module, the glyph atlas), so that it starts at once.
+//
 // Where that cannot work, a figure falls back step by step: when the browser cannot start the module worker or
 // hand a canvas over, or when the worker gets no WebGL 2 context for it, the same scene is drawn on the page
-// (worker.js imported here, on a new canvas); where the page has no WebGL 2 either, or a shader does not compile,
-// the figure draws its 2D picture instead (options.onFallback).
+// (worker.js imported here, on a new canvas); where the page has no WebGL 2 either (or only one without a graphics
+// card), a shader does not compile, or a lost context does not come back, the figure draws its 2D picture instead
+// (options.onFallback). Whatever takes over goes on where the figure was: with its controls as they are at that moment
+// (options.init), and with what the scene had reached, if it could still say so (its state()).
 //
 // Everything ends with the page view: the worker is terminated, and the observers and listeners are removed.
 import { onPageEnd, pageSignal } from '../../page';
@@ -28,9 +34,12 @@ function setting(key) {
 }
 
 // Off in production: introai-gl-debug = 1 in localStorage records the worker's frame times (window.IntroAI.gl);
-// introai-gl-mode = page draws on the page's thread instead of the worker, to compare the two.
+// introai-gl-mode = page draws on the page's thread instead of the worker, to compare the two; introai-gl-software = 1
+// draws the scenes also where the processor stands in for the graphics card, as on the machine that runs the checks
+// (scripts/check-pages.mjs).
 const DEBUG = setting('introai-gl-debug') === '1';
 const ON_PAGE = setting('introai-gl-mode') === 'page';
+const SOFTWARE = setting('introai-gl-software') === '1';
 
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let view = null;
@@ -43,7 +52,7 @@ function current() {
   }
 
   const signal = pageSignal();
-  const state = { signal, figures: new Map(), worker: null, page: null, debug: new Map() };
+  const state = { signal, figures: new Map(), worker: null, broken: false, page: null, debug: new Map() };
 
   view = state;
   onPageEnd(() => {
@@ -68,8 +77,8 @@ function current() {
       // The frame times that each figure's renderer recorded: [{ id, renderer, interval, cpu, gpu, ... }].
       report: () => Promise.all([...state.figures.values()].map(figure => request(state, figure, 'report'))),
       reset: () => state.figures.forEach(figure => figure.post({ type: 'debug', id: figure.id, action: 'reset' })),
-      // Loses and restores every figure's WebGL context, to try the recovery.
-      lose: () => state.figures.forEach(figure => figure.post({ type: 'debug', id: figure.id, action: 'lose' })),
+      // Loses every figure's WebGL context and restores it after so many milliseconds (500), to try the recovery.
+      lose: after => state.figures.forEach(figure => figure.post({ type: 'debug', id: figure.id, action: 'lose', after })),
       modes: () => [...state.figures.values()].map(figure => figure.mode),
     };
   }
@@ -109,10 +118,12 @@ function workerOf(state) {
     const worker = new Worker(RUNTIME_URL, { type: 'module' });
 
     worker.onmessage = event => deliver(state, event.data);
-    // The worker did not start (an old browser without module workers, or the file is missing): its figures
-    // move to the page.
+    // The worker did not start (an old browser without module workers, or the file is missing), or something in it
+    // broke: its figures move to the page. It is stopped, or it would go on drawing them too.
     worker.onerror = event => {
       event.preventDefault();
+      state.broken = true;
+      worker.terminate();
       state.figures.forEach(figure => {
         if (figure.mode === 'worker') {
           figure.onPage();
@@ -144,7 +155,8 @@ function fontUrl() {
 }
 
 // Builds a 3D figure in `stage` (a .vz-stage): options are { scene, label, aspect, minHeight, maxHeight, init,
-// colors, dark, onMessage, onFallback }. Returns { send(message), theme(colors, dark) }.
+// colors, dark, onMessage, onFallback }. Returns { send(message), theme(colors, dark) }. options.init is what the scene
+// starts with, or a function that returns it: it is asked each time a scene is made, also when another one failed.
 export function attach(stage, options) {
   const state = current();
   const id = (counter += 1);
@@ -155,6 +167,8 @@ export function attach(stage, options) {
   let colors = options.colors;
   let dark = options.dark;
   let queue = [];
+  // What the last scene had reached when it failed.
+  let kept = null;
 
   const figure = {
     id,
@@ -202,9 +216,12 @@ export function attach(stage, options) {
   }
 
   function common() {
+    const init = typeof options.init === 'function' ? options.init() : options.init;
+
     return {
-      id, scene: options.scene, width: size.width, height: size.height, ratio: Math.min(2, window.devicePixelRatio || 1),
-      colors, dark, still: motion.matches, font: fontUrl(), init: options.init, debug: DEBUG,
+      id, scene: options.scene, init: { ...init, state: kept }, width: size.width, height: size.height,
+      ratio: Math.min(2, window.devicePixelRatio || 1), colors, dark, still: motion.matches, font: fontUrl(),
+      debug: DEBUG, software: SOFTWARE,
     };
   }
 
@@ -252,7 +269,11 @@ export function attach(stage, options) {
       }
 
       runtime({ ...common(), type: 'create', canvas });
-      flush(message => runtime(message));
+
+      // (Where the page has no WebGL 2 either, the figure is a 2D one already.)
+      if (figure.mode === 'page') {
+        flush(message => runtime(message));
+      }
     }, () => fallback());
   }
 
@@ -265,16 +286,22 @@ export function attach(stage, options) {
     figure.post = () => {};
     stop();
     canvas.remove();
+    stage.classList.remove('vz-gl');
     state.figures.delete(id);
-    options.onFallback();
+    options.onFallback(kept);
   }
 
   function receive(message) {
     if (message.type === 'ready') {
       canvas.classList.add('is-ready');
+    } else if (message.type === 'lost') {
+      // A canvas without its context is blank or black: the stage's own colour until there is a picture again.
+      canvas.classList.remove('is-ready');
     } else if (message.type === 'scene') {
       options.onMessage(message.message);
     } else if (message.type === 'fail') {
+      kept = message.state || kept;
+
       // Without WebGL 2 in the worker (or with a broken one), the page may still have it; a shader or a context
       // that fails on the page too leaves the 2D figure.
       if (figure.mode === 'worker' && (message.reason === 'context' || message.reason === 'error')) {
@@ -354,10 +381,39 @@ export function attach(stage, options) {
   figure.post = queued;
   makeCanvas();
 
-  if (!ON_PAGE && typeof Worker === 'function' && canvas.transferControlToOffscreen) {
-    inWorker();
+  const offPage = () => !ON_PAGE && !state.broken && typeof Worker === 'function' && canvas.transferControlToOffscreen;
+  const start = () => {
+    if (offPage()) {
+      inWorker();
+    } else {
+      onPage(false);
+    }
+  };
+  const prepare = () => {
+    if (offPage()) {
+      try {
+        workerOf(state).postMessage({ type: 'prepare', scene: options.scene, font: fontUrl() });
+      } catch (error) {
+        // No worker: the figure starts on the page.
+      }
+    }
+  };
+
+  if ('IntersectionObserver' in window) {
+    // Two screens away. (The first call says where the figure is now.)
+    const near = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        near.disconnect();
+        start();
+      } else {
+        prepare();
+      }
+    }, { rootMargin: '200% 0px' });
+
+    near.observe(stage);
+    onPageEnd(() => near.disconnect());
   } else {
-    onPage(false);
+    start();
   }
 
   if ('ResizeObserver' in window) {
