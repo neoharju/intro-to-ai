@@ -6,7 +6,10 @@
 #
 # An update of the npm packages changes the built files too, which Dependabot cannot build: the Rebuild workflow
 # (.github/workflows/rebuild.yml) adds them to its pull request (see "Updates by Dependabot" in README.md). It runs on
-# the branches that begin with dependabot/npm_and_yarn/.
+# the branches that begin with dependabot/npm_and_yarn/ or dependabot/uv/.
+#
+# The course folder of the students (starter/, a project of uv) is left out here on purpose: its versions are updated by
+# hand before a new course (see "Course folder for students" in README.md). Security updates come for it all the same.
 version: 2
 updates:
   - package-ecosystem: npm
