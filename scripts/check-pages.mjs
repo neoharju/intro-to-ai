@@ -18,6 +18,9 @@
 //   - a service worker (src/sw.js) that does not install, because a file of its shell is missing, or that does not
 //     show a page again without a connection. The page registers it without a word, so nothing else would tell.
 //
+// Most of the time a part of the check waits: for the network to be quiet, for a figure to be built, for the header to come
+// to rest. So several parts run at a time, each in a browser of its own, and the report comes at the end.
+//
 // The pages are served as GitHub Pages serves them: as files, without the headers of docker/nginx.conf, so
 // the policy that applies is the <meta> in each page. With --url they come from a server that is already there,
 // with its own headers: the image of the Dockerfile in the Check workflow.
@@ -26,12 +29,15 @@
 //   npm run check
 //   npm run check -- --root=_site       the site with the formulas typeset in advance (npm run prerender)
 //   npm run check -- --url=http://localhost:4567/     the site that docker compose up serves
+//   npm run check -- --jobs=1           one part after another (otherwise four at a time, given as many processors)
 //
 // CHROMIUM_PATH=/path/to/chromium npm run check runs another Chromium instead.
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import http from 'node:http';
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { chromium } from 'playwright';
@@ -41,6 +47,11 @@ const site = JSON.parse(await readFile(path.join(repo, 'src', 'site.json'), 'utf
 const option = name => (process.argv.find(arg => arg.startsWith(`--${name}=`)) || '').slice(`--${name}=`.length);
 // The directory that is served: the repository, or with --root=DIR another copy of the site.
 const root = option('root') ? path.resolve(option('root')) : repo;
+const jobs = Number(option('jobs')) || Math.min(4, availableParallelism());
+// How long to wait for what comes sooner or later (ms), on a busy machine too. Only a problem takes this long.
+const PATIENCE = 30000;
+// How long a part of the check may take altogether (ms). Only one that hangs takes this long.
+const LIMIT = 300000;
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
@@ -107,7 +118,31 @@ if (!option('url')) {
 }
 
 const base = option('url') ? option('url').replace(/\/*$/, '/') : `http://127.0.0.1:${server.address().port}/`;
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+
+// Does the parts of the check, the first ones first, `jobs` at a time, each in a browser of its own: one browser would draw
+// the 3D figures of all its tabs one after another. The results are in the order of the parts. A part that breaks off (a
+// page that never loads) or hangs (a script that never ends) has an error for a result, and the others go on.
+async function inBrowsers(parts) {
+  const results = [];
+  const waiting = parts.entries();
+  const limit = () => sleep(LIMIT, null, { ref: false }).then(() => {
+    throw new Error(`not done after ${LIMIT / 60000} minutes`);
+  });
+
+  await Promise.all(Array.from({ length: Math.min(jobs, parts.length) }, async () => {
+    for (const [i, part] of waiting) {
+      const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+
+      results[i] = await Promise.race([part(browser), limit()]).catch(error => error);
+      await browser.close();
+    }
+  }));
+
+  return results;
+}
+
+// (At this signal Playwright closes its browsers, but leaves it to the script to stop.)
+process.once('SIGTERM', () => process.exit(143));
 
 // The problems of a page, each with the views in which it was seen.
 function report() {
@@ -122,7 +157,7 @@ function report() {
 }
 
 // Opens a page and collects the errors that it logs.
-async function open(page, { viewport, simple = false }) {
+async function open(browser, page, { viewport, simple = false }) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
   const problems = [];
 
@@ -156,12 +191,12 @@ async function open(page, { viewport, simple = false }) {
   await tab.goto(base + page, { waitUntil: 'networkidle' });
 
   if (simple) {
-    await tab.waitForFunction(() => document.documentElement.hasAttribute('data-simple'), null, { timeout: 10000 })
+    await tab.waitForFunction(() => document.documentElement.hasAttribute('data-simple'), null, { timeout: PATIENCE })
       .catch(() => problems.push('the simplified English did not turn on'));
   }
 
   // The interactive figures further down are built when the browser is idle.
-  await tab.waitForFunction(() => !document.querySelector('figure.viz[data-viz]:not(.is-ready)'), null, { timeout: 10000 })
+  await tab.waitForFunction(() => !document.querySelector('figure.viz[data-viz]:not(.is-ready)'), null, { timeout: PATIENCE })
     .catch(() => problems.push('an interactive figure was not built'));
   await tab.waitForTimeout(300);
 
@@ -201,7 +236,6 @@ function inspect(tab) {
   });
 }
 
-// The page scrolls sideways at phone width: the elements that stick out (and that no scroller contains).
 // Displayed formulas that are wider than their column (what is shown of them: the environment or its rows), with
 // every exercise, solution and <details> open, as a reader opens them. Last of the checks of a page: it opens them.
 async function wideFormulas(tab) {
@@ -212,17 +246,24 @@ async function wideFormulas(tab) {
       .forEach(toggle => toggle.click());
     document.querySelectorAll('details:not([open]) > summary').forEach(summary => summary.click());
   });
-  // The formulas that came into view are fitted after the next layout (math-fit.js).
-  await tab.waitForTimeout(800);
 
-  return tab.evaluate(() => [...document.querySelectorAll('div.math, p.math')]
-    .filter(math => math.offsetParent !== null)
-    .filter(math => (math.classList.contains('is-narrow')
-      ? [...math.querySelectorAll(':scope > .katex-rows > .katex-display')]
-      : [...math.querySelectorAll(':scope > .katex-display')]).some(box => box.scrollWidth > box.clientWidth + 1))
-    .map(math => `a formula needs scrolling sideways: ${(math.getAttribute('data-tex') || '').trim().slice(0, 60)}`));
+  let wide = [];
+
+  // The formulas that came into view are fitted after the next layout (math-fit.js). A busy machine may take longer for that.
+  for (let look = 0; look < 5 && (!look || wide.length); look++) {
+    await tab.waitForTimeout(800);
+    wide = await tab.evaluate(() => [...document.querySelectorAll('div.math, p.math')]
+      .filter(math => math.offsetParent !== null)
+      .filter(math => (math.classList.contains('is-narrow')
+        ? [...math.querySelectorAll(':scope > .katex-rows > .katex-display')]
+        : [...math.querySelectorAll(':scope > .katex-display')]).some(box => box.scrollWidth > box.clientWidth + 1))
+      .map(math => `a formula needs scrolling sideways: ${(math.getAttribute('data-tex') || '').trim().slice(0, 60)}`));
+  }
+
+  return wide;
 }
 
+// The page scrolls sideways at phone width: the elements that stick out (and that no scroller contains).
 function overflow(tab) {
   return tab.evaluate(() => {
     // Every block laid out, also those off screen that the browser skips (_ui.scss).
@@ -259,12 +300,10 @@ function overflow(tab) {
   });
 }
 
-const results = new Map();
-const failures = [];
-
-for (const [page, config] of Object.entries(site.pages)) {
+// A page as a page load shows it: on a desktop, and on a phone with the simplified English off and on.
+async function checkPage(browser, page, config) {
   const { problems, add } = report();
-  const desktop = await open(page, { viewport: DESKTOP });
+  const desktop = await open(browser, page, { viewport: DESKTOP });
   const seen = await inspect(desktop.tab);
 
   seen.katex.forEach(error => add(`formula error: ${error}`, 'desktop'));
@@ -278,7 +317,7 @@ for (const [page, config] of Object.entries(site.pages)) {
   const links = new Set(seen.links);
 
   for (const simple of config.simple ? [false, true] : [false]) {
-    const phone = await open(page, { viewport: PHONE, simple });
+    const phone = await open(browser, page, { viewport: PHONE, simple });
     const view = simple ? 'phone, simplified English' : 'phone';
 
     phone.problems.forEach(problem => add(problem, view));
@@ -298,7 +337,7 @@ for (const [page, config] of Object.entries(site.pages)) {
     await phone.context.close();
   }
 
-  results.set(page, { ids: new Set(seen.ids), links, problems, add });
+  return { ids: new Set(seen.ids), links, problems, add };
 }
 
 // The file of the site that a link leads to ("week1/" leads to "week1/index.html"), or null if nothing is served there.
@@ -306,65 +345,60 @@ const targets = new Map();
 
 function targetOf({ pathname }) {
   if (!targets.has(pathname)) {
-    targets.set(pathname, fetch(new URL(pathname, base), { method: 'HEAD' }).then(response => (response.ok
-      ? new URL(response.url).pathname.slice(new URL(base).pathname.length).replace(/(^|\/)$/, '$1index.html')
-      : null)));
+    targets.set(pathname, fetch(new URL(pathname, base), { method: 'HEAD', signal: AbortSignal.timeout(PATIENCE) })
+      .then(response => (response.ok
+        ? new URL(response.url).pathname.slice(new URL(base).pathname.length).replace(/(^|\/)$/, '$1index.html')
+        : null))
+      .catch(() => null));
   }
 
   return targets.get(pathname);
 }
 
-// The links, now that the ids of every page are known. An address of the old form
-// (#section-12-attention-layer, #exercise-3-towers-of-hanoi) still works: anchors.js redirects it.
+// An address of the old form (#section-12-attention-layer, #exercise-3-towers-of-hanoi) still works: anchors.js redirects it.
 function hasAnchor(ids, id) {
   const old = id.match(/^(section|exercise)-\d+-(.+?)(?:-root)?$/);
 
   return ids.has(id) || Boolean(old && ids.has(old[1] === 'section' ? old[2] : `exercise-${old[2]}`));
 }
 
-for (const [page, result] of results) {
-  for (const link of result.links) {
-    const url = new URL(link);
+// The links of the pages, once the ids of every page are known (but for a page whose check broke off).
+async function checkLinks(results) {
+  for (const { links = [], add } of results.values()) {
+    for (const link of links) {
+      const url = new URL(link);
 
-    if (!link.startsWith(base)) {
-      continue;
+      if (!link.startsWith(base)) {
+        continue;
+      }
+
+      let id = '';
+
+      try {
+        id = decodeURIComponent(url.hash.slice(1));
+      } catch (error) {
+        add(`malformed link: ${link}`, 'desktop');
+        continue;
+      }
+
+      const target = await targetOf(url);
+      const where = link.slice(base.length);
+      const ids = results.get(target)?.ids;
+
+      if (!target) {
+        add(`link to a missing file: ${where}`, 'desktop');
+      } else if (id && ids && !hasAnchor(ids, id)) {
+        add(`link to a missing anchor: ${where}`, 'desktop');
+      }
     }
-
-    let id = '';
-
-    try {
-      id = decodeURIComponent(url.hash.slice(1));
-    } catch (error) {
-      result.add(`malformed link: ${link}`, 'desktop');
-      continue;
-    }
-
-    const target = await targetOf(url);
-    const where = link.slice(base.length);
-
-    if (!target) {
-      result.add(`link to a missing file: ${where}`, 'desktop');
-    } else if (id && results.has(target) && !hasAnchor(results.get(target).ids, id)) {
-      result.add(`link to a missing anchor: ${where}`, 'desktop');
-    }
-  }
-
-  console.log(`${result.problems.size ? '✗' : '✓'} ${page}`);
-
-  // A problem seen only on a phone says so.
-  result.problems.forEach((views, problem) => {
-    console.log(`    ${problem}${views.has('desktop') ? '' : ` (${[...views].join('; ')})`}`);
-  });
-
-  if (result.problems.size) {
-    failures.push(page);
   }
 }
 
-// Changing page without leaving the document, through every page and back to the first.
-{
+// Changing page without leaving the document, through every page and back to the first. (The problems of each change.)
+async function checkChanges(browser) {
   const order = Object.keys(site.pages);
-  const { context, tab, problems } = await open(order[0], { viewport: DESKTOP });
+  const { context, tab, problems } = await open(browser, order[0], { viewport: DESKTOP });
+  const changes = new Map();
   let loads = 0;
 
   tab.on('load', () => loads++);
@@ -379,7 +413,7 @@ for (const [page, result] of results) {
 
     await tab.evaluate(url => window.IntroAI.router.go(url), address);
     await tab.waitForFunction(url => window.location.href === url
-      && !document.querySelector('#material[data-loading], .page-hero > .is-leaving, figure.viz[data-viz]:not(.is-ready)'), address, { timeout: 15000 })
+      && !document.querySelector('#material[data-loading], .page-hero > .is-leaving, figure.viz[data-viz]:not(.is-ready)'), address, { timeout: PATIENCE })
       .catch(() => problems.push('the page was not shown, or a figure was not built'));
 
     const seen = await inspect(tab);
@@ -404,25 +438,22 @@ for (const [page, result] of results) {
       problems.push('the browser loaded the page');
     }
 
-    console.log(`${problems.length > before ? '✗' : '✓'} changing page to ${page}`);
-    problems.slice(before).forEach(problem => console.log(`    ${problem}`));
-
-    if (problems.length > before) {
-      failures.push(`changing page to ${page}`);
-    }
+    changes.set(page, problems.slice(before));
   }
 
   await context.close();
+
+  return changes;
 }
 
 // Reduced motion, turned off and on again while the page is open: the header and the course map set off, and stop. (They
 // are drawn in WebGL on the desktop; on the phone the header is the network in 2D: see open().)
-{
+async function checkMotion(browser) {
   const problems = [];
 
   for (const [view, viewport, parts] of [['desktop', DESKTOP, { header: '.page-hero__canvas', 'course map': '.course-map__canvas' }],
     ['phone', PHONE, { header: '.page-hero__canvas' }]]) {
-    const opened = await open('index.html', { viewport });
+    const opened = await open(browser, 'index.html', { viewport });
     const { tab } = opened;
 
     // Whether a part comes to move or to rest in time: three pictures of it in a row that all differ (one alone may be a
@@ -431,7 +462,7 @@ for (const [page, result] of results) {
       let last = null;
       let run = 0;
 
-      for (const end = Date.now() + 15000; run < 2 && Date.now() < end;) {
+      for (const end = Date.now() + PATIENCE; run < 2 && Date.now() < end;) {
         const picture = await tab.locator(part).screenshot();
 
         run = last && picture.equals(last) !== moving ? run + 1 : 0;
@@ -456,18 +487,13 @@ for (const [page, result] of results) {
     await opened.context.close();
   }
 
-  console.log(`${problems.length ? '✗' : '✓'} reduced motion, turned off and on`);
-  problems.forEach(problem => console.log(`    ${problem}`));
-
-  if (problems.length) {
-    failures.push('reduced motion');
-  }
+  return problems;
 }
 
 // The search. Its code reads the index both ways here: from search.json, and from the pages, as it does when that file
 // cannot be had (src/javascripts/search-index.js). Then a reader's search, up to the section that it finds.
-{
-  const { context, tab, problems } = await open('index.html', { viewport: DESKTOP });
+async function checkSearch(browser) {
+  const { context, tab, problems } = await open(browser, 'index.html', { viewport: DESKTOP });
   const { outputFiles: [code] } = await esbuild.build({
     entryPoints: [path.join(repo, 'src', 'javascripts', 'search-index.js')],
     bundle: true,
@@ -488,30 +514,24 @@ for (const [page, result] of results) {
 
   await tab.keyboard.press('/');
   await tab.keyboard.type('backpropagation');
-  await tab.waitForSelector('.search__result[aria-selected="true"]', { timeout: 10000 })
+  await tab.waitForSelector('.search__result[aria-selected="true"]', { timeout: PATIENCE })
     .then(() => tab.keyboard.press('Enter'))
     .then(() => tab.waitForFunction(() => window.location.hash
-      && document.getElementById(decodeURIComponent(window.location.hash.slice(1))), null, { timeout: 15000 }))
+      && document.getElementById(decodeURIComponent(window.location.hash.slice(1))), null, { timeout: PATIENCE }))
     .catch(() => problems.push('a search for “backpropagation” does not lead to a section about it'));
-
-  console.log(`${problems.length ? '✗' : '✓'} the search`);
-  problems.forEach(problem => console.log(`    ${problem}`));
-
-  if (problems.length) {
-    failures.push('the search');
-  }
-
   await context.close();
+
+  return problems;
 }
 
 // The service worker: once it has installed (with every file of its shell) and stored the page that is open, the page is
 // there again without a connection.
-{
-  const { context, tab, problems } = await open('index.html', { viewport: DESKTOP });
+async function checkWorker(browser) {
+  const { context, tab, problems } = await open(browser, 'index.html', { viewport: DESKTOP });
   const title = await tab.title();
   let stored = false;
 
-  for (const end = Date.now() + 15000; !stored && Date.now() < end;) {
+  for (const end = Date.now() + PATIENCE; !stored && Date.now() < end;) {
     stored = await tab.evaluate(() => caches.match(new URL('./', window.location.href).href).then(Boolean));
     await tab.waitForTimeout(250);
   }
@@ -527,18 +547,55 @@ for (const [page, result] of results) {
     problems.push('the service worker did not install, or did not store the page');
   }
 
-  console.log(`${problems.length ? '✗' : '✓'} the service worker`);
+  await context.close();
+
+  return problems;
+}
+
+// The longest parts come first, so that none of them is left for the end, when the others are done.
+const pages = Object.entries(site.pages);
+const [motion, changes, ...others] = await inBrowsers([
+  checkMotion,
+  checkChanges,
+  ...pages.map(([page, config]) => browser => checkPage(browser, page, config)),
+  checkSearch,
+  checkWorker,
+]);
+const [search, worker] = others.slice(pages.length);
+const results = new Map(pages.map(([page], i) => [page, others[i]]));
+
+await checkLinks(results);
+server.close();
+
+// The report: a line for every part of the check, with its problems below.
+const failures = [];
+
+function show(name, found) {
+  const problems = found instanceof Error ? [`the check broke off: ${found.message}`] : found;
+
+  console.log(`${problems.length ? '✗' : '✓'} ${name}`);
   problems.forEach(problem => console.log(`    ${problem}`));
 
   if (problems.length) {
-    failures.push('the service worker');
+    failures.push(name);
   }
-
-  await context.close();
 }
 
-await browser.close();
-server.close();
+results.forEach((found, page) => {
+  // A problem seen only on a phone says so.
+  show(page, found instanceof Error ? found : [...found.problems]
+    .map(([problem, views]) => `${problem}${views.has('desktop') ? '' : ` (${[...views].join('; ')})`}`));
+});
+
+if (changes instanceof Error) {
+  show('changing page', changes);
+} else {
+  changes.forEach((problems, page) => show(`changing page to ${page}`, problems));
+}
+
+show('reduced motion, turned off and on', motion);
+show('the search', search);
+show('the service worker', worker);
 
 if (failures.length) {
   console.error(`\nProblems: ${failures.join(', ')}.`);
