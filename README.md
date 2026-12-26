@@ -133,7 +133,10 @@ without a library, built into `javascripts/gl/` by its own entry in `scripts/bui
   canvas. `viz/gl/mount.js`, in the week's bundle, loads `javascripts/gl/host.js` when the first 3D figure of a
   page is about to be built; host.js forwards the reader's pointer, wheel, touch and keys, the canvas's size and
   pixel ratio (at most 2), whether it is on screen and the tab shown, the colour theme and the reduced-motion
-  setting as messages, and passes the scene's read-outs back to the figure.
+  setting as messages, and passes the scene's read-outs back to the figure. It hands the canvas over when the reader is
+  within two screens of the figure: a page has up to two of them, each takes a context, its programs and tens of
+  megabytes of the GPU's memory, and some readers never get there. Until then the worker only loads what the figure
+  will need (the scene's module and the letters).
 - *A module worker* (`javascripts/gl/worker.js`), one for all the 3D figures of a page, gets each figure's canvas
   (`transferControlToOffscreen`) with a WebGL 2 context of its own, and runs everything else: the scene, its
   simulation (the Q-learning, the training of the network and of the logistic regression and the generations of
@@ -160,7 +163,9 @@ material for diagrams: a GGX specular lobe on a soft diffuse. It is lit by a key
 1024 x 1024 shadow map with percentage-closer soft shadows, drawn again only when something in it has moved), up to
 four point lights (the glow of the goal, the pit and the agent), and a studio environment of five spherical
 Gaussians, whose specular light has closed forms for any roughness (the split-sum approximation without a cubemap)
-and whose diffuse light is projected once onto nine spherical harmonics. The floor is the colour of the figure's
+and whose diffuse light is projected once onto nine spherical harmonics. What is opaque is drawn first, then the
+floor, then what blends over both: the floor's soft shadows are the dearest pixels of a frame, and this way they are
+worked out only where the floor is seen. The floor is the colour of the figure's
 stage, so the scene stands on the page: the tone curve is run backwards on the CPU to find the light that comes
 out as exactly that colour, which only shadows darken. Then bloom (a chain of 13-tap downsamples, the first with
 Karis's weights, and tent upsamples), AgX tone mapping and dithering. Labels and numbers are drawn from a
@@ -175,13 +180,26 @@ is off screen or the tab hidden. The scene's resolution follows the GPU's time (
 has them, frames that come late otherwise), down to half, with at most 2.4 million pixels whatever the canvas.
 Nothing is allocated in a frame: the scenes write into typed arrays made once. The flock's 3000 birds find their
 neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them; when its
-steps take longer than the frames, it slows down rather than falling behind.
+steps take longer than the frames, it slows down rather than falling behind. What changes in every frame (the
+uniforms, the birds) is written into new storage each time, because the GPU may still be reading the last frame's.
+The driver compiles a figure's programs on its own threads, and the worker asks now and then whether they are done
+instead of waiting for them, so that one figure's start does not stop another. A figure that has been off screen for
+three seconds gives back its targets and its shadow map, most of what it takes of the GPU's memory, and its next
+frame makes them again; its programs and meshes stay.
 
 **Fallbacks.** Where the browser cannot start the module worker or hand a canvas over, or where the worker gets
 no WebGL 2 context, the same scene is drawn on the page's own thread (`worker.js` imported by host.js, on a new
-canvas). Where the page has no WebGL 2 either, or a shader does not compile, the figure draws its 2D picture.
-Without `EXT_color_buffer_float` the target is RGBA8 and there is no bloom. A lost WebGL context is rebuilt when
-the browser restores it, with the scene's state intact.
+canvas). Where the page has no WebGL 2 either, or only one that the processor draws without a graphics card (a few
+frames a second, at the cost of the whole page), or where a shader does not compile, the figure draws its 2D picture.
+Without `EXT_color_buffer_float` the target is RGBA8 and there is no bloom.
+
+A WebGL context can be lost at any moment: the GPU was reset, or the browser took it back. The page then hides the
+canvas, which would turn black. When the browser restores the context, everything on the GPU is made again and the
+scene goes on where it was, or starts, if it was lost before its first frame. If it does not come back within five
+seconds while the reader is looking, the 2D picture takes over. Whatever takes over goes on from there: with the
+controls as they are at that moment, and with what the scene had reached (the walls that the reader drew, the network
+as far as it was trained), which the worker sends along when it gives up. Only a flock is scattered anew, and a
+worker that breaks as a whole takes what it knew with it.
 
 **Accessibility and preferences.** Each canvas has an `aria-label` that describes the scene and the keys; it is
 focusable, and the arrow keys turn the view, + and − zoom and 0 or Home go back. The wheel zooms only with Ctrl
@@ -210,9 +228,9 @@ const scene = mountScene(stage, {
   scene: 'qlearning',                     // the scene module, src/javascripts/viz/gl/scenes/qlearning.js
   label: 'What the canvas shows, and its keys',
   aspect: 0.62, minHeight: 260, maxHeight: 520,
-  init: { params },                       // the scene's starting state
+  init: () => ({ params }),               // what a scene starts with: asked for each time one is made
   onMessage: message => { /* the scene's read-outs */ },
-  onFallback: () => { /* no WebGL 2: build the 2D figure into the stage */ },
+  onFallback: state => { /* no 3D: build the 2D figure into the stage, from what the scene had reached */ },
 });
 scene.send({ type: 'params', params });  // anything the scene understands
 ```
@@ -225,7 +243,8 @@ figure can bind its button before it knows whether it will run in 3D or in 2D. T
 In the worker, a scene is a module in `src/javascripts/viz/gl/scenes/`, listed in `SCENES` of `worker.js`. It
 exports `camera`, the options of its orbit camera (`target`, `points` that must stay in view, `azimuth`,
 `elevation`, `sway`, …) or a function of the canvas's width that returns them, and by default a function
-`createScene(engine, init)` that returns the scene:
+`createScene(engine, init)` that returns the scene. `init` is what the figure's `init` gave, and in `init.state` what
+the scene had reached that this one takes the place of, if there was one:
 
 | Member | Called |
 | --- | --- |
@@ -237,6 +256,8 @@ exports `camera`, the options of its orbit camera (`target`, `points` that must 
 | `hover(origin, direction)`, `tap(origin, direction)` | optional: the ray under the pointer or a tap |
 | `press(origin, direction, pointer)`, `drag(…)`, `release(cancelled)` | optional: a scene that is drawn on; a press it takes (`true`) drags in the scene instead of turning the camera, and a second finger lets it go (`release(true)`) |
 | `theme()`, `motion()`, `resize()` | optional: the theme, the reduced-motion setting or the size changed |
+| `state()` | optional: returns what the scene has reached, as plain data, for the scene or the 2D drawing that takes its place |
+| `drawsFloor` | optional, `true`: `draw('color')` calls `engine.drawFloor()` itself, after its opaque meshes and before what it blends over them; without it the floor is drawn first |
 
 `engine` gives the scene the WebGL context (`gl`), the theme (`colors`, `dark`), `still` (reduced motion), the
 `camera`, `send(message)` for read-outs, `redraw()`, `shadowsMoved()`, the point lights (`light(i, …)`,
@@ -250,9 +271,11 @@ the page.
 
 **Measuring.** With `introai-gl-debug` set to `1` in `localStorage`, each renderer records the intervals between
 its frames, its CPU and GPU times (timer queries) and its draw calls, and `await window.IntroAI.gl.report()`
-returns them; `window.IntroAI.gl.lose()` loses and restores every figure's context, to try the recovery. With
-`introai-gl-mode` set to `page`, the figures are drawn on the page's thread instead of the worker, to compare the
-two under load (for example a long task of 50 ms every 100 ms on the page).
+returns them; `window.IntroAI.gl.lose()` loses every figure's context and restores it half a second later, to try
+the recovery (`lose(1e9)`: never). With `introai-gl-mode` set to `page`, the figures are drawn on the page's thread
+instead of the worker, to compare the two under load (for example a long task of 50 ms every 100 ms on the page).
+With `introai-gl-software` set to `1`, they are also drawn where the processor stands in for the graphics card, as on
+the machine that runs the checks.
 
 ## Simplified English
 

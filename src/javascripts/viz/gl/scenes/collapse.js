@@ -13,11 +13,14 @@
 // the categories. The run itself is here, in the worker (collapse-core.js, the same code as the 2D figure), six
 // generations a second.
 //
+// The scene starts with the page's settings (init: config, running) and, in the place of a scene that failed, with the
+// run and the ridges of that one (state).
+//
 // Messages from the figure: config { size, share } (indices of the settings), step, reset, run { running }.
 // To the figure: state { generation, alive, distance, xs, ys, cleared }, running { running }.
 import { CATEGORIES, createRun } from '../../collapse-core';
 import { roundedBox } from '../geometry';
-import { createBuffer, createMesh, createTexture, drawMesh } from '../gpu';
+import { createBuffer, createMesh, createTexture, drawMesh, upload } from '../gpu';
 import { createLines } from '../lines';
 import { damp, linearRgb, project, srgbRgb } from '../math';
 import { createProps } from '../props';
@@ -331,7 +334,7 @@ export default function createCollapseScene(engine, init) {
   let hoveredCategory = 0;
   let tapped = -1;
   let tappedCategory = 0;
-  let running = Boolean(init && init.running);
+  let running = init.running;
   let changed = true;
   let dirty = true;
   let cleared = true;
@@ -341,10 +344,8 @@ export default function createCollapseScene(engine, init) {
 
   const run = createRun(model => add(model));
 
-  if (init && init.config) {
-    run.sizeIndex = init.config.size;
-    run.shareIndex = init.config.share;
-  }
+  run.sizeIndex = init.config.size;
+  run.shareIndex = init.config.share;
 
   engine.floor.height = -0.05;
   engine.floor.footprint = [0, FRONT, W / 2 + 0.1, 0.16];
@@ -401,8 +402,8 @@ export default function createCollapseScene(engine, init) {
     return 0;
   }
 
-  // A new generation: its ridge rises in front, as a copy of the last one that settles into its own shape.
-  function add(model) {
+  // A new generation (the run's): its ridge rises in front, as a copy of the last one that settles into its own shape.
+  function add(model, number = run.generation) {
     let live = 0;
 
     for (let i = 0; i < count; i++) {
@@ -435,7 +436,7 @@ export default function createCollapseScene(engine, init) {
     const still = engine.still ? 1 : 0;
 
     slot[i] = cursor;
-    generation[i] = run.generation;
+    generation[i] = number;
     arrival[i] = still;
     place[i] = 0;
     placeVelocity[i] = 0;
@@ -453,6 +454,17 @@ export default function createCollapseScene(engine, init) {
 
     dirty = true;
     changed = true;
+  }
+
+  // The ridges of a scene that this one takes the place of, all where they stood.
+  function stand(ridges) {
+    ridges.forEach(ridge => add(ridge.model, ridge.generation));
+
+    for (let i = 0; i < count; i++) {
+      arrival[i] = 1;
+      place[i] = count - 1 - i;
+      front[i] = i === count - 1 ? 1 : 0;
+    }
   }
 
   // A new run: the generations sink where they are, and the original moves to the front.
@@ -906,10 +918,28 @@ export default function createCollapseScene(engine, init) {
   z[0] = FRONT;
   count = 1;
   maxP = Math.max(...run.truth);
+
+  if (run.resume(init.state)) {
+    stand(init.state.ridges);
+  }
+
   scale[0] = TALL / maxP;
   theme();
 
   return {
+    drawsFloor: true,
+    // The run, and the ridges that stand (but for the original's, which every scene starts with).
+    state() {
+      const ridges = [];
+
+      for (let i = 1; i < count; i++) {
+        if (!sinking[i]) {
+          ridges.push({ generation: generation[i], model: rows.slice(slot[i] * CATEGORIES, (slot[i] + 1) * CATEGORIES) });
+        }
+      }
+
+      return { ...run.snapshot(), ridges };
+    },
     gpu() {
       const buffer = createBuffer(gl, gl.ARRAY_BUFFER, instances.byteLength, gl.DYNAMIC_DRAW);
 
@@ -1050,8 +1080,7 @@ export default function createCollapseScene(engine, init) {
       pending = 0;
 
       if (instancesDirty) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances, 0, count * 8);
+        upload(gl, gpu.buffer, instances, count * 8);
         instancesDirty = false;
       }
 
@@ -1077,6 +1106,7 @@ export default function createCollapseScene(engine, init) {
         return;
       }
 
+      engine.drawFloor();
       outline.draw();
       axes.draw();
     },

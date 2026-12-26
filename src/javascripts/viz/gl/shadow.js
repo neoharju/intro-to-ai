@@ -5,7 +5,8 @@
 // sampler objects let one texture be both.
 //
 // The light is fixed to the scene, not to the camera, so the map is redrawn only when something in it has moved
-// (the scene says so); turning the view costs nothing here.
+// (the scene says so); turning the view costs nothing here. make() makes the map and release() gives it back, for a
+// figure that has left the screen (engine.js).
 import { createFramebuffer, createTexture } from './gpu';
 import { lookAt, multiply, ortho, mat4 } from './math';
 
@@ -13,10 +14,8 @@ import { lookAt, multiply, ortho, mat4 } from './math';
 const LIGHT_SIZE = 0.075;
 
 export function createShadows(gl, size) {
-  const texture = createTexture(gl, {
-    width: size, height: size, internalFormat: gl.DEPTH_COMPONENT24, format: gl.DEPTH_COMPONENT, type: gl.UNSIGNED_INT, filter: gl.NEAREST,
-  });
-  const framebuffer = createFramebuffer(gl, null, texture);
+  let texture = null;
+  let framebuffer = null;
   const compare = gl.createSampler();
   const raw = gl.createSampler();
   const view = mat4();
@@ -29,7 +28,10 @@ export function createShadows(gl, size) {
     // The width of the penumbra per unit of depth, in texels, and the size of a texel in world units.
     penumbra: 0,
     texel: 0,
-    ok: Boolean(framebuffer),
+    // Whether there is a map to draw into (the figure does without shadows where the driver cannot).
+    ok: false,
+    make,
+    release,
     fit,
     begin,
     bind,
@@ -44,6 +46,29 @@ export function createShadows(gl, size) {
   });
   gl.samplerParameteri(compare, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
   gl.samplerParameteri(compare, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+
+  // Makes the map, unless it is there: true if it is new, and has to be drawn.
+  function make() {
+    if (texture) {
+      return false;
+    }
+
+    texture = createTexture(gl, {
+      width: size, height: size, internalFormat: gl.DEPTH_COMPONENT24, format: gl.DEPTH_COMPONENT, type: gl.UNSIGNED_INT, filter: gl.NEAREST,
+    });
+    framebuffer = createFramebuffer(gl, null, texture);
+    shadows.ok = Boolean(framebuffer);
+
+    return true;
+  }
+
+  function release() {
+    gl.deleteFramebuffer(framebuffer);
+    gl.deleteTexture(texture);
+    texture = null;
+    framebuffer = null;
+    shadows.ok = false;
+  }
 
   // The light's box around a sphere (centre, radius), looking along -direction.
   function fit(direction, center, radius) {
@@ -87,8 +112,7 @@ export function createShadows(gl, size) {
   }
 
   function dispose() {
-    gl.deleteFramebuffer(framebuffer);
-    gl.deleteTexture(texture);
+    release();
     gl.deleteSampler(compare);
     gl.deleteSampler(raw);
   }

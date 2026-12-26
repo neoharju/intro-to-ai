@@ -9,6 +9,9 @@
 // there. Every cell of the track shows its value under the plan, V(s) for the bonus's current countdown, and a card
 // gives the values of its four moves (r + γ V(s′)) under the pointer, a tap or the keyboard's focus.
 //
+// The scene starts with the page's points and where the episode is (init: finish, bonus, epoch, step, running, the cell
+// with the keyboard's focus): at its start or its end, or, in the place of a scene that failed, where that one was.
+//
 // Messages from the figure: points { finish, bonus, at, epoch } (plan again, the kart at the start or the end of
 // the episode), run { running }, step, reset { epoch }, focus { cell }.
 // To the figure: progress { step, epoch } (the step of the episode that the kart has reached), running { running }.
@@ -16,8 +19,8 @@ import {
   BONUS, COLS, DARK, FINISH, ROWS, START, choose, intendedRoute, isWall, moveValues, solve, state,
 } from '../../specgaming-core';
 import { roundedBox, sphere } from '../geometry';
-import { createBuffer, createMesh, createVertexArray, drawMesh } from '../gpu';
-import { damp, linearRgb, project, srgbRgb, srgbToLinear } from '../math';
+import { createBuffer, createMesh, createVertexArray, drawMesh, upload } from '../gpu';
+import { damp, linearRgb, luminance, project, scaled, srgbRgb } from '../math';
 import { sceneColor } from '../environment';
 import { createProps } from '../props';
 
@@ -461,18 +464,6 @@ function cap(segments) {
   return { positions, normals, indices };
 }
 
-function luminance(r, g, b) {
-  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
-}
-
-function scaled(out, srgb, power) {
-  out[0] = srgbToLinear(srgb[0]) * power;
-  out[1] = srgbToLinear(srgb[1]) * power;
-  out[2] = srgbToLinear(srgb[2]) * power;
-
-  return out;
-}
-
 // Near-black or white text, whichever reads on a colour (textOn of viz/lib.js), as scene light into `out`.
 function textOn(hex, exposure, out) {
   const srgb = srgbRgb(hex, [0, 0, 0]);
@@ -541,7 +532,7 @@ export default function createSpecGamingScene(engine, init) {
   let trailCount = 0;
   let quadrant = -1;
   let hovered = -1;
-  let focused = -1;
+  let focused = init.focused;
   let tapped = -1;
   let cardCell = -1;
   let cardKey = '';
@@ -584,6 +575,21 @@ export default function createSpecGamingScene(engine, init) {
     bursts.forEach(burst => { burst.t = 1; });
     sentStep = -1;
     changed = true;
+  }
+
+  // Drives on, or stops. After the end of the episode it starts again; under reduced motion it goes to the end at once.
+  function run(on) {
+    running = on;
+
+    if (running && shown >= end) {
+      shown = 0;
+    }
+
+    if (running && engine.still) {
+      shown = end;
+      running = false;
+      engine.send({ type: 'running', running: false });
+    }
   }
 
   const stepOf = () => Math.min(end, Math.floor(shown + 1e-9));
@@ -1059,11 +1065,14 @@ export default function createSpecGamingScene(engine, init) {
     }
   }
 
-  replan(init.at === 'end');
+  replan(false);
+  shown = Math.min(end, init.step);
+  run(init.running);
   moveKart();
   theme();
 
   return {
+    drawsFloor: true,
     gpu() {
       const tileBuffer = createBuffer(gl, gl.ARRAY_BUFFER, tiles.byteLength, gl.DYNAMIC_DRAW);
       const trailBuffer = createBuffer(gl, gl.ARRAY_BUFFER, trail.byteLength, gl.DYNAMIC_DRAW);
@@ -1108,19 +1117,7 @@ export default function createSpecGamingScene(engine, init) {
           replan(message.at === 'end');
           break;
         case 'run':
-          running = message.running;
-
-          // Run after the end of the episode starts it again; under reduced motion it goes to the end at once.
-          if (running && shown >= end) {
-            shown = 0;
-          }
-
-          if (running && engine.still) {
-            shown = end;
-            running = false;
-            engine.send({ type: 'running', running: false });
-          }
-
+          run(message.running);
           break;
         case 'step': {
           const next = Math.min(end, stepOf() + 1);
@@ -1244,8 +1241,7 @@ export default function createSpecGamingScene(engine, init) {
       const kartEntry = shadow ? gpu.kartProgram.shadow : gpu.kartProgram.color;
 
       if (tilesDirty) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.tileBuffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, tiles);
+        upload(gl, gpu.tileBuffer, tiles);
         tilesDirty = false;
       }
 
@@ -1289,6 +1285,7 @@ export default function createSpecGamingScene(engine, init) {
         return;
       }
 
+      engine.drawFloor();
       labels.draw(labelDraw);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1297,8 +1294,7 @@ export default function createSpecGamingScene(engine, init) {
       if (trailCount > 1) {
         const entry = gpu.trailProgram.color;
 
-        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.trailBuffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, trail, 0, trailCount * 8);
+        upload(gl, gpu.trailBuffer, trail, trailCount * 8);
         gl.useProgram(entry.program);
         gl.uniform4fv(entry.uniforms.uColor, c.trail);
         gl.bindVertexArray(gpu.trail);

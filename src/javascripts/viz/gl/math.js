@@ -1,16 +1,6 @@
 // Vectors and 4x4 matrices for the 3D figures, in Float32Arrays (column-major, as WebGL takes them). Every function
 // writes into an `out` it is given and returns it, so that a frame allocates nothing.
 
-export function vec3(x = 0, y = 0, z = 0) {
-  const out = new Float32Array(3);
-
-  out[0] = x;
-  out[1] = y;
-  out[2] = z;
-
-  return out;
-}
-
 export function mat4() {
   return identity(new Float32Array(16));
 }
@@ -196,8 +186,18 @@ export function srgbToLinear(c) {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
-export function linearToSrgb(c) {
-  return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
+// The relative luminance of an sRGB colour (0..1).
+export function luminance(r, g, b) {
+  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
+}
+
+// Linear RGB of an sRGB colour (0..1) scaled, into `out`.
+export function scaled(out, srgb, power) {
+  out[0] = srgbToLinear(srgb[0]) * power;
+  out[1] = srgbToLinear(srgb[1]) * power;
+  out[2] = srgbToLinear(srgb[2]) * power;
+
+  return out;
 }
 
 // The approach of a value to its goal with a time constant of 1 / rate seconds, whatever the frame rate.

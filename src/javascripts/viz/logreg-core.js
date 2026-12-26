@@ -103,8 +103,27 @@ export function createModel(seed = 3) {
     resetWeights,
     newData,
     add,
+    snapshot,
+    resume,
     loss: () => lossAndGradient(model.points, model.w),
   };
+
+  // The data, with the reader's points, and how far the training has come, as plain data, for another model to go on
+  // with (the figure's 3D scene can fail: viz/gl/host.js).
+  function snapshot() {
+    return { seed: model.seed, points: model.points, w: model.w, iterations: model.iterations, history: model.history };
+  }
+
+  // Goes on from another model's snapshot, if it had the data that this one is set to; false if not.
+  function resume(from) {
+    if (!from || from.seed !== model.seed) {
+      return false;
+    }
+
+    Object.assign(model, from, { owed: 0 });
+
+    return true;
+  }
 
   // One gradient descent step, and the loss it leads to (with the loss at the start before the first).
   function step() {

@@ -386,7 +386,7 @@ export default function mountSpecGaming(figure) {
     aspect: 0.5,
     minHeight: 190,
     maxHeight: 440,
-    init: { finish, bonus, at: prefersReducedMotion() ? 'end' : 'start', epoch },
+    init: () => ({ finish, bonus, epoch, step: shown, running: loop.isRunning(), focused: focusedCell }),
     onMessage: receive,
     onFallback: flat,
   });

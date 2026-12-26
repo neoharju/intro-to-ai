@@ -1,6 +1,7 @@
 // The 3D figures (src/javascripts/viz/gl/): a canvas that a worker draws into, inside the figure's stage. The scene's
 // floor and background are the colour of the stage (environment.js), so the canvas fades in over an empty stage of
-// the same colour when its first frame is ready.
+// the same colour when its first frame is ready. When its WebGL context is lost, the canvas is gone at once (it would
+// turn black), and fades in again with the next frame.
 .vz-gl {
   overflow: hidden;
 
@@ -8,7 +9,6 @@
     display: block;
     width: 100%;
     opacity: 0;
-    transition: opacity .5s var(--ease);
     cursor: grab;
     // A vertical swipe scrolls the page as everywhere else; a sideways one turns the scene.
     touch-action: pan-y;
@@ -16,6 +16,7 @@
 
     &.is-ready {
       opacity: 1;
+      transition: opacity .5s var(--ease);
     }
 
     &.is-dragging {
@@ -65,7 +66,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vz-gl__canvas {
+  .vz-gl__canvas.is-ready {
     transition: none;
   }
 }

@@ -139,6 +139,7 @@ export function createPost(gl, caps) {
     Object.values(programs).forEach(entry => finishProgram(gl, entry));
   }
 
+  // Gives the targets back to the GPU: the next resize() makes them again.
   function release() {
     if (!targets) {
       return;
@@ -208,7 +209,12 @@ export function createPost(gl, caps) {
 
     targets = { color, depth, msaa, scene, resolve, levels: hdr ? bloomLevels(width, height) : [] };
 
-    return Boolean(msaa && resolve);
+    if (!msaa || !resolve) {
+      release();
+      return false;
+    }
+
+    return true;
   }
 
   // Binds the HDR target and clears it to the backdrop (already compressed like every colour in it).
@@ -299,5 +305,5 @@ export function createPost(gl, caps) {
     gl.deleteVertexArray(empty);
   }
 
-  return { finish, resize, begin, end, dispose, get size() { return size; } };
+  return { programs: Object.values(programs), finish, resize, release, begin, end, dispose, get size() { return size; } };
 }
