@@ -24,7 +24,7 @@ RUN npm run build \
         week* quiz glossary img files fonts javascripts stylesheets /site/
 
 # The -slim variant: nginx without the optional modules and curl, which a static site does not need.
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24-slim@sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6 AS site
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24-slim@sha256:a8cb0f33d51fa107c96fd2bd3a71aaf564ec131e9d2bdf8700944f0ed8b170d7 AS site
 COPY docker/nginx.conf /etc/nginx/nginx.conf
 # Content stays owned by root: the nginx user (101) can read it but not modify it.
 COPY --from=build /site/ /usr/share/nginx/html/
