@@ -194,8 +194,8 @@ Transformers are interesting mainly because they are behind almost all modern NL
 == 9d98230a
 <a href="https://openai.com/research/language-unsupervised" target="_blank" rel="noopener"><strong>GPT</strong></a> (Generative Pretrained Transformer) came first. It is a standard language model. It is a stack of Transformer <strong>decoder</strong> layers. Its training objective is only <strong>next-token prediction</strong>: at each step, it does a multi-class classification over the vocabulary. The one part that it must have is a <em>lower-triangular attention mask</em>. Without the mask, each position can see the future. It can also see the token that it must predict. Then the model learns to copy the answer, and it does not predict it. This is a classic example of data leakage.
 
-== eec9ae63
-You can use the trained model for <strong>text generation</strong> and for tasks that use text generation. <strong>ChatGPT</strong> also has the same architecture as the base GPT model. The difference is the additional training: fine-tuning on instructions and example dialogues, and reinforcement learning from human feedback (RLHF). This training changes the behaviour of the model very much. We look at RLHF again in Week 6.
+== 96406bbb
+You can use the trained model for <strong>text generation</strong> and for tasks that use text generation. The first version of <strong>ChatGPT</strong> (2022) had the same architecture as the base GPT model. The difference was the additional training: fine-tuning on instructions and example dialogues, and reinforcement learning from human feedback (RLHF). This training changed the behaviour of the model very much. The models that ChatGPT uses today have more training. For example, they learned to reason for a long time before they answer. They also read images and use tools. But they too started with next-token prediction. We look at RLHF again in Week 6.
 
 == f6aec1ba
 In code, the loss is the cross-entropy between the predicted distribution and the real next token. We calculate it at each position of each sequence in the batch:
@@ -569,14 +569,17 @@ Generative modelling goes in the opposite direction. Its goal is to find <span c
 == 5944f80e
 Most generative models let us sample new objects. When we train a generative model, we usually get a <strong>generator</strong>: a function that gives an object as its output.
 
-== c1d6d6f4
-In <strong>generative adversarial networks (GANs)</strong>, <strong>diffusion models</strong> and <strong>variational autoencoders (VAEs)</strong>, the input of the generator is a vector of random values. These values come from a simple probability distribution, for example a normal or a uniform distribution. In symbols:
+== 2ee230f3
+In <strong>generative adversarial networks (GANs)</strong> and <strong>variational autoencoders (VAEs)</strong>, the input of the generator is a vector of random values. These values come from a simple probability distribution, for example a normal or a uniform distribution. In symbols:
 
 == 7fab43ff
 Here, <span class="math">x</span> is the generated object, <span class="math">G</span> is the generator and <span class="math">z</span> is the vector of random values. The name of the space where <span class="math">z</span> is located is the <strong>latent space</strong>.
 
 == 934da5fe
 We usually set the distribution of <span class="math">z</span> before training, and it does not change during training. Because we know it, we can sample as many different values of <span class="math">z</span> as we want. Each value gives us a new object.
+
+== 14f3e8a0
+<strong>Diffusion models</strong> also start from random values, but they do not change them into an object in one step. They remove the noise a little at a time, in many steps. In the original method, each step also adds a little new noise. Thus, we cannot write one function <span class="math">G(z)</span> for them. The rest of this section is about GANs and VAEs.
 
 == df735eca
 Now we show an interesting property. Look at two vectors <span class="math">z_1</span> and <span class="math">z_2</span> in the latent space, and at the objects that they generate:

@@ -19,7 +19,7 @@
 //     the page asks for with cache: 'no-cache' (it comes from the network, and from the store only offline).
 //
 // To take the service worker away, publish a sw.js that empties the caches and unregisters itself.
-const VERSION = '5d9d33f227ec1152';
+const VERSION = 'af72dc5b419cf10c';
 const SHELL = ["stylesheets/main.css","stylesheets/math.css","javascripts/theme.js","javascripts/hero.js","javascripts/hero-render.js","javascripts/main.js","javascripts/math.js","javascripts/chunks/chunk-74NGOAUE.js","javascripts/chunks/chunk-D2MAT64R.js","javascripts/chunks/chunk-EAZ5G22H.js","javascripts/chunks/chunk-GN4RE6YN.js","javascripts/chunks/chunk-GR65RFSD.js","javascripts/chunks/chunk-N2J7MPYT.js","javascripts/chunks/chunk-TVJECDNA.js","javascripts/chunks/chunk-XGJYPMYI.js","fonts/vendor/inter-latin-wght-normal-NRMW37G5.woff2","img/favicon.svg","pages.json"];
 const CACHE = `introai-${VERSION}`;
 const SCOPE = new URL('./', self.location.href);
