@@ -1,7 +1,7 @@
-// Performance budgets: the compressed size of every script and stylesheet that the pages load, and of what a
-// week needs on its first visit, must stay under the limits below (about 20 % above their sizes when the
-// limits were set). A change that goes over them fails the Check workflow, so that the site does not grow
-// slower a little at a time; raise a limit on purpose, in this file, when the growth is worth it.
+// Performance budgets: the compressed size of every script and stylesheet that the pages load, of what a
+// week needs on its first visit, and of the pages themselves must stay under the limits below (about 20 % above
+// their sizes when the limits were set). A change that goes over them fails the Check workflow, so that the site
+// does not grow slower a little at a time; raise a limit on purpose, in this file, when the growth is worth it.
 //
 // With --root=_site (the site the Pages workflow publishes, npm run prerender), it also checks that its pages
 // do not load KaTeX or highlight.js: their formulas and code are typeset and highlighted in advance.
@@ -84,6 +84,20 @@ const GL_CHUNKS = 62 * KB;
 // a 3D figure is built, and the figures' controls for their scenes: 2 kB; the engine itself, about 40 kB, is never
 // part of a first visit).
 const FIRST_VISIT = 120 * KB;
+// The pages, which the scripts and styles come on top of. Their sizes are those of the site with the formulas typeset in
+// advance (Week 3: 114 kB, 88 kB without them), so it is with --root=_site that they come near these limits.
+const PAGES = {
+  'index.html': 12 * KB,
+  'week1/index.html': 52 * KB,
+  'week2/index.html': 45 * KB,
+  'week3/index.html': 138 * KB,
+  'week4/index.html': 112 * KB,
+  'week5/index.html': 90 * KB,
+  'week6/index.html': 68 * KB,
+  'week7/index.html': 64 * KB,
+  'quiz/index.html': 4 * KB,
+  'glossary/index.html': 14 * KB,
+};
 
 const problems = [];
 const sizes = new Map();
@@ -140,6 +154,14 @@ for (const [page, config] of Object.entries(site.pages).filter(([page]) => /^wee
   over(`${page} (scripts and styles of a first visit)`, total, FIRST_VISIT);
 }
 
+for (const page of Object.keys(site.pages)) {
+  if (!(page in PAGES)) {
+    problems.push(`${page} has no budget (PAGES in scripts/check-budgets.mjs)`);
+  }
+
+  over(page, await gzipped(page), PAGES[page]);
+}
+
 // The published site: formulas and listings done in advance.
 if (rootArgument) {
   for (const [page, config] of Object.entries(site.pages)) {
@@ -161,4 +183,5 @@ if (problems.length) {
 }
 
 console.log(`Every file is within its budget (main.js ${(sizes.get('javascripts/main.js') / KB).toFixed(1)} kB, main.css `
-  + `${(sizes.get('stylesheets/main.css') / KB).toFixed(1)} kB, chunks ${(chunkTotal / KB).toFixed(1)} kB, compressed).`);
+  + `${(sizes.get('stylesheets/main.css') / KB).toFixed(1)} kB, chunks ${(chunkTotal / KB).toFixed(1)} kB, the longest page `
+  + `${(Math.max(...Object.keys(site.pages).map(page => sizes.get(page))) / KB).toFixed(1)} kB, compressed).`);

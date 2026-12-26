@@ -658,7 +658,7 @@ Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions
 - `npm run build` and `npm run simple` must leave the repository unchanged: the committed assets, shared
   parts, dates and `weekN/simple.json` are what the sources build;
 - `npm run simple -- --check`: no simplified-English entry has lost its original;
-- `npm run budgets`: every script and stylesheet is within its size budget (see "Performance");
+- `npm run budgets`: every script, stylesheet and page is within its size budget (see "Performance");
 - `npm run check` (`scripts/check-pages.mjs`) loads every page in Chromium, on a desktop and at phone width
   (390 px), with the simplified English off and on. It fails on errors in the console, uncaught
   exceptions, requests that the Content-Security-Policy blocks, formulas that KaTeX cannot typeset,
@@ -789,9 +789,11 @@ What a reader downloads and what the browser does, and how to keep it small:
   any change publishes a new one, which replaces all stored files; the open page then changes page with
   ordinary page loads. To take it away, publish a `sw.js` that deletes the caches
   (`caches.keys()` → `caches.delete`) and calls `self.registration.unregister()`.
-- **Budgets.** `npm run budgets` (`scripts/check-budgets.mjs`, part of the Check workflow) fails when a script
-  or stylesheet grows over its compressed size limit, or what a week loads on a first visit goes over 80 kB.
-  Raise a limit there, on purpose, when the growth is worth it.
+- **Budgets.** `npm run budgets` (`scripts/check-budgets.mjs`, part of the Check workflow) fails when a script,
+  a stylesheet or a page grows over its compressed size limit, or the scripts and styles that a week loads on a first
+  visit go over 120 kB. The limits of the pages are for the site with its formulas typeset in advance
+  (`npm run budgets -- --root=_site`), which are part of the page there. Raise a limit there, on purpose, when the
+  growth is worth it.
 
 Tried and left out, measured: KaTeX's MathML-only output (four times smaller formulas, but browsers draw
 aligned equations and limits badly without a math font).
