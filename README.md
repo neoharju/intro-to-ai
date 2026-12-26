@@ -348,11 +348,11 @@ are highlighted in advance too, with the same highlight.js settings (`src/javasc
 and the published pages no longer load `katex.js` (77 kB compressed) and `highlight.js` (12 kB); only the
 practice quiz, which typesets its questions in the browser, keeps KaTeX.
 
-`.github/workflows/pages.yml` builds `_site/` on every push and publishes it once GitHub Pages is set to
-publish from the workflow: in the repository's Settings, Pages, set Source to "GitHub Actions" (once). Until
-then GitHub Pages publishes the branch as it is, the formulas are typeset in the browser as before, and the
-workflow only builds the site, which still fails if a formula cannot be typeset. The Check workflow also
-loads the built site.
+On every push, `.github/workflows/pages.yml` runs the checks, builds `_site/` when they pass, and publishes it once
+GitHub Pages is set to publish from the workflow: in the repository's Settings, Pages, set Source to "GitHub Actions"
+(once). Until then GitHub Pages publishes the branch as it is, the formulas are typeset in the browser as before, and
+the workflow only builds the site, which still fails if a formula cannot be typeset. The checks also load the built
+site.
 
 ## Colour themes
 
@@ -657,7 +657,8 @@ npm run starter
 
 ## Checks
 
-Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions:
+Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions; on a push it is the first part of
+`.github/workflows/pages.yml`, which publishes the site only if every check passes:
 
 - `npm run build` and `npm run simple` must leave the repository unchanged: the committed assets, shared
   parts, dates and `weekN/simple.json` are what the sources build;
