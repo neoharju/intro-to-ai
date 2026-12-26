@@ -2812,6 +2812,12 @@ export default function createRiverScene(engine, init, made) {
     meal = { plan, there, u: -wait, told: false, eaten: 0, seen: 0, state };
   }
 
+  // The meal at its end, without showing how it comes there: the farmer has seen it too.
+  function endMeal() {
+    meal.u = meal.plan.end;
+    meal.seen = meal.plan.told;
+  }
+
   // A crossing goes at its own pace, but is finished quickly while others wait for their turn.
   function hurry() {
     if (crossing && crossing.rate > 0) {
@@ -2874,7 +2880,7 @@ export default function createRiverScene(engine, init, made) {
         serve(crossing ? crossing.rowStart + MEAL_AFTER : 0);
 
         if (engine.still) {
-          meal.u = meal.plan.end;
+          endMeal();
         }
       } else if (!crossing && !fresh && next === GOAL && !engine.still) {
         hops = { start: time };
@@ -2938,6 +2944,12 @@ export default function createRiverScene(engine, init, made) {
     };
   }
 
+  // The heights of the ground, where the programs look for them.
+  function bindGround() {
+    gl.activeTexture(gl.TEXTURE8);
+    gl.bindTexture(gl.TEXTURE_2D, gpu.groundMap);
+  }
+
   // Steps of the waves, each into the other texture, then the caustics of the new surface. Run before the engine
   // draws (in update), so that the frame sees them; the engine sets its own framebuffer, viewport and state for its
   // passes afterwards.
@@ -2957,8 +2969,7 @@ export default function createRiverScene(engine, init, made) {
     gl.bindVertexArray(sim.vao);
     gl.uniform2f(u.uTexel, 1 / SIM_W, 1 / SIM_H);
     gl.uniform1f(u.uFlow, 0.0009);
-    gl.activeTexture(gl.TEXTURE8);
-    gl.bindTexture(gl.TEXTURE_2D, gpu.groundMap);
+    bindGround();
 
     for (let s = steps - 1; s >= 0; s--) {
       disturb(s * SIM_STEP);
@@ -2980,6 +2991,9 @@ export default function createRiverScene(engine, init, made) {
 
   // The caustics on the bed and the light on the boat, for the water as it is now.
   function lightUp() {
+    // (Where the water has no waves, nothing has asked for the ground before the first frame.)
+    bindGround();
+
     if (caustics) {
       drawCaustics();
     }
@@ -3176,7 +3190,7 @@ export default function createRiverScene(engine, init, made) {
     serve(0);
 
     if (engine.still || init.lost) {
-      meal.u = meal.plan.end;
+      endMeal();
     }
 
     meal.told = Boolean(init.lost);
@@ -3296,7 +3310,7 @@ export default function createRiverScene(engine, init, made) {
         }
 
         if (meal) {
-          meal.u = meal.plan.end;
+          endMeal();
         }
 
         leap.splashed = true;
@@ -3305,7 +3319,7 @@ export default function createRiverScene(engine, init, made) {
       changed = true;
     },
     update(dt) {
-      const animating = Boolean(crossing || meal || (hops && time - hops.start < JOY.lasts));
+      const animating = Boolean(crossing || (meal && !engine.still) || (hops && time - hops.start < JOY.lasts));
 
       if (!engine.still) {
         time += dt;
@@ -3385,8 +3399,7 @@ export default function createRiverScene(engine, init, made) {
 
       const color = pass === 'color';
 
-      gl.activeTexture(gl.TEXTURE8);
-      gl.bindTexture(gl.TEXTURE_2D, gpu.groundMap);
+      bindGround();
 
       // First the boat and all that can be in it; then its lid, which keeps the ground and the water out of it.
       figures.w.draw(pass);

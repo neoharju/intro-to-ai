@@ -296,6 +296,8 @@ export function attach(stage, options) {
   function onPage(replace = true) {
     figure.mode = 'page';
     figure.post = queued;
+    // (The picture of the first frame stays, if it is still there, until this scene has drawn its own.)
+    clearTimeout(clearing);
 
     if (replace) {
       makeCanvas();
