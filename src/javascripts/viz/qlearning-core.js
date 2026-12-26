@@ -142,7 +142,24 @@ export function createSession(random = Math.random) {
     move,
     reset,
     advance,
+    snapshot,
+    resume,
   };
+
+  // What the agent has learnt and where it is, as plain data, for another session to go on with (the figure's 3D scene
+  // can fail: viz/gl/host.js). The parameters stay with the controls.
+  function snapshot() {
+    const { q, state, from, ended, episode, moves, trail, last, outcomes, history } = session;
+
+    return { q, state, from, ended, episode, moves, trail, last, outcomes, history };
+  }
+
+  // Goes on from another session's snapshot, if there is one.
+  function resume(from) {
+    if (from) {
+      Object.assign(session, from, { budget: 0 });
+    }
+  }
 
   function move() {
     const { q, params } = session;

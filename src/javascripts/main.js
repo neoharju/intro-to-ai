@@ -108,7 +108,7 @@ function mountServiceWorker(router) {
   const register = () => navigator.serviceWorker.register(new URL('../sw.js', SCRIPTS).href, { scope: new URL('../', SCRIPTS).pathname })
     .then(registration => {
       // The first visit: this page and its files were loaded before the service worker existed. It stores them
-      // (from the browser's cache) so that they too are there next time.
+      // so that they too are there next time.
       if (!hadController) {
         navigator.serviceWorker.ready.then(ready => {
           ready.active.postMessage({

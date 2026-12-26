@@ -13,8 +13,10 @@
 // The drives themselves are computed on the page (drift-core.js, the code of the 2D figure), which needs their
 // misses for its read-outs; the scene drives them, side by side, at the speed of the 2D figure.
 //
-// Messages from the figure: drive { runs, fixEvery, animate }.
-// To the figure: done (the drive is over: the read-outs can show its numbers).
+// The scene is made with { drive }, the drive of the moment, which goes on from where another scene had come with it
+// (state), if this one takes its place.
+// Messages from the figure: drive { id, runs, fixEvery, animate } (id: its number, 1, 2, ...).
+// To the figure: done { id } (the drive is over: the read-outs can show its numbers).
 import { createFigure } from '../figures';
 import { quad, roundedBox, sphere } from '../geometry';
 import { createMesh, drawMesh } from '../gpu';
@@ -150,7 +152,7 @@ void main() {
 }
 `;
 
-export default function createDriftScene(engine) {
+export default function createDriftScene(engine, init) {
   const { gl } = engine;
   const roverGeometry = roverMesh();
   const rovers = Array.from({ length: RUNS }, () => createFigure(engine, roverGeometry));
@@ -187,6 +189,9 @@ export default function createDriftScene(engine) {
   const pose = { x: worldX(0), z: worldZ(0), yaw: 0, distance: 0 };
   const xs = new Float32Array(RUNS);
   const zs = new Float32Array(RUNS);
+  // The drive: its number, how many sides it has and how many of them are driven, the seconds since it began (for the fixes),
+  // whether it is under way, and whether the page has been told of its end.
+  let number = 0;
   let steps = 0;
   let progress = 0;
   let clock = 0;
@@ -532,10 +537,67 @@ export default function createDriftScene(engine) {
     drawMesh(gl, gpu.decal);
   }
 
+  // Sets off on a drive, `from` so many sides on, or shows its end.
+  function drive({ id, runs, fixEvery, animate }, from = 0) {
+    steps = Math.min(MAX_STEPS, runs[0].length - 1);
+    runs.slice(0, RUNS).forEach((run, k) => {
+      driven[k][0] = 0;
+
+      for (let i = 0; i <= steps; i++) {
+        paths[k][2 * i] = worldX(run[i][0]);
+        paths[k][2 * i + 1] = worldZ(run[i][1]);
+
+        if (i > 0) {
+          driven[k][i] = driven[k][i - 1]
+            + Math.hypot(paths[k][2 * i] - paths[k][2 * i - 2], paths[k][2 * i + 1] - paths[k][2 * i - 1]);
+        }
+      }
+    });
+    // Where the lead rover believes it is: on the plan, except at a fix (drift-core.js measures at the corners i > 0
+    // with i % fixEvery === 0), where it knows where it really is.
+    for (let i = 0; i <= steps; i++) {
+      const fixed = fixEvery > 0 && i > 0 && i < steps && i % fixEvery === 0;
+      const corner = i % SIDES;
+
+      believed[2 * i] = fixed ? paths[0][2 * i] : PLAN[2 * corner];
+      believed[2 * i + 1] = fixed ? paths[0][2 * i + 1] : PLAN[2 * corner + 1];
+    }
+
+    colourLead();
+    flashes.length = 0;
+
+    // The lead rover's fixes, in the order it reaches them: drift-core.js measures at the corners i > 0 with
+    // i % fixEvery === 0, then aims at the corner of the plan where it should be next.
+    if (fixEvery > 0) {
+      for (let i = fixEvery; i < steps; i += fixEvery) {
+        const corner = (i % SIDES) + 1;
+
+        flashes.push({ time: i / SPEED, x: paths[0][2 * i], z: paths[0][2 * i + 1], tx: PLAN[2 * corner], tz: PLAN[2 * corner + 1] });
+      }
+    }
+
+    number = id;
+    driving = animate && !engine.still;
+    progress = driving ? Math.min(from, steps) : steps;
+    clock = driving ? progress / SPEED : Infinity;
+    told = false;
+    write();
+    engine.shadowsMoved();
+
+    if (!driving) {
+      told = true;
+      engine.send({ type: 'done', id });
+    }
+  }
+
+  // The page's drive of the moment, from where the scene had come with it that this one takes the place of, if there was one.
+  const { drive: first, state: reached } = init;
+
   theme();
-  write();
+  drive(first, reached && reached.id === first.id ? reached.progress : 0);
 
   return {
+    drawsFloor: true,
     gpu() {
       rovers.forEach(figure => figure.gpu());
       ghost.gpu();
@@ -551,57 +613,9 @@ export default function createDriftScene(engine) {
       write();
     },
     message(message) {
-      if (message.type !== 'drive') {
-        return;
-      }
-
-      steps = Math.min(MAX_STEPS, message.runs[0].length - 1);
-      message.runs.slice(0, RUNS).forEach((run, k) => {
-        driven[k][0] = 0;
-
-        for (let i = 0; i <= steps; i++) {
-          paths[k][2 * i] = worldX(run[i][0]);
-          paths[k][2 * i + 1] = worldZ(run[i][1]);
-
-          if (i > 0) {
-            driven[k][i] = driven[k][i - 1]
-              + Math.hypot(paths[k][2 * i] - paths[k][2 * i - 2], paths[k][2 * i + 1] - paths[k][2 * i - 1]);
-          }
-        }
-      });
-      // Where the lead rover believes it is: on the plan, except at a fix (drift-core.js measures at the corners i > 0
-      // with i % fixEvery === 0), where it knows where it really is.
-      for (let i = 0; i <= steps; i++) {
-        const fixed = message.fixEvery > 0 && i > 0 && i < steps && i % message.fixEvery === 0;
-        const corner = i % SIDES;
-
-        believed[2 * i] = fixed ? paths[0][2 * i] : PLAN[2 * corner];
-        believed[2 * i + 1] = fixed ? paths[0][2 * i + 1] : PLAN[2 * corner + 1];
-      }
-
-      colourLead();
-      flashes.length = 0;
-
-      // The lead rover's fixes, in the order it reaches them: drift-core.js measures at the corners i > 0 with
-      // i % fixEvery === 0, then aims at the corner of the plan where it should be next.
-      if (message.fixEvery > 0) {
-        for (let i = message.fixEvery; i < steps; i += message.fixEvery) {
-          const corner = (i % SIDES) + 1;
-
-          flashes.push({ time: i / SPEED, x: paths[0][2 * i], z: paths[0][2 * i + 1], tx: PLAN[2 * corner], tz: PLAN[2 * corner + 1] });
-        }
-      }
-
-      driving = message.animate && !engine.still;
-      progress = driving ? 0 : steps;
-      clock = driving ? 0 : Infinity;
-      told = false;
-      write();
-      engine.shadowsMoved();
-
-      if (!driving) {
-        told = true;
-        engine.send({ type: 'done' });
+      // (What the page said before this scene was made, it was made with.)
+      if (message.type === 'drive' && !(message.id <= number)) {
+        drive(message);
       }
     },
     motion() {
@@ -629,7 +643,7 @@ export default function createDriftScene(engine) {
 
       if (!driving && !told) {
         told = true;
-        engine.send({ type: 'done' });
+        engine.send({ type: 'done', id: number });
       }
 
       const moving = changed;
@@ -646,6 +660,8 @@ export default function createDriftScene(engine) {
       if (pass === 'shadow' || !gpu) {
         return;
       }
+
+      engine.drawFloor();
 
       // The decals on the floor, blended: the start's target, the spread of the six, and the ring of a fix.
       const entry = gpu.decalProgram.color;
@@ -702,5 +718,7 @@ export default function createDriftScene(engine) {
     resize() {
       changed = true;
     },
+    // How far the drive has come, for the scene or the 2D drawing that takes this one's place.
+    state: () => ({ id: number, progress }),
   };
 }

@@ -108,7 +108,7 @@
 
         <h2 class="material-heading">A</h2>
         <h3 class="material-heading">A* search</h3>
-        <p>Best-first search that always expands the state with the smallest estimated total cost: the cost of the path so far plus a heuristic estimate of the cost from there to the goal. With an admissible heuristic, the path it finds is optimal.</p>
+        <p>Best-first search that always expands the state with the smallest estimated total cost: the cost of the path so far plus a heuristic estimate of the cost from there to the goal. With an admissible heuristic, the path it finds is optimal, provided that the search takes up a state again when it finds a cheaper way there. A search that expands every state only once, like the one in this course, needs a <i>consistent</i> heuristic: <i>h</i>(<i>n</i>) &le; <i>c</i>(<i>n</i>, <i>m</i>) + <i>h</i>(<i>m</i>) for every neighbour <i>m</i> of <i>n</i>, where <i>c</i>(<i>n</i>, <i>m</i>) is the cost of the step.</p>
         <p class="glossary__where">Week 1: <a href="../week1/#informed-search-and-a">Informed search and A*</a></p>
         <h3 class="material-heading">Activation function</h3>
         <p>The function that a neuron applies to its weighted sum, such as ReLU, the sigmoid or tanh. It has to be nonlinear: without it, any number of layers computes no more than a single linear map.</p>
@@ -189,7 +189,7 @@
         <p>Follows one path as deep as possible before backing up (a last-in, first-out stack). It needs little memory but can find long paths, and without a record of the visited states it can loop.</p>
         <p class="glossary__where">Week 1: <a href="../week1/#breadth-first-and-depth-first-search">Breadth-first and depth-first search</a></p>
         <h3 class="material-heading">Discount factor</h3>
-        <p>The number &gamma; between 0 and 1 that weights a reward <i>k</i> steps ahead by &gamma;<sup><i>k</i></sup>, so that a reward now counts more than the same reward later.</p>
+        <p>The number &gamma;, from 0 to 1, that weights the reward <i>k</i> steps after the next one by &gamma;<sup><i>k</i></sup>. Below 1, a reward now counts more than the same reward later, and with &gamma; = 0 only the next reward counts. With &gamma; = 1 they all count the same, which is used only for tasks that end.</p>
         <p class="glossary__where">Week 6: <a href="../week6/#why-mdp">Why introduce a Markov decision process?</a></p>
         <h2 class="material-heading">E</h2>
         <h3 class="material-heading">Embedding</h3>
@@ -274,7 +274,7 @@
         <p class="glossary__where">Week 5: <a href="../week5/#why-generation-is-fast-the-kv-cache">Why generation is fast: the KV cache</a></p>
         <h2 class="material-heading">L</h2>
         <h3 class="material-heading">Latent space</h3>
-        <p>The space of the internal codes of a model. In a generative model, points of it map to examples, and nearby points to similar examples.</p>
+        <p>The space of the internal codes of a model. In a GAN or a variational autoencoder, points of it map to examples, and nearby points to similar examples.</p>
         <p class="glossary__where">Week 5: <a href="../week5/#interpolations-in-latent-space">Interpolations in latent space</a></p>
         <h3 class="material-heading">Learning rate</h3>
         <p>The size of the step that gradient descent takes against the gradient: too small and learning is slow, too large and it does not settle.</p>

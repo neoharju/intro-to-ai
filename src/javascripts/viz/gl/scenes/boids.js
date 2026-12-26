@@ -8,7 +8,7 @@
 // To the figure: order { value } (the polarization, a few times a second), running { running }.
 import { createFlock } from '../../boids-core';
 import { bird } from '../geometry';
-import { createBuffer, createMesh, drawMesh } from '../gpu';
+import { createBuffer, createMesh, drawMesh, upload } from '../gpu';
 import { createLines } from '../lines';
 import { linearRgb } from '../math';
 
@@ -148,7 +148,7 @@ export default function createBoidsScene(engine, init) {
   const color = new Float32Array(3);
   const tip = new Float32Array(3);
   const frame = createLines(engine, 24);
-  let running = Boolean(init && init.running);
+  let running = init.running;
   let owed = 0;
   let time = 0;
   let sincePost = ORDER_EVERY;
@@ -160,8 +160,8 @@ export default function createBoidsScene(engine, init) {
     seeds[i] = (i * 0.618034) % 1;
   }
 
-  Object.assign(flock.weights, init && init.weights);
-  flock.radius = (init && init.radius) || flock.radius;
+  Object.assign(flock.weights, init.weights);
+  flock.radius = init.radius;
 
   const [bx, by, bz] = size.map(v => v * UNIT);
 
@@ -246,6 +246,7 @@ export default function createBoidsScene(engine, init) {
   post();
 
   return {
+    drawsFloor: true,
     gpu() {
       const buffer = createBuffer(gl, gl.ARRAY_BUFFER, instances.byteLength, gl.DYNAMIC_DRAW);
 
@@ -331,8 +332,7 @@ export default function createBoidsScene(engine, init) {
       const entry = pass === 'shadow' ? gpu.program.shadow : gpu.program.color;
 
       if (!uploaded) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
+        upload(gl, gpu.buffer, instances);
         uploaded = true;
       }
 
@@ -354,6 +354,7 @@ export default function createBoidsScene(engine, init) {
       gl.enable(gl.CULL_FACE);
 
       if (pass !== 'shadow') {
+        engine.drawFloor();
         frame.draw();
       }
     },

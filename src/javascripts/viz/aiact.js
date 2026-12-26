@@ -39,7 +39,7 @@ const TIERS = [
 
 // Examples taken from the lists on this page.
 const EXAMPLES = [
-  { text: 'A public authority scores citizens by their social behaviour and treats low scorers unfavourably', tier: 'unacceptable', why: 'Social scoring that leads to detrimental or unfavourable treatment is prohibited (Art. 5).' },
+  { text: 'A public authority scores citizens by their social behaviour over several years and refuses low scorers a flat', tier: 'unacceptable', why: 'Social scoring is prohibited when it leads to unfavourable treatment in an unrelated context, or to treatment out of proportion to the behaviour (Art. 5).' },
   { text: 'Software that infers the emotions of employees at work', tier: 'unacceptable', why: 'Emotion recognition in workplaces and educational institutions is prohibited, except for medical or safety reasons (Art. 5).' },
   { text: 'A system that ranks job applicants by analysing their CVs', tier: 'high', why: 'Employment (recruitment, analysing and filtering applications, evaluating candidates) is an Annex III use case; as it profiles people, it is always high-risk.' },
   { text: 'A system that decides who is admitted to a university programme', tier: 'high', why: 'Education (determining access or admission) is an Annex III use case.' },

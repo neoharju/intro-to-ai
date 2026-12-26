@@ -142,7 +142,10 @@ and the indentation of the shaders (`scripts/shaders.mjs`).
   canvas. `viz/gl/mount.js`, in the week's bundle, loads `javascripts/gl/host.js` when the first 3D figure of a
   page is about to be built; host.js forwards the reader's pointer, wheel, touch and keys, the canvas's size and
   pixel ratio (at most 2), whether it is on screen and the tab shown, the colour theme and the reduced-motion
-  setting as messages, and passes the scene's read-outs back to the figure.
+  setting as messages, and passes the scene's read-outs back to the figure. It hands the canvas over when the reader is
+  within two screens of the figure: a page has up to two of them, each takes a context, its programs and tens of
+  megabytes of the GPU's memory, and some readers never get there. Until then the worker only loads what the figure
+  will need (the scene's module and the letters).
 - *A module worker* (`javascripts/gl/worker.js`), one for all the 3D figures of a page, gets each figure's canvas
   (`transferControlToOffscreen`) with a WebGL 2 context of its own, and runs everything else: the scene, its
   simulation (the Q-learning, the training of the network and of the logistic regression and the generations of
@@ -171,13 +174,14 @@ pixels of a quad turn their samples to different angles and share what they find
 derivatives, which takes the grain out of wide penumbras without more samples), up to four point lights (the glow of
 the goal, the pit and the agent), and a studio environment of five spherical Gaussians, whose specular light has
 closed forms for any roughness (the split-sum approximation without a cubemap) and whose diffuse light is projected
-once onto nine spherical harmonics. The floor is the colour of the figure's stage, so the scene stands on the page:
-the tone curve is run backwards on the CPU to find the light that comes out as exactly that colour, which only
-shadows darken. Then bloom (a chain of 13-tap downsamples, the first with Karis's weights, and tent upsamples), AgX
-tone mapping and dithering. Labels and numbers are drawn from a signed-distance-field atlas that the worker makes
-from the site's Inter (loaded with `FontFace`), so they stay sharp at any size and angle. The light theme is a
-high-key white studio with soft grey shadows and little glow; the dark theme a low-key one with a blue rim light, a
-pool of light on the floor and glowing emissive parts.
+once onto nine spherical harmonics. What is opaque is drawn first, then the floor, then what blends over both: the
+floor's soft shadows are the dearest pixels of a frame, and this way they are worked out only where the floor is seen.
+The floor is the colour of the figure's stage, so the scene stands on the page: the tone curve is run backwards on the
+CPU to find the light that comes out as exactly that colour, which only shadows darken. Then bloom (a chain of 13-tap
+downsamples, the first with Karis's weights, and tent upsamples), AgX tone mapping and dithering. Labels and numbers
+are drawn from a signed-distance-field atlas that the worker makes from the site's Inter (loaded with `FontFace`), so
+they stay sharp at any size and angle. The light theme is a high-key white studio with soft grey shadows and little
+glow; the dark theme a low-key one with a blue rim light, a pool of light on the floor and glowing emissive parts.
 
 **What keeps frames cheap.** A frame is drawn only when something changed (the camera moves or sways, a
 simulation runs, the size or the theme changed), never sooner than 9.2 ms after the last one (the header's rule:
@@ -193,13 +197,27 @@ and how the sward varies over the meadow. A scene moves on by the time that has 
 second, so that a late one does not slow it down; what is worked out step by step catches up too, the waves of the river
 and the flock by a quarter of a second at most, and the flock only as long as its steps leave time for the frame. The
 scenes write into typed arrays made once, which leaves little to the garbage collector. The flock's 3000 birds find their
-neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them.
+neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them. What changes in
+every frame (the uniforms, the birds) is written into new storage each time, because the GPU may still be reading the
+last frame's. The driver compiles a figure's programs on its own threads, and the worker asks now and then whether they
+are done instead of waiting for them, so that one figure's start does not stop another. A figure that has been off
+screen for three seconds gives back its targets and its shadow map (and the river its reflection and its mist), most of
+what it takes of the GPU's memory, and its next frame makes them again; its programs and meshes stay.
 
 **Fallbacks.** Where the browser cannot start the module worker or hand a canvas over, or where the worker gets
 no WebGL 2 context, the same scene is drawn on the page's own thread (`worker.js` imported by host.js, on a new
-canvas). Where the page has no WebGL 2 either, or a shader does not compile, the figure draws its 2D picture.
-Without `EXT_color_buffer_float` the target is RGBA8 and there is no bloom. A lost WebGL context is rebuilt when
-the browser restores it, with the scene's state intact.
+canvas). Where the page has no WebGL 2 either, or only one that the processor draws without a graphics card (a few
+frames a second, at the cost of the whole page), or where a shader does not compile, the figure draws its 2D picture.
+Without `EXT_color_buffer_float` the target is RGBA8 and there is no bloom.
+
+A WebGL context can be lost at any moment: the GPU was reset, or the browser took it back. The page then hides the
+canvas, which would turn black. When the browser restores the context, everything on the GPU is made again and the
+scene goes on where it was, or starts, if it was lost before its first frame. If it does not come back within five
+seconds while the reader is looking, the 2D picture takes over. Whatever takes over goes on from there: with the
+controls as they are at that moment, and with what the scene had reached (the walls that the reader drew, the network
+as far as it was trained, the rovers as far as they had driven), which the worker sends along when it gives up. The game
+at the river is the page's, so it goes on as it stands, and a meal that nobody has seen yet is still served. Only a flock
+is scattered anew, and a worker that breaks as a whole takes what it knew with it.
 
 **Accessibility and preferences.** Each canvas has an `aria-label` that describes the scene and the keys; it is
 focusable, and the arrow keys turn the view, + and − zoom and 0 or Home go back. The wheel zooms only with Ctrl
@@ -228,13 +246,17 @@ const scene = mountScene(stage, {
   scene: 'qlearning',                     // the scene module, src/javascripts/viz/gl/scenes/qlearning.js
   label: 'What the canvas shows, and its keys',
   aspect: 0.62, minHeight: 260, maxHeight: 520,
-  init: { params },                       // the scene's starting state
+  init: () => ({ params }),               // what a scene starts with: asked for each time one is made
   still: 'qlearning',                     // optional: a picture to wait with (see The river crossing)
   onMessage: message => { /* the scene's read-outs */ },
-  onFallback: () => { /* no WebGL 2: build the 2D figure into the stage */ },
+  onFallback: state => { /* no 3D: build the 2D figure into the stage, from what the scene had reached */ },
 });
 scene.send({ type: 'params', params });  // anything the scene understands
 ```
+
+What the figure has sent before a scene was made comes after its `init`, which knows it already: a message that must not
+be played twice has a number (the moves at the river, the drives of the rovers, every restart of the search), and `init`
+says which was the last.
 
 `mountScene` returns null where WebGL 2 does not exist at all; then the figure builds its 2D drawing at once. A
 play button (`playButton` of `viz/lib.js`) takes `remoteLoop(scene.send)`, which tells the scene `run { running }`
@@ -244,8 +266,10 @@ figure can bind its button before it knows whether it will run in 3D or in 2D. T
 In the worker, a scene is a module in `src/javascripts/viz/gl/scenes/`, listed in `SCENES` of `worker.js`. It
 exports `camera`, the options of its orbit camera (`target`, `points` that must stay in view, `azimuth`,
 `elevation`, `sway`, …) or a function of the canvas's width that returns them, and by default a function
-`createScene(engine, init)` that returns the scene. If it needs more than its code before it can start, it also exports
-an async function `load()`, whose result comes as a third argument. The scene:
+`createScene(engine, init)` that returns the scene. `init` is what the figure's `init` gave, and in `init.state` what
+the scene had reached that this one takes the place of, if there was one. If a scene needs more than its code before it
+can start, its module also exports an async function `load()`, which is called when the reader is near, and whose result
+comes as a third argument. The scene:
 
 | Member | Called |
 | --- | --- |
@@ -257,6 +281,8 @@ an async function `load()`, whose result comes as a third argument. The scene:
 | `hover(origin, direction)`, `tap(origin, direction)` | optional: the ray under the pointer or a tap |
 | `press(origin, direction, pointer)`, `drag(…)`, `release(cancelled)` | optional: a scene that is drawn on; a press it takes (`true`) drags in the scene instead of turning the camera, and a second finger lets it go (`release(true)`) |
 | `theme()`, `motion()`, `resize()` | optional: the theme, the reduced-motion setting or the size changed |
+| `state()` | optional: returns what the scene has reached, as plain data, for the scene or the 2D drawing that takes its place |
+| `drawsFloor` | optional, `true`: `draw('color')` calls `engine.drawFloor()` itself, after its opaque meshes and before what it blends over them; without it the floor is drawn first |
 
 `engine` gives the scene the WebGL context (`gl`), the theme (`colors`, `dark`), `still` (reduced motion), the
 `camera`, `send(message)` for read-outs, `redraw()`, `shadowsMoved()`, the point lights (`light(i, …)`,
@@ -282,9 +308,13 @@ the resolution, into a texture that the water samples at its own pixels (`mirror
 
 **Measuring.** With `introai-gl-debug` set to `1` in `localStorage`, each renderer records the intervals between
 its frames, its CPU and GPU times (timer queries) and its draw calls, and `await window.IntroAI.gl.report()`
-returns them; `window.IntroAI.gl.lose()` loses and restores every figure's context, to try the recovery. With
-`introai-gl-mode` set to `page`, the figures are drawn on the page's thread instead of the worker, to compare the
-two under load (for example a long task of 50 ms every 100 ms on the page).
+returns them, for every figure that the page has been scrolled near; `window.IntroAI.gl.lose()` loses their contexts and
+restores them half a second later, to try the recovery (`lose(1e9)`: never). With `introai-gl-mode` set to `page`, the figures are drawn on the page's thread
+instead of the worker, to compare the two under load (for example a long task of 50 ms every 100 ms on the page).
+With `introai-gl-software` set to `1`, they are also drawn where the processor stands in for the graphics card, as on
+the machine that runs the checks, and so are the header and the course map. Without it, such a renderer is refused, and
+the 2D drawings take its place: by the browser (`failIfMajorPerformanceCaveat`), or by its name where the browser
+ignores that option, as Firefox does (`src/javascripts/renderer-name.js`).
 
 ### The river crossing
 
@@ -423,7 +453,9 @@ To preview them:
 docker compose up --build
 ```
 
-The site is served at <http://localhost:4567>.
+The site is served at <http://localhost:4567>. The image holds the whole published site, its service worker included (see
+"Performance"): after a change, the browser shows the version it has stored once more, and the new one from the next load
+on. With "Update on reload" in its developer tools (Application, Service workers) it shows the change at once.
 
 ## Formulas and pseudocode
 
@@ -457,11 +489,11 @@ are highlighted in advance too, with the same highlight.js settings (`src/javasc
 and the published pages no longer load `katex.js` (77 kB compressed) and `highlight.js` (12 kB); only the
 practice quiz, which typesets its questions in the browser, keeps KaTeX.
 
-`.github/workflows/pages.yml` builds `_site/` on every push and publishes it once GitHub Pages is set to
-publish from the workflow: in the repository's Settings, Pages, set Source to "GitHub Actions" (once). Until
-then GitHub Pages publishes the branch as it is, the formulas are typeset in the browser as before, and the
-workflow only builds the site, which still fails if a formula cannot be typeset. The Check workflow also
-loads the built site.
+On every push, `.github/workflows/pages.yml` runs the checks, builds `_site/` when they pass, and publishes it once
+GitHub Pages is set to publish from the workflow: in the repository's Settings, Pages, set Source to "GitHub Actions"
+(once). Until then GitHub Pages publishes the branch as it is, the formulas are typeset in the browser as before, and
+the workflow only builds the site, which still fails if a formula cannot be typeset. The checks also load the built
+site.
 
 ## Colour themes
 
@@ -469,7 +501,8 @@ The pages have a light and a dark theme, chosen from the menu in the navigation 
 follows the device). `javascripts/theme.js`, loaded in the `<head>` of every page, applies the choice
 before the page is drawn and remembers it in `localStorage`. The colours are CSS custom properties: the light
 values in `src/stylesheets/_tokens.scss`, the dark ones in `src/stylesheets/_themes.scss`, so components
-should use the tokens instead of fixed colours. The interactive figures take their colours from `COLORS` in
+should use the tokens instead of fixed colours. `--muted` is the palest one for text; `--faint`, for arrows, edges and
+what is switched off, has too little contrast to be read. The interactive figures take their colours from `COLORS` in
 `src/javascripts/viz/lib.js`, which reads the tokens and updates them when the theme changes: canvases made
 with `createCanvas` redraw by themselves, and a figure that uses derived colours (`sequential`, `diverging`)
 re-renders with `onThemeChange(render)`.
@@ -577,13 +610,14 @@ energy kept), streaks behind fast nodes, bloom down and up a chain of half-size 
 atmosphere, film grain and a vignette. In the light theme the same scene is ink on paper instead of light: its
 values are the absorbance of inks, which mix as on paper, so lines darken where they cross and the bloom becomes a
 soft wash of colour. Under reduced motion it is a still picture of the formation (signals stopped on their edges),
-drawn again for a new page, a new size or a new theme.
+drawn again for a new page, a new size or a new theme. The setting is followed while the page is open: turned on, the
+scene stops in that picture, and turned off, it sets off from it.
 
 The next page carries on from the network: when the reader leaves a page, the nodes and their formation are kept
 for the tab (`sessionStorage`), and a page loaded in full (not by the router) starts where they were and morphs
-into its own formation. Where the canvas cannot have WebGL 2 (no WebGL 2, or only a software renderer), the
-network is the 2D one of before (`hero-2d.js`, loaded only then), and in a browser whose workers cannot draw, the
-renderer runs on the page.
+into its own formation. Where the scene cannot be drawn (no WebGL 2, only a software renderer, or a driver that does
+not compile its programs), the network is the 2D one of before (`hero-2d.js`, loaded only then), and in a browser whose
+workers cannot draw, the renderer runs on the page.
 
 ## The course map
 
@@ -596,9 +630,9 @@ the path lights up to it; a click goes to the week (and the header morphs into i
 weeks are in a row, their titles taking turns below and above it; narrower, in a column, the titles beside them. The
 layout is the page's: the script sends the places of the weeks to the drawing whenever they move.
 
-Until the drawing is there, and where it cannot be (no WebGL 2), the map is a plain list of the weeks, their numbers
-on a line, in the same layout, so nothing moves when the drawing fades in over it. Under reduced motion the drawing
-is a still picture that changes step by step with the focus. The map has a worker of its own (creating a WebGL
+Until the drawing is there, and where it cannot be (as in the header), the map is a plain list of the weeks, their
+numbers on a line, in the same layout, so nothing moves when the drawing fades in over it. Under reduced motion the
+drawing is a still picture that changes step by step with the focus. The map has a worker of its own (creating a WebGL
 context, and destroying one, keeps the browser's GPU process busy, and the header's frames would wait for it), made
 the first time the front page is shown, after the intro of the header: when the reader leaves the front page,
 everything its page view set up ends and the GPU memory of its frames is given back, and when the front page comes
@@ -623,6 +657,8 @@ through `mountAll` (`viz/lib.js`) and framed by `_viz.scss`: a card whose header
 badge), the figure, and the caption. Its controls are real form controls drawn by CSS (buttons, segmented controls whose
 selection slides to the chosen option, sliders with a filled track and a tick for each position when they have few,
 checkboxes, selects), so they work with the keyboard and screen readers, with a focus ring and a pressed state.
+A line chart is a slider to them: the arrow keys, Page Up and Page Down, Home and End move its crosshair, and the values
+there are read out.
 What moves in the frame (a press, a hover, the thumb of a segmented control, the vote bars of the k-NN figure, the
 probability bars of the sampling figure, the highlighted line of the alpha-beta pseudocode) is animated by
 transforms and opacity only, which the browser's compositor runs. The read-outs use tabular figures, so numbers do
@@ -638,9 +674,11 @@ themselves, the 1000 people of the Bayes figure change colour in a sweep across 
 information gain glides to the next split, the arcs of the attention figure morph to a new query token, the curve
 of the positional encoding morphs from one dimension to the next, and the numbers of the read-outs count to their
 new values (`stat`; values that change continuously, during a played run or while a slider is dragged, are shown
-exactly at once). With reduced motion, every figure jumps to its new state.
+exactly at once). With reduced motion, also when it is turned on while the page is open, every figure jumps to its new
+state.
 
-The canvases are drawn at the screen's pixel ratio, up to 2. Markers and dots are drawn from small pictures made
+The canvases are drawn at the screen's pixel ratio, up to 2, and again when the browser has emptied them (the graphics
+card was reset). Markers and dots are drawn from small pictures made
 once for each shape, size and colour, each with a soft shadow, which drawn on the canvas itself would cost a blur
 for every marker in every frame.
 
@@ -662,16 +700,23 @@ on purpose, so that it keeps its size and still fits on one line.
 
 ## Search
 
-The search (`src/javascripts/search.js`, styles in `_search.scss`) needs no index file. The first time it
-opens, it fetches the pages of the navigation bar (not the quiz, whose questions are not in its HTML) and
-splits them into sections and exercises, leaving out formulas, figures, buttons and the folded example
-solutions (whose answers would show in the results), so the results always match the pages. Every term of the
-query must occur in a result; titles count more than the text. A result links to the anchor of its section or
-exercise. The anchors are made from the heading text
-(`src/javascripts/anchors.js`), the same way in the page and in the search; a heading that has an `id` in the
+The search (`src/javascripts/search.js`, styles in `_search.scss`) looks in `search.json`, which `npm run sync`
+writes and the browser fetches the first time the search opens: the pages of the navigation bar (not the quiz, whose
+questions are not in its HTML) and the glossary, split into their sections and exercises, without formulas, figures,
+buttons and the folded example solutions, whose answers would show in the results
+(`src/javascripts/search-entries.js`). Every term of the query must occur in a result; titles count more than the
+text. Without a connection, a reader who has not searched before does not have that file; the pages that they have
+opened are then split in the browser, by the same code (`src/javascripts/search-index.js`).
+
+`npm run sync` reads the pages with a small parser of its own (`scripts/html.mjs`), which knows the HTML that they are
+written in and stops at anything that a browser would have to repair, with its line. The page check compares
+`search.json` with what Chromium reads in the pages, so that a result always matches its page.
+
+A result links to the anchor of its section or exercise. The anchors are made from the heading text
+(`src/javascripts/anchor-ids.js`), the same way in the page and in the search; a heading that has an `id` in the
 HTML keeps it, so links such as `../week4/#optimization` stay valid, and the earlier addresses
-(`#section-12-…`, `#exercise-3-…`) still lead to their section or exercise. An exercise opens when its
-address is visited.
+(`#section-12-…`, `#exercise-3-…`) still lead to their section or exercise (`src/javascripts/anchors.js`). An exercise
+opens when its address is visited.
 
 ## The practice quiz
 
@@ -728,6 +773,10 @@ reader's number). They are in the page itself, so they are there when it is firs
 of the front page too (`<ol class="course-map__weeks">`), a link to every week with the title of its header, so that
 the map never names a week by an old title.
 
+The list of exercises of a week and the decks of the quiz are in the pages too, and their scripts make them again with
+what the reader has done. Both are described once, in `src/javascripts/exercise-list.js` and `quiz-home.js`:
+`npm run sync` writes the description as HTML, the browser makes nodes of it (`markup.js`).
+
 The dates of the course are in `src/schedule.json`. A date in a page or in `src/simple/weekN.txt` is written
 as `<time data-date="lecture-5">We 11/11</time>`; `npm run sync` fills in its text and its `datetime` from the
 schedule, so next year's dates change in one file. `npm run sync -- --check` only reports pages that are out
@@ -755,17 +804,23 @@ npm run starter
 
 ## Checks
 
-Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions:
+Every push and pull request runs `.github/workflows/check.yml` on GitHub Actions; on a push it is the first part of
+`.github/workflows/pages.yml`, which publishes the site only if every check passes:
 
 - `npm run build` and `npm run simple` must leave the repository unchanged: the committed assets, shared
   parts, dates and `weekN/simple.json` are what the sources build;
 - `npm run simple -- --check`: no simplified-English entry has lost its original;
-- `npm run budgets`: every script and stylesheet is within its size budget (see "Performance");
+- `npm run budgets`: every script, stylesheet and page is within its size budget (see "Performance");
 - `npm run check` (`scripts/check-pages.mjs`) loads every page in Chromium, on a desktop and at phone width
   (390 px), with the simplified English off and on. It fails on errors in the console, uncaught
   exceptions, requests that the Content-Security-Policy blocks, 3D figures whose shaders do not compile,
-  formulas that KaTeX cannot typeset, duplicate ids, links to pages, files or anchors that do not exist,
-  and pages wider than the phone.
+  formulas that KaTeX cannot typeset, duplicate ids, links to pages, files or anchors that do not exist, pages wider
+  than the phone, a header or a course map that does not follow the setting for reduced motion, an index of the search
+  that does not match the pages, and a service worker that does not install or does not show a page again without a
+  connection;
+- the image of the `Dockerfile` is built and started, and the same page check loads every page from it, under the
+  headers of `docker/nginx.conf` (`npm run check -- --url=http://localhost:4567/`), so that a file that the image
+  lacks is noticed.
 
 To run the page checks locally:
 
@@ -887,9 +942,11 @@ What a reader downloads and what the browser does, and how to keep it small:
   any change publishes a new one, which replaces all stored files; the open page then changes page with
   ordinary page loads. To take it away, publish a `sw.js` that deletes the caches
   (`caches.keys()` → `caches.delete`) and calls `self.registration.unregister()`.
-- **Budgets.** `npm run budgets` (`scripts/check-budgets.mjs`, part of the Check workflow) fails when a script
-  or stylesheet grows over its compressed size limit, or what a week loads on a first visit goes over 120 kB.
-  Raise a limit there, on purpose, when the growth is worth it.
+- **Budgets.** `npm run budgets` (`scripts/check-budgets.mjs`, part of the Check workflow) fails when a script,
+  a stylesheet or a page grows over its compressed size limit, or the scripts and styles that a week loads on a first
+  visit go over 120 kB. The limits of the pages are for the site with its formulas typeset in advance
+  (`npm run budgets -- --root=_site`), which are part of the page there. Raise a limit there, on purpose, when the
+  growth is worth it.
 
 Tried and left out, measured: KaTeX's MathML-only output (four times smaller formulas, but browsers draw
 aligned equations and limits badly without a math font).

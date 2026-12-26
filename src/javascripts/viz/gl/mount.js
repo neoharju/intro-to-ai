@@ -6,12 +6,16 @@
 //     scene: 'qlearning',                      // the scene module (viz/gl/scenes/qlearning.js)
 //     label: 'What the canvas shows',          // its aria-label
 //     aspect: 0.62, minHeight: 240, maxHeight: 460,
-//     init: { ... },                           // the scene's starting state
+//     init: () => ({ ... }),                   // what the scene starts with: the figure's controls as they are now
 //     still: 'qlearning',                      // optional: a picture of the first frame (npm run stills) to wait with
 //     onMessage: message => { ... },           // the scene's read-outs
-//     onFallback: () => { ... },               // no WebGL 2 here: build the 2D figure into the stage
+//     onFallback: state => { ... },            // no WebGL 2 here: build the 2D figure into the stage
 //   });
 //   scene.send({ type: 'params', ... });       // anything the scene understands
+//
+// init is called whenever a scene is made: when the reader comes near the figure, and again if the figure has to
+// move from the worker to the page. A scene that ran before then left what it had reached (its state(), or null): the
+// next scene gets it as init.state, and the 2D figure as the argument of onFallback.
 //
 // mountScene returns null where WebGL 2 does not exist at all; then the figure builds its 2D drawing at once.
 import { COLORS, onThemeChange } from '../lib';

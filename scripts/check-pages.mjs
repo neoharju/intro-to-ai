@@ -10,14 +10,22 @@
 //   - a page that the router (src/javascripts/router.js) does not show as a page load would: every page is
 //     visited in turn from the first one without leaving the document, and must then have its title, its
 //     header, its figures and formulas, no duplicate ids and no errors, under the same navigation bar and
-//     header animation.
+//     header animation;
+//   - a header or a course map that does not follow the reader's setting for reduced motion when it changes while the
+//     page is open;
+//   - an index of the search (search.json, which scripts/sync.mjs makes outside the browser) that is not what the
+//     browser reads in the pages, or a search that does not lead to what it found;
+//   - a service worker (src/sw.js) that does not install, because a file of its shell is missing, or that does not
+//     show a page again without a connection. The page registers it without a word, so nothing else would tell.
 //
 // The pages are served as GitHub Pages serves them: as files, without the headers of docker/nginx.conf, so
-// the policy that applies is the <meta> in each page.
+// the policy that applies is the <meta> in each page. With --url they come from a server that is already there,
+// with its own headers: the image of the Dockerfile in the Check workflow.
 //
 //   npx playwright install chromium     once, for the browser
 //   npm run check
 //   npm run check -- --root=_site       the site with the formulas typeset in advance (npm run prerender)
+//   npm run check -- --url=http://localhost:4567/     the site that docker compose up serves
 //
 // CHROMIUM_PATH=/path/to/chromium npm run check runs another Chromium instead.
 import { createReadStream } from 'node:fs';
@@ -25,13 +33,14 @@ import { readFile, stat } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
 import { chromium } from 'playwright';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const site = JSON.parse(await readFile(path.join(repo, 'src', 'site.json'), 'utf8'));
+const option = name => (process.argv.find(arg => arg.startsWith(`--${name}=`)) || '').slice(`--${name}=`.length);
 // The directory that is served: the repository, or with --root=DIR another copy of the site.
-const rootArgument = process.argv.find(arg => arg.startsWith('--root='));
-const root = rootArgument ? path.resolve(rootArgument.slice('--root='.length)) : repo;
+const root = option('root') ? path.resolve(option('root')) : repo;
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
@@ -91,11 +100,13 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-await new Promise(resolve => {
-  server.listen(0, '127.0.0.1', resolve);
-});
+if (!option('url')) {
+  await new Promise(resolve => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+}
 
-const base = `http://127.0.0.1:${server.address().port}/`;
+const base = option('url') ? option('url').replace(/\/*$/, '/') : `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 
 // The problems of a page, each with the views in which it was seen.
@@ -115,13 +126,19 @@ async function open(page, { viewport, simple = false }) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
   const problems = [];
 
-  await context.addInitScript(on => {
+  await context.addInitScript(({ on, software }) => {
     try {
       window.localStorage.setItem('introai-simple', on ? 'on' : 'off');
+
+      // The desktop draws the 3D figures also on a machine without a graphics card. The phone does as such a machine
+      // does for a reader: it draws them in 2D (src/javascripts/viz/gl/host.js).
+      if (software) {
+        window.localStorage.setItem('introai-gl-software', '1');
+      }
     } catch (error) {
       // No storage: the page starts in its default mode.
     }
-  }, simple);
+  }, { on: simple, software: viewport === DESKTOP });
 
   const tab = await context.newPage();
 
@@ -292,6 +309,19 @@ for (const [page, config] of Object.entries(site.pages)) {
   results.set(page, { ids: new Set(seen.ids), links, problems, add });
 }
 
+// The file of the site that a link leads to ("week1/" leads to "week1/index.html"), or null if nothing is served there.
+const targets = new Map();
+
+function targetOf({ pathname }) {
+  if (!targets.has(pathname)) {
+    targets.set(pathname, fetch(new URL(pathname, base), { method: 'HEAD' }).then(response => (response.ok
+      ? new URL(response.url).pathname.slice(new URL(base).pathname.length).replace(/(^|\/)$/, '$1index.html')
+      : null)));
+  }
+
+  return targets.get(pathname);
+}
+
 // The links, now that the ids of every page are known. An address of the old form
 // (#section-12-attention-layer, #exercise-3-towers-of-hanoi) still works: anchors.js redirects it.
 function hasAnchor(ids, id) {
@@ -304,7 +334,7 @@ for (const [page, result] of results) {
   for (const link of result.links) {
     const url = new URL(link);
 
-    if (url.origin !== new URL(base).origin) {
+    if (!link.startsWith(base)) {
       continue;
     }
 
@@ -317,11 +347,10 @@ for (const [page, result] of results) {
       continue;
     }
 
-    const file = await fileOf(url.pathname);
-    const target = file && path.relative(root, file).split(path.sep).join('/');
+    const target = await targetOf(url);
     const where = link.slice(base.length);
 
-    if (!file) {
+    if (!target) {
       result.add(`link to a missing file: ${where}`, 'desktop');
     } else if (id && results.has(target) && !hasAnchor(results.get(target).ids, id)) {
       result.add(`link to a missing anchor: ${where}`, 'desktop');
@@ -389,6 +418,128 @@ for (const [page, result] of results) {
     if (problems.length > before) {
       failures.push(`changing page to ${page}`);
     }
+  }
+
+  await context.close();
+}
+
+// Reduced motion, turned off and on again while the page is open: the header and the course map set off, and stop. (They
+// are drawn in WebGL on the desktop; on the phone the header is the network in 2D: see open().)
+{
+  const problems = [];
+
+  for (const [view, viewport, parts] of [['desktop', DESKTOP, { header: '.page-hero__canvas', 'course map': '.course-map__canvas' }],
+    ['phone', PHONE, { header: '.page-hero__canvas' }]]) {
+    const opened = await open('index.html', { viewport });
+    const { tab } = opened;
+
+    // Whether a part comes to move or to rest in time: three pictures of it in a row that all differ (one alone may be a
+    // still picture that has just been drawn), or that are all the same.
+    const comes = async (part, moving) => {
+      let last = null;
+      let run = 0;
+
+      for (const end = Date.now() + 15000; run < 2 && Date.now() < end;) {
+        const picture = await tab.locator(part).screenshot();
+
+        run = last && picture.equals(last) !== moving ? run + 1 : 0;
+        last = picture;
+        await tab.waitForTimeout(300);
+      }
+
+      return run === 2;
+    };
+
+    for (const reducedMotion of ['reduce', 'no-preference', 'reduce']) {
+      await tab.emulateMedia({ reducedMotion });
+
+      for (const [name, part] of Object.entries(parts)) {
+        if (!await comes(part, reducedMotion !== 'reduce').catch(() => false)) {
+          problems.push(`the ${name} ${reducedMotion === 'reduce' ? 'moves under reduced motion' : 'stays still when reduced motion is turned off'} (${view})`);
+        }
+      }
+    }
+
+    problems.push(...opened.problems);
+    await opened.context.close();
+  }
+
+  console.log(`${problems.length ? '✗' : '✓'} reduced motion, turned off and on`);
+  problems.forEach(problem => console.log(`    ${problem}`));
+
+  if (problems.length) {
+    failures.push('reduced motion');
+  }
+}
+
+// The search. Its code reads the index both ways here: from search.json, and from the pages, as it does when that file
+// cannot be had (src/javascripts/search-index.js). Then a reader's search, up to the section that it finds.
+{
+  const { context, tab, problems } = await open('index.html', { viewport: DESKTOP });
+  const { outputFiles: [code] } = await esbuild.build({
+    entryPoints: [path.join(repo, 'src', 'javascripts', 'search-index.js')],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'searchIndex',
+    define: { 'import.meta.url': JSON.stringify(`${base}javascripts/main.js`) },
+  });
+  const [file, pages] = await tab.evaluate(`${code.text}; Promise.all([searchIndex.fromFile().catch(() => []), searchIndex.fromPages()])`);
+  const differs = pages.findIndex((entry, i) => JSON.stringify(entry) !== JSON.stringify(file[i]));
+
+  if (!pages.length || differs >= 0 || file.length !== pages.length) {
+    const entry = pages[differs] || file[pages.length];
+
+    problems.push(`search.json is not what the browser reads in the pages: ${file.length} and ${pages.length} entries${
+      entry ? `, the first difference in “${entry.title}” (${entry.page})` : ''}`);
+  }
+
+  await tab.keyboard.press('/');
+  await tab.keyboard.type('backpropagation');
+  await tab.waitForSelector('.search__result[aria-selected="true"]', { timeout: 10000 })
+    .then(() => tab.keyboard.press('Enter'))
+    .then(() => tab.waitForFunction(() => window.location.hash
+      && document.getElementById(decodeURIComponent(window.location.hash.slice(1))), null, { timeout: 15000 }))
+    .catch(() => problems.push('a search for “backpropagation” does not lead to a section about it'));
+
+  console.log(`${problems.length ? '✗' : '✓'} the search`);
+  problems.forEach(problem => console.log(`    ${problem}`));
+
+  if (problems.length) {
+    failures.push('the search');
+  }
+
+  await context.close();
+}
+
+// The service worker: once it has installed (with every file of its shell) and stored the page that is open, the page is
+// there again without a connection.
+{
+  const { context, tab, problems } = await open('index.html', { viewport: DESKTOP });
+  const title = await tab.title();
+  let stored = false;
+
+  for (const end = Date.now() + 15000; !stored && Date.now() < end;) {
+    stored = await tab.evaluate(() => caches.match(new URL('./', window.location.href).href).then(Boolean));
+    await tab.waitForTimeout(250);
+  }
+
+  if (stored) {
+    await context.setOffline(true);
+    await tab.reload({ waitUntil: 'load' }).catch(() => {});
+
+    if ((await tab.title()) !== title) {
+      problems.push('the page is not shown without a connection');
+    }
+  } else {
+    problems.push('the service worker did not install, or did not store the page');
+  }
+
+  console.log(`${problems.length ? '✗' : '✓'} the service worker`);
+  problems.forEach(problem => console.log(`    ${problem}`));
+
+  if (problems.length) {
+    failures.push('the service worker');
   }
 
   await context.close();

@@ -1,6 +1,8 @@
 import { drive, miss, plannedCorners } from './drift-core';
 import { mountScene } from './gl/mount';
-import { button, createLoop, createRandom, el, fmt, frame, prefersReducedMotion, segmented, slider, stat, svg } from './lib';
+import {
+  button, createLoop, createRandom, el, fmt, frame, onReducedMotion, prefersReducedMotion, segmented, slider, stat, svg,
+} from './lib';
 
 const SIDES = 18;
 const RUNS = 6;
@@ -50,7 +52,8 @@ function extend(line, path, count, x, y) {
 }
 
 // The 2D drawing (an SVG of the plan and the six paths, driven a side at a time on the page), where WebGL 2 is not
-// available. show(animate) draws the current runs; the figure's read-outs follow through `done`.
+// available. show(animate, from) draws the current runs, driven from `from` sides on, or at their end; the figure's
+// read-outs follow through `done`.
 function createFlat(figure, stage, state, done) {
   const size = 2 * VIEW * SCALE;
   const plot = svg('svg', {
@@ -122,17 +125,24 @@ function createFlat(figure, stage, state, done) {
     }
   }
 
-  return {
-    show(animate) {
-      loop.stop();
-      progress = animate ? 0 : 1;
-      draw();
+  function show(animate, from = 0) {
+    loop.stop();
+    progress = animate ? from / (SIDES * state.laps) : 1;
+    draw();
 
-      if (progress < 1) {
-        loop.start();
-      }
-    },
-  };
+    if (progress < 1) {
+      loop.start();
+    }
+  }
+
+  // Reduced motion, turned on during a drive: its end at once, as in 3D.
+  onReducedMotion(reduced => {
+    if (reduced && loop.isRunning()) {
+      show(false);
+    }
+  });
+
+  return { show };
 }
 
 export default function mountDrift(figure) {
@@ -143,6 +153,9 @@ export default function mountDrift(figure) {
   let turn = 3;
   let fixEvery = 0;
   let seed = 1;
+  // The number of the drive on show, and whether it is still under way.
+  let number = 0;
+  let driving = false;
   let scene = null;
   let flat = null;
 
@@ -178,6 +191,8 @@ export default function mountDrift(figure) {
 
   // The read-outs of the finished drive, or dots while it is driven.
   function report() {
+    driving = false;
+
     const misses = state.runs.map(miss);
     const mean = misses.reduce((a, b) => a + b, 0) / misses.length;
 
@@ -197,12 +212,16 @@ export default function mountDrift(figure) {
     stats.cm.set('…');
   }
 
+  // The drive on show, for the 3D scene.
+  const drive3d = () => ({ id: number, runs: state.runs, fixEvery, animate: driving });
+
   // New runs with the current settings; drawn at once, or driven one side at a time.
   function simulate(animate) {
     const random = createRandom(seed);
-    const moving = animate && !prefersReducedMotion();
 
     seed += 1;
+    number += 1;
+    driving = animate && !prefersReducedMotion();
     state.runs = Array.from({ length: RUNS }, () => drive({
       sides: SIDES,
       laps: state.laps,
@@ -212,23 +231,24 @@ export default function mountDrift(figure) {
       normal: random.normal,
     }));
 
-    if (moving) {
+    if (driving) {
       waiting();
     } else {
       report();
     }
 
     if (scene) {
-      scene.send({ type: 'drive', runs: state.runs, fixEvery, animate: moving });
+      scene.send({ type: 'drive', ...drive3d() });
     } else if (flat) {
-      flat.show(moving);
+      flat.show(driving);
     }
   }
 
-  function fallBack() {
+  // In 2D: a drive that is under way goes on from where the scene had come with it (reached), if there was one.
+  function fallBack(reached) {
     scene = null;
     flat = createFlat(figure, stage, state, report);
-    flat.show(false);
+    flat.show(driving && !prefersReducedMotion(), reached && reached.id === number ? reached.progress : 0);
   }
 
   scene = mountScene(stage, {
@@ -240,8 +260,10 @@ export default function mountDrift(figure) {
     aspect: 0.72,
     minHeight: 280,
     maxHeight: 560,
+    init: () => ({ drive: drive3d() }),
     onMessage: message => {
-      if (message.type === 'done') {
+      // (Not the end of an earlier drive.)
+      if (message.type === 'done' && message.id === number) {
         report();
       }
     },

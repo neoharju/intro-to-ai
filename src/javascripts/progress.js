@@ -8,6 +8,7 @@
 // Nothing is sent anywhere. Stored as { weeks: { week3: { total: 12, done: ['exercise-…', …] } } }, by the
 // stable anchors of the exercises (anchors.js), so a mark stays with its exercise when others are added, and
 // when it is renamed (data-was, in the page, names its anchor from before).
+import { exerciseNodes } from './exercise-list.js';
 import { morphText } from './hero-text';
 import { pageSignal } from './page';
 
@@ -84,7 +85,7 @@ export function prefillProgress(container, address) {
 }
 
 function mountWeek(week) {
-  const exercises = [...document.querySelectorAll('#material .exercise[data-anchor]')];
+  const exercises = exerciseNodes(document);
 
   if (!exercises.length) {
     return;

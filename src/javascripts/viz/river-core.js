@@ -92,20 +92,3 @@ export function bfs(start = START) {
 
   return { visits, path: path.reverse() };
 }
-
-// Every allowed state reachable from the start (the nodes of the state transition diagram).
-export function reachable(start = START) {
-  const seen = new Set([start]);
-  const stack = [start];
-
-  while (stack.length) {
-    neighbours(stack.pop()).forEach(next => {
-      if (!seen.has(next)) {
-        seen.add(next);
-        stack.push(next);
-      }
-    });
-  }
-
-  return seen;
-}

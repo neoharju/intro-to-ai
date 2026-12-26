@@ -37,8 +37,10 @@
 // The puzzle itself stays on the page (river-core.js, the code of the 2D figure); the scene is told each new state.
 // A tap on a character on the farmer's bank, or on the boat, asks the page to make that move.
 //
-// Messages from the figure: state { state, quick, back, fresh } (back: a move taken back; fresh: a new game), palette
-// { palette }.
+// The scene is made with { at, turn, lost, palette }: the state it begins in, the number of the last message that this state
+// comes from (0: none), and whether the page knows already that the game is lost.
+// Messages from the figure: state { state, turn, quick, back, fresh } (turn: its number, 1, 2, ...; back: a move taken back;
+// fresh: a new game), palette { palette }.
 // To the figure: take { cargo } (a tap; cargo null for the farmer alone), lost { state } (when it is plain that somebody
 // has been eaten).
 import cabbage from 'model:cabbage';
@@ -1342,7 +1344,7 @@ export default function createRiverScene(engine, init, made) {
   const pointer = { x: 1e9, z: 1e9 };
   const c = {};
   let palette = (init && init.palette) || {};
-  let state = (init && init.state) || 0;
+  let state = (init && init.at) || 0;
   let crossing = null;
   // What the reader has done while a crossing was still being played, a move made or taken back, { next, back }: each has its
   // turn when the one before it is over.
@@ -3167,6 +3169,19 @@ export default function createRiverScene(engine, init, made) {
   theme();
   rig();
   allowed();
+
+  // Made in a game that is lost (in the place of a scene that could not go on): what comes of it is still to be seen, or it
+  // is over, if the page has said so.
+  if (meals(state).length) {
+    serve(0);
+
+    if (engine.still || init.lost) {
+      meal.u = meal.plan.end;
+    }
+
+    meal.told = Boolean(init.lost);
+  }
+
   place();
 
   return {
@@ -3225,7 +3240,11 @@ export default function createRiverScene(engine, init, made) {
     message(message) {
       switch (message.type) {
         case 'state':
-          setState(message.state, message.quick, message.back, message.fresh);
+          // (What the page said before this scene was made, it was made with: init.turn.)
+          if (!(init && message.turn <= init.turn)) {
+            setState(message.state, message.quick, message.back, message.fresh);
+          }
+
           break;
         case 'palette':
           palette = message.palette || palette;

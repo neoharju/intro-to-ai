@@ -841,7 +841,7 @@
   }
 
   &:not(.is-current) {
-    color: var(--faint);
+    color: var(--muted);
   }
 }
 
@@ -1089,7 +1089,7 @@
 }
 
 .vz-table .is-muted td {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 // A table wider than a phone (the steps of the attention figure) scrolls sideways instead of being cut off, and
@@ -1142,7 +1142,7 @@
 
     &.is-muted {
       font-weight: 600;
-      fill: var(--faint);
+      fill: var(--muted);
     }
   }
 
@@ -1168,7 +1168,7 @@
     font-weight: 700;
     letter-spacing: .08em;
     text-anchor: start !important;
-    fill: var(--faint);
+    fill: var(--muted);
   }
 
   .ab-edge {
@@ -1323,7 +1323,7 @@
     }
 
     &.is-unknown {
-      fill: var(--faint);
+      fill: var(--muted);
     }
   }
 
@@ -1481,7 +1481,7 @@
     }
 
     &.is-masked {
-      fill: var(--faint);
+      fill: var(--muted);
     }
   }
 
@@ -1553,7 +1553,7 @@
     fill: var(--ink);
 
     &.is-masked {
-      fill: var(--faint);
+      fill: var(--muted);
     }
   }
 }
@@ -1677,7 +1677,7 @@
 
   &.is-excluded {
     .vz-bar__token, .vz-bar__value {
-      color: var(--faint);
+      color: var(--muted);
       font-weight: 500;
     }
   }

@@ -73,7 +73,7 @@
         "Overestimation"
       ],
       "answer": 0,
-      "explain": "An admissible heuristic never overestimates the cost that remains to the goal (the straight-line distance on a map is one), so A* cannot settle for a path more expensive than the best one. A heuristic that overestimates can make A* miss the best path."
+      "explain": "An admissible heuristic never overestimates the cost that remains to the goal (the straight-line distance on a map is one), so A* cannot settle for a path more expensive than the best one. A heuristic that overestimates can make A* miss the best path. There is some small print: a search that never returns to a node it has expanded, like the template of Week 1, also needs the heuristic to be consistent, which means that <span class=\"math\">h(n) \\le c(n, m) + h(m)</span> for every neighbour <span class=\"math\">m</span> of <span class=\"math\">n</span>. The straight-line distance is that too."
     },
     {
       "week": 1,
