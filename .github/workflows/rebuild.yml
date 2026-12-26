@@ -1,16 +1,17 @@
 # Dependabot changes the versions of the npm packages, but it cannot build the files that are made from them, which are
-# committed here too. On every branch that it pushes for npm, this workflow builds them, adds them in a commit of their
-# own and runs the checks of check.yml on that commit. The pull request shows the result as "Check". See
+# committed here too. The same goes for the course folder of the students (starter/, a project of uv), which is packed
+# into a zip. On every branch that it pushes for one of the two, this workflow builds these files, adds them in a commit
+# of their own and runs the checks of check.yml on that commit. The pull request shows the result as "Check". See
 # "Updates by Dependabot" in README.md.
 #
-# The packages are code from elsewhere. So the job that runs them (build) can only read the repository, and hands over
-# what has changed as a patch. The job that can write (commit) runs none of their code, and takes the patch only if it
-# changes nothing but files that the build writes.
+# The npm packages are code from elsewhere. So the job that runs them (build) can only read the repository, and hands
+# over what has changed as a patch. The job that can write (commit) runs none of their code, and takes the patch only if
+# it changes nothing but files that the build writes. (The Python packages of the course folder are not even installed.)
 name: Rebuild
 
 on:
   push:
-    branches: ['dependabot/npm_and_yarn/**']
+    branches: ['dependabot/npm_and_yarn/**', 'dependabot/uv/**']
 
 permissions:
   contents: read
