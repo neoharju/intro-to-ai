@@ -60,30 +60,26 @@ const restPoint = (b, p) => {
 
   return [b[0] * d[0] + b[4] * d[1] + b[8] * d[2], b[1] * d[0] + b[5] * d[1] + b[9] * d[2], b[2] * d[0] + b[6] * d[1] + b[10] * d[2]];
 };
+const point = (b, p) => [0, 4, 8].map(r => b[r] * p[0] + b[r + 1] * p[1] + b[r + 2] * p[2] + b[r + 3]);
 const restDirection = (b, d) => [b[0] * d[0] + b[4] * d[1] + b[8] * d[2], b[1] * d[0] + b[5] * d[1] + b[9] * d[2],
   b[2] * d[0] + b[6] * d[1] + b[10] * d[2]];
 
 // How much of its length an arm keeps back (metres).
 const SOFT = 0.03;
 
-// An arm that reaches: the upper arm and the forearm of `figure` (bones `upper`, `lower`, children of `parent`)
-// turned so that the point `grip` beyond the wrist (along the arm, at rest) comes to `target` (in the figure's
-// space), the elbow bending towards `pole` (a direction), the forearm rolled by `roll` (the palm turning down to an
-// oar's grip). `arm` is the arm at rest (characters.js: shoulder, elbow, wrist; `side` -1 mirrors it). Within its last
-// centimetres it reaches less and less far for what is further away, so that the elbow never snaps straight (`soft`: how
-// much so, 0 to 1); out of reach, the arm points at the target.
-export function reach(figure, { parent, upper, lower }, arm, side, target, pole, roll = 0, soft = 1) {
-  const flip = p => [p[0] * side, p[1], p[2]];
-  const S = flip(arm.shoulder);
-  const E = flip(arm.elbow);
-  const G = plus(flip(arm.wrist), scale(flip(arm.along), arm.grip));
-  const L1 = Math.hypot(...minus(E, S));
-  const L2 = Math.hypot(...minus(G, E));
-  const u0 = unit(minus(E, S));
-  const h0 = unit(cross(u0, [0, 0, 1]));
-  const frame = figure.bone(parent);
-  const q = restPoint(frame, target);
-  const p = restDirection(frame, pole);
+// A turn (a matrix, by less than half a circle), `share` (0 to 1) of it.
+const partOf = ([a, b, c, d, e, f, g, h, i], share) => {
+  const axis = [h - f, c - g, d - b];
+  const twice = Math.hypot(...axis);
+
+  return twice < 1e-6 ? [1, 0, 0, 0, 1, 0, 0, 0, 1] : axisAngle(scale(axis, 1 / twice), Math.atan2(twice, a + e + i - 1) * share);
+};
+
+// Two bones, L1 and L2 long, from S, whose end comes to q, bending towards p (a direction): the way the first runs, the
+// way the second runs, the axis about which it is turned against the first, and how far. Within the last centimetres they
+// reach less and less far for what is further away, so that the joint never snaps straight (`soft`: how much so, 0 to 1);
+// out of reach, they point at it.
+function jointed(S, L1, L2, q, p, soft) {
   const D = minus(q, S);
   const kept = Math.max(1e-4, SOFT * soft);
   const near = L1 + L2 - kept;
@@ -99,13 +95,110 @@ export function reach(figure, { parent, upper, lower }, arm, side, target, pole,
   bend = unit(bend);
 
   const alpha = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
-  const U = plus(scale(toward, Math.cos(alpha)), scale(bend, Math.sin(alpha)));
-  const F = unit(minus(plus(S, scale(toward, d)), plus(S, scale(U, L1))));
-  const H = unit(cross(bend, toward));
-  const phi = Math.acos(clamp(dot(U, F), -1, 1));
+  const first = plus(scale(toward, Math.cos(alpha)), scale(bend, Math.sin(alpha)));
+  const second = unit(minus(plus(S, scale(toward, d)), plus(S, scale(first, L1))));
 
-  figure.orient(upper, frames(u0, h0, U, H));
-  figure.orient(lower, multiply(axisAngle(h0, phi), axisAngle(u0, roll)));
+  return { first, second, axis: unit(cross(bend, toward)), angle: Math.acos(clamp(dot(first, second), -1, 1)) };
+}
+
+// An arm of `figure`, from the bone `parent` that it hangs from: its shoulder S and its wrist W at rest, how long its two
+// bones are, the way it runs, the axis of its elbow, the way the back of its hand faces (`arm`: characters.js; `side` -1
+// mirrors it); and as it is posed, `posed` (a point of one of its bones), its elbow, its wrist, and which way it is bent.
+function armOf(figure, { parent, upper, lower }, arm, side) {
+  const [S, E, W, runs, back] = [arm.shoulder, arm.elbow, arm.wrist, arm.along, arm.back].map(p => [p[0] * side, p[1], p[2]]);
+  const frame = Float64Array.from(figure.bone(parent));
+  const posed = (bone, p) => restPoint(frame, point(figure.bone(bone), p));
+  const [elbow, wrist] = [posed(upper, E), posed(lower, W)];
+  const line = unit(minus(wrist, S));
+  const off = minus(elbow, S);
+
+  return {
+    S, W, runs, back, frame, posed, elbow, wrist,
+    lengths: [Math.hypot(...minus(E, S)), Math.hypot(...minus(W, E))],
+    hinge: unit(cross(runs, [0, 0, 1])),
+    bent: unit(minus(off, scale(line, dot(off, line)))),
+  };
+}
+
+// How the forearm and the hand of such an arm turn (its two bones as in jointed), for the fingers to run along `fingers`
+// and the back of the hand to face `out`: the forearm about itself (an angle), as a man turns his hand over, and the
+// wrist for the rest (a matrix).
+function turnsOf({ runs, hinge, back }, limb, fingers, out) {
+  const straight = multiply(frames(runs, hinge, limb.first, limb.axis), axisAngle(hinge, limb.angle));
+  const faces = [0, 3, 6].map(r => straight[r] * back[0] + straight[r + 1] * back[1] + straight[r + 2] * back[2]);
+  const roll = Math.atan2(dot(cross(faces, out), limb.second), dot(faces, out));
+  const [a, b, c, d, e, f, g, h, i] = multiply(straight, axisAngle(runs, roll));
+
+  return { roll, wrist: multiply([a, d, g, b, e, h, c, f, i], frames(runs, back, fingers, out)) };
+}
+
+const turnArm = (figure, { upper, lower, hand }, { runs, hinge }, limb, roll, wrist) => {
+  figure.orient(upper, frames(runs, hinge, limb.first, limb.axis));
+  figure.orient(lower, multiply(axisAngle(hinge, limb.angle), axisAngle(runs, roll)));
+  figure.orient(hand, wrist);
+};
+
+// How far a wrist bends sideways (radians): towards the little finger, and towards the thumb.
+const WRIST = { little: 0.55, thumb: 0.3 };
+
+// A hand on a bar (the grip of an oar): the arm of `figure` (its bones: `parent`, `upper`, `lower`, `hand`) brought from
+// where it is posed, `much` (0 to 1) of the way, to where the hand lies round the bar, the elbow towards `pole` (a
+// direction): `at`, a point of the bar, in the middle of the hand, and `along`, the way it runs, to the side of the thumb
+// (all in the figure's space). `arm.held`: where the bar lies in the closed hand, `beyond` the wrist, `out` from it, and
+// `askew`, the angle at which it crosses it. The hand is square to the bar but for that, if the wrist can bend so far
+// from the way the forearm comes; if it cannot, the bar lies more askew.
+export function hold(figure, bones, arm, side, { at, along }, pole, much) {
+  const limb = armOf(figure, bones, arm, side);
+  const { S, W, frame, posed, elbow, wrist, lengths, bent } = limb;
+  const thumb = minus(posed(bones.lower, plus(W, [0, 0, 1])), wrist);
+  const bar = restPoint(frame, at);
+  const run = unit(plus(scale(thumb, 1 - much), scale(restDirection(frame, along), much)));
+  const bend = plus(scale(bent, 1 - much), scale(restDirection(frame, pole), much));
+  let way = { second: unit(minus(wrist, elbow)) };
+  let fingers;
+  let out;
+
+  // (Where the wrist is depends on how the hand lies, and that on where the forearm comes from: found in a few steps,
+  // each of them halfway from the last, or they would swing to and fro where the forearm runs along the bar.)
+  let from = way.second;
+
+  for (let i = 0; i < 12; i++) {
+    from = unit(plus(from, way.second));
+
+    const lean = dot(from, run);
+    const square = unit(minus(from, scale(run, lean)));
+    const angle = clamp(arm.held.askew * much, Math.asin(clamp(lean, -1, 1)) - WRIST.little, Math.asin(clamp(lean, -1, 1)) + WRIST.thumb);
+
+    fingers = plus(scale(square, Math.cos(angle)), scale(run, Math.sin(angle)));
+    out = scale(cross(run, square), side);
+
+    const there = minus(bar, plus(scale(fingers, arm.held.beyond), scale(out, arm.held.out)));
+
+    way = jointed(S, ...lengths, plus(wrist, scale(minus(there, wrist), much)), bend, much);
+  }
+
+  const { roll, wrist: turned } = turnsOf(limb, way, fingers, out);
+
+  turnArm(figure, bones, limb, way, roll, turned);
+}
+
+// A hand laid on something: the arm of `figure` (as in hold) brought from where it is posed, `much` (0 to 1) of the way,
+// to where its palm lies on the point `at`, its fingers run along `fingers` and its back faces `out`, the elbow towards
+// `pole` (all in the figure's space); on its way there it goes round by `by` (metres). `arm.palm`: where the inside of
+// the hand is, `beyond` the wrist and `out` from it.
+export function lay(figure, bones, arm, side, { at, fingers, out }, pole, much, by = [0, 0, 0]) {
+  const limb = armOf(figure, bones, arm, side);
+  const { S, frame, wrist, lengths, bent } = limb;
+  const ahead = unit(restDirection(frame, fingers));
+  const facing = restDirection(frame, out);
+  const back = unit(minus(facing, scale(ahead, dot(facing, ahead))));
+  const towards = restDirection(frame, pole);
+  const there = minus(restPoint(frame, at), plus(scale(ahead, arm.palm.beyond), scale(back, arm.palm.out)));
+  const { roll, wrist: turned } = turnsOf(limb, jointed(S, ...lengths, there, towards, 1), ahead, back);
+  // (On the way the forearm and the wrist have turned as far as the hand has come.)
+  const place = plus(plus(wrist, scale(minus(there, wrist), much)), restDirection(frame, by));
+
+  turnArm(figure, bones, limb, jointed(S, ...lengths, place, plus(scale(bent, 1 - much), scale(towards, much)), much), roll * much, partOf(turned, much));
 }
 
 // A neck and a head bent so that the mouth comes to (y, z) from the root of the neck (the body's frame; z forward), the

@@ -60,6 +60,8 @@ export const details = parts => merge(parts.map(([geometry, transform, [bone, ma
 
 // How an eye's opening closes towards its corners: its height at a share c of the reach is 1 - c ** ALMOND.
 export const ALMOND = 1.8;
+// The same with the highest point off the middle, as people's eyes have it: c is negative towards the inner corner.
+export const almond = (c, skew = 0) => (1 - Math.min(1, Math.abs(c)) ** ALMOND) * (1 + skew * c);
 
 // The axes of an eye: where it looks (unit), along the opening to its outer corner (raised by `slant`), and across it,
 // upwards.
@@ -109,10 +111,13 @@ export function eyeball(at, radius, axis, side, slant, bone, material) {
 // The lids round an eye, as a ring: from the edge of the opening, wet against the ball, over the rim and out into the
 // face. The opening is an almond: `outer` and `inner` its reach to the two corners (the inner one long: the tear duct),
 // `upper` and `lower` its height above and below the middle; `rows` the ring's profile, each [how far out from the edge,
-// how far off the ball, its material] (where the material changes the row is given twice, once in each). `lay`, if given,
-// is lay(point, row): where a point of that row (counted from the edge) goes, to run the lids out into the face.
-export function eyelids(at, radius, axis, side, slant, { outer, inner, upper, lower, rows }, bone, lay = null) {
-  const N = 48;
+// how far off the ball, its material] (where the material changes the row is given twice, once in each). If given: `skew`,
+// how much further each lid (the upper, the lower) reaches beside the middle than at it (almond); `floor(c)`, how far
+// forward the rim lies at least at a share c of its reach (squared, in radii: the inner corner, the tear duct, lies forward
+// on the side of the nose, the outer one runs back into the face); `around`, how many pieces go round. `lay`, if given, is
+// lay(point, row): where a point of that row (counted from the edge) goes, to run the lids out into the face.
+export function eyelids(at, radius, axis, side, slant, { outer, inner, upper, lower, rows, skew = [0, 0], floor = c => (c < 0 ? 0.3 : 0.02), around = 48 }, bone, lay = null) {
+  const N = around;
   const [a, e, f] = eyeAxes(axis, side, slant);
   const positions = [];
   const normals = new Float32Array((N + 1) * rows.length * 3);
@@ -122,15 +127,14 @@ export function eyelids(at, radius, axis, side, slant, { outer, inner, upper, lo
     const c = Math.cos((i / N) * 2 * Math.PI);
     const s = Math.sin((i / N) * 2 * Math.PI);
     const x = c > 0 ? outer * c : inner * c;
-    const y = (s > 0 ? upper : -lower) * (1 - Math.abs(c) ** ALMOND);
+    const y = s > 0 ? upper * almond(c, skew[0]) : -lower * almond(c, skew[1]);
     const n = [x / (outer * inner), y / (upper * lower) + s * 1e-3];
     const l = Math.hypot(...n) || 1;
 
     rows.forEach(([out, off], row) => {
       const px = x + (n[0] / l) * out;
       const py = y + (n[1] / l) * out;
-      // (The inner corner, the tear duct, lies forward on the side of the nose; the outer one runs back into the face.)
-      const pz = Math.sqrt(Math.max(radius * radius - px * px - py * py, radius * radius * (px < 0 ? 0.3 : 0.02))) + off;
+      const pz = Math.sqrt(Math.max(radius * radius - px * px - py * py, radius * radius * floor(px / (px < 0 ? inner : outer)))) + off;
       const p = [at[0] + e[0] * px + f[0] * py + a[0] * pz, at[1] + e[1] * px + f[1] * py + a[1] * pz, at[2] + e[2] * px + f[2] * py + a[2] * pz];
 
       positions.push(...(lay ? lay(p, row) : p));

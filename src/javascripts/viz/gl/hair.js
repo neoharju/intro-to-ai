@@ -15,16 +15,18 @@
 // How a coat looks is one function of the place on the skin, its style: style(point, normal, bone, material), all at
 // rest, returns null where nothing grows, or { density (wisps there compared with elsewhere), under (the share of them
 // that is undercoat), length, width, lift (how far it stands off the skin, of its length), hang, stray (how far locks
-// turn from the flow), clump (how strongly they gather), flow (the way it lies, a unit vector along the skin), light and
-// dark (the linear colours of its palest and darkest hair), mean (where between them the coat is, on average, in steps of
-// brightness), plain (whether each hair is of one colour from its root to its tip), deep (how dark the depth is), skin (the
-// colour beneath, and a fourth number for the skin's own shader) }. A mesh that brings how open its vertices are to the
-// light (`open`, occlusion.js) has a coat that is shaded in its creases.
+// turn from the flow), clump (how strongly they gather), bend (how far a wisp may bend aside, 0.3 if not given), flow (the
+// way it lies, a unit vector along the skin), light and dark (the linear colours of its palest and darkest hair), mean
+// (where between them the coat is, on average, in steps of brightness), plain (whether each hair is of one colour from its
+// root to its tip), mixed (if given, each hair is either `dark` or `light` for its whole length, and so many of them, 0 to
+// 1, are light: hair that turns grey), deep (how dark the depth is), skin (the colour beneath, and a fourth number for the
+// skin's own shader) }. A mesh that brings how open its vertices are to the light (`open`, occlusion.js) has a coat that is
+// shaded in its creases.
 //
 // Two things are worked out when the site is built (scripts/models.mjs), on the mesh as it was sculpted: what lies beneath
 // the coat (dye) and how much of it grows round each vertex (thickness). The wisps themselves, too many to send, are planted
 // here (growCoat), and only as many of them as show: the others when the reader comes closer.
-import { RIG } from './figures';
+import { RIG, setRig } from './figures';
 import { createBuffer, createMesh, drawMesh } from './gpu';
 import { bounced } from './occlusion';
 
@@ -69,9 +71,9 @@ void main() {
   int first = bones & 15;
   int second = bones >> 4;
 
-  p = mix(bone(first, vec4(p, 1.0)), bone(second, vec4(p, 1.0)), aDark.w) * uScale.xyz;
-  run = mix(bone(first, vec4(run, 0.0)), bone(second, vec4(run, 0.0)), aDark.w);
-  n = mix(bone(first, vec4(n, 0.0)), bone(second, vec4(n, 0.0)), aDark.w);
+  p = carried(first, second, aDark.w, vec4(p, 1.0)) * uScale.xyz;
+  run = carried(first, second, aDark.w, vec4(run, 0.0));
+  n = carried(first, second, aDark.w, vec4(n, 0.0));
 
   vec3 world = uPlace.xyz + orient(p);
 
@@ -154,6 +156,14 @@ void main() {
   float band = smoothstep(0.05, 0.3, t + (one - 0.5) * 0.2 * (1.0 - far));
   float turn = 0.08 + 0.95 * vSeed.z + (two - 0.5) * 0.26 * (1.0 - far);
   float tone = mix(vSeed.w, 1.0 - smoothstep(turn - 0.09, turn + 0.09, t), band);
+  float whole = clamp(0.95 * vSeed.z, 0.0, 1.0);
+
+  // (Hair of two colours: which of them this one has, for its whole length.)
+  if (vSeed.z > 1.01) {
+    whole = vSeed.z - 64.0 / 63.0;
+    tone = mix(step(fract(two * 7.31 + one), whole), whole, far);
+  }
+
   vec3 v = normalize(uCamera.xyz - vWorld);
   vec3 n = normalize(vNormal + vAcross * mix((two - 0.5) * 0.7, vAt.x * 0.45, far) + v * 0.1);
   // It is darker in the depth of the coat, and between one hair and the next.
@@ -162,8 +172,6 @@ void main() {
 
   // From afar a pixel sees many hairs, and a wisp no wider than a pixel cannot show its own bands: it would be a speck.
   // The finer it is, the nearer it comes to what it is on the whole.
-  float whole = clamp(0.95 * vSeed.z, 0.0, 1.0);
-
   albedo = mix(mix(vDark, vLight, whole), albedo, clamp(vWidth * 0.4 - 0.2, 0.0, 1.0)) * uDim;
   float shadow = shadowAt(vWorld, n);
   vec3 sun = uLightColor.rgb * uLightDir.w;
@@ -467,7 +475,7 @@ export function* growCoat(mesh, style, count, seed = 1, begun = 0) {
     let { light, dark, lift } = s;
     let width = s.width * (0.75 + 0.5 * own(2));
     let chance = own(3);
-    let curl = 0.3 * (own(4) - 0.5);
+    let curl = (s.bend ?? 0.3) * (own(4) - 0.5);
 
     if (best) {
       // Towards the tip of the lock; the nearer to its edge, the lower and the dimmer.
@@ -490,7 +498,13 @@ export function* growCoat(mesh, style, count, seed = 1, begun = 0) {
     // How late it turns dark, of 0 to 1, so that the coat's mean is the style's.
     let turn = chance ** (1 / mean - 1);
 
-    if (under) {
+    if (s.mixed !== undefined) {
+      // (The dark ones differ a little from wisp to wisp, and so does how many are light. More than 1 says that it is of
+      // two colours.)
+      dark = dark.map(v => v * (0.65 + 0.7 * chance) * (under ? 0.8 : 1));
+      turn = 64 / 63 + Math.min(1, Math.max(0, s.mixed + (s.mixed && 0.5 * (own(8) - 0.5))));
+      length *= under ? 0.75 : 1;
+    } else if (under) {
       const middle = light.map((v, k) => (s.plain ? 0.93 : 0.62) * dark[k] ** (1 - mean) * v ** mean);
 
       light = middle;
@@ -505,13 +519,13 @@ export function* growCoat(mesh, style, count, seed = 1, begun = 0) {
         light = light.map((v, k) => dark[k] ** (1 - turn) * v ** turn);
         dark = light;
       }
+    }
 
-      if (own(5) < 0.07) {
+    if (!under && own(5) < 0.07) {
         // A few single hairs stand out of the coat.
-        length *= 1.3;
-        lift *= 1.7;
-        width *= 0.55;
-      }
+      length *= 1.3;
+      lift *= 1.7;
+      width *= 0.55;
     }
 
     data.set([...place, length, ...out, width, ...run, own(6), ...light, bones, ...dark, weight,
@@ -621,11 +635,12 @@ export function createHair(engine, coat, full = coat.count) {
         program: engine.program({ vertex: VERTEX, fragment: FRAGMENT }),
       };
     },
-    draw(pass, { place, scale, tilt, matrices, tint, flash, glow, rim }) {
+    draw(pass, { rig, tint, flash, glow, rim }) {
       const { program, uniforms: u } = gpu.program.color;
       // How large a metre of it is on the screen, in pixels: from afar a part of the wisps, each wider, is the same coat
       // (and a third of that is coat enough for a reflection).
       const { eye, projection } = engine.camera;
+      const { place, scale } = rig;
       const metre = (engine.renderHeight * 0.5 * projection[5] * scale[0]) / Math.max(0.1, Math.hypot(eye[0] - place[0], eye[1] - place[1], eye[2] - place[2]));
       const reflection = pass === 'reflection';
       const share = Math.min(1, Math.max(LEAST, metre / 850)) * (reflection ? 0.34 : 1);
@@ -638,10 +653,7 @@ export function createHair(engine, coat, full = coat.count) {
       const far = metre < 150 || reflection;
 
       gl.useProgram(program);
-      gl.uniform4fv(u.uPlace, place);
-      gl.uniform4fv(u.uScale, scale);
-      gl.uniform2fv(u.uTilt, tilt);
-      gl.uniform4fv(u.uBones, matrices);
+      setRig(gl, u, rig);
       gl.uniform3fv(u.uTint, tint);
       gl.uniform1f(u.uFlash, flash);
       gl.uniform1f(u.uGlow, glow);

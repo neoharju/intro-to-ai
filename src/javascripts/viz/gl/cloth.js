@@ -209,6 +209,20 @@ export function clip(mesh, inside) {
   return trim(whole, () => true);
 }
 
+// The points along the open edges of a mesh that pass `keep`, in no order.
+export function rim({ positions: p, indices }, keep) {
+  const edges = edgesOf(indices, p.length / 3);
+  const found = new Set();
+
+  for (let e = 0; e < edges.count; e++) {
+    if (edges.across[e * 2 + 1] < 0) {
+      found.add(edges.ends[e * 2]).add(edges.ends[e * 2 + 1]);
+    }
+  }
+
+  return Array.from(found, v => Array.from(p.subarray(v * 3, v * 3 + 3))).filter(keep);
+}
+
 // The mesh with its edges turned in, so that the cloth has a thickness: a strip as deep as the vector `turn(point, normal,
 // back)`, `back` the way along the cloth, away from its edge.
 export function hem(mesh, turn) {
@@ -245,7 +259,8 @@ export function hem(mesh, turn) {
     }
   }
 
-  const made = { ...mesh, indices: indexed(more, count + inner.size) };
+  // (`outer`: how many vertices and corners it has without the strips.)
+  const made = { ...mesh, indices: indexed(more, count + inner.size), outer: [count, indices.length] };
 
   partsOf(mesh).forEach(([name, width]) => {
     const data = new Float32Array((count + inner.size) * width);
@@ -266,6 +281,14 @@ export function hem(mesh, turn) {
   });
 
   return made;
+}
+
+// The other side of a cloth that has been hemmed, for where it is seen from behind: `deep` metres below it, facing back.
+export function lining(mesh, deep) {
+  const [count, corners] = mesh.outer;
+  const { positions, normals, ...rest } = Object.fromEntries(partsOf(mesh).map(([name, width]) => [name, mesh[name].slice(0, count * width)]));
+
+  return { ...rest, positions: positions.map((v, i) => v - normals[i] * deep), normals: normals.map(v => -v), indices: mesh.indices.slice(0, corners).reverse() };
 }
 
 // The normals of a mesh, from its triangles.
