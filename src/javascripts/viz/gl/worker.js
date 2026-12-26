@@ -8,12 +8,15 @@
 //
 // The scene of each figure is a module of its own (scenes/*.js), loaded when its figure is built. Messages:
 //
-//   to here:   create { id, canvas, scene, width, height, ratio, colors, dark, still, font, init, debug },
+//   to here:   prepare { scene, font } (a figure will need them: the reader is not near it yet),
+//              create { id, canvas, scene, width, height, ratio, colors, dark, still, font, init, debug, software },
 //              resize { id, width, height, ratio }, visible { id, visible }, theme { id, colors, dark },
 //              motion { id, still }, input { id, kind, x, y, ... }, scene { id, message }, debug { id, action },
 //              dispose { id }
-//   from here: ready { id } (the first frame is drawn), fail { id, reason } (no WebGL 2 here, or it broke: the
-//              page falls back), scene { id, message } (the figure's read-outs), debug { id, report }
+//   from here: ready { id } (the first frame is drawn), lost { id } (its context was lost, and with it the picture:
+//              the next one comes with another ready), fail { id, reason, state } (no WebGL 2 here, or it broke: the
+//              page falls back, with what the scene had reached), scene { id, message } (the figure's read-outs),
+//              debug { id, report }
 import { createEngine } from './engine';
 import { createAtlas } from './text';
 
@@ -79,23 +82,41 @@ export function createRuntime(post) {
     return engine;
   }
 
-  // A figure that cannot go on here: the page falls back (to the page's own thread, or to the 2D drawing).
+  // A figure that cannot go on here: the page falls back (to the page's own thread, or to the 2D drawing), and goes on
+  // there from what the scene had reached.
   function fail(id, reason, error) {
     const engine = remove(id);
+    let state = null;
+
+    // It has failed already, or the page has left it.
+    if (!engine) {
+      return;
+    }
 
     if (error) {
       console.warn(`3D figure: ${error.message}`);
     }
 
-    if (engine) {
-      try {
-        engine.dispose();
-      } catch (ignored) {
-        // The context is gone already.
-      }
+    try {
+      state = engine.state();
+    } catch (ignored) {
+      // The scene broke halfway through something: what takes over starts anew.
     }
 
-    post({ type: 'fail', id, reason });
+    try {
+      engine.dispose();
+    } catch (ignored) {
+      // The context is gone already.
+    }
+
+    post({ type: 'fail', id, reason, state });
+  }
+
+  // What a figure needs besides its canvas: its scene's module, and the glyph atlas that all of them share.
+  function load({ scene, font }) {
+    atlas = atlas || createAtlas(font);
+
+    return Promise.all([SCENES[scene](), atlas]);
   }
 
   async function create(message) {
@@ -103,7 +124,7 @@ export function createRuntime(post) {
     let engine = null;
 
     try {
-      engine = createEngine(message.canvas, { ...message, schedule }, post);
+      engine = createEngine(message.canvas, { ...message, schedule, fail: (reason, error) => fail(id, reason, error) }, post);
     } catch (error) {
       engine = null;
     }
@@ -116,14 +137,12 @@ export function createRuntime(post) {
     engine.id = id;
     engines.set(id, engine);
     list.push(engine);
-    atlas = atlas || createAtlas(message.font);
 
     try {
-      const [module, glyphs] = await Promise.all([SCENES[message.scene](), atlas]);
+      const [module, glyphs] = await load(message);
 
       if (engines.get(id) === engine) {
-        engine.start(module, glyphs, message.init);
-        schedule();
+        await engine.start(module, glyphs, message.init);
       }
     } catch (error) {
       fail(id, 'error', error);
@@ -131,6 +150,12 @@ export function createRuntime(post) {
   }
 
   return function receive(message) {
+    if (message.type === 'prepare') {
+      // (Whatever does not load here shows when the figure is made.)
+      load(message).catch(() => {});
+      return;
+    }
+
     if (message.type === 'create') {
       create(message);
       return;

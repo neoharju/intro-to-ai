@@ -13,7 +13,8 @@ const RANGE = 1.15;
 
 export default function mountMlp(figure) {
   const { body } = frame(figure, 'Training a small neural network');
-  // The 2D drawing's own training; in 3D the scene trains its copy and sends its numbers.
+  // The 2D drawing's training. In 3D the scene trains, and this one only keeps what the controls are set to; if the
+  // scene fails, it goes on with the scene's network.
   const trainer = createTrainer();
   const history = { xs: [], ys: [] };
   let showUnits = false;
@@ -30,16 +31,16 @@ export default function mountMlp(figure) {
     label: 'Line chart of the training loss against the number of epochs.',
   });
   const loop = proxyLoop();
-  const config = () => ({ kind: trainer.kind, hidden: trainer.hidden, activation: trainer.activation });
+  const config = () => ({ kind: trainer.kind, hidden: trainer.hidden, activation: trainer.activation, seed: trainer.seed });
 
-  // A new network: in the scene, or here.
+  // A new network for the controls: in the scene, or here.
   function restart() {
     loop.stop();
 
     if (scene) {
       scene.send({ type: 'config', ...config() });
     } else {
-      trainer.reset();
+      trainer.setData(trainer.kind);
       draw();
     }
   }
@@ -64,15 +65,7 @@ export default function mountMlp(figure) {
           { value: 'xor', label: 'XOR' },
           { value: 'circle', label: 'Circle' },
           { value: 'moons', label: 'Two moons' },
-        ], trainer.kind, value => {
-          if (scene) {
-            trainer.kind = value;
-          } else {
-            trainer.setData(value);
-          }
-
-          restart();
-        }, 'Data set')),
+        ], trainer.kind, value => { trainer.kind = value; restart(); }, 'Data set')),
       hiddenControl.node,
       segmented([
         { value: 'relu', label: 'ReLU' },
@@ -83,17 +76,7 @@ export default function mountMlp(figure) {
     el('div', { class: 'vz-controls' },
       el('div', { class: 'vz-group' },
         playButton(loop, { play: 'Train', pause: 'Pause' }),
-        button('New initial weights', () => {
-          loop.stop();
-          trainer.seed += 1;
-
-          if (scene) {
-            scene.send({ type: 'reseed' });
-          } else {
-            trainer.reset();
-            draw();
-          }
-        })),
+        button('New initial weights', () => { trainer.seed += 1; restart(); })),
       checkbox('Show the line of each hidden unit', showUnits, value => {
         showUnits = value;
 
@@ -140,8 +123,14 @@ export default function mountMlp(figure) {
 
   const shade = document.createElement('canvas');
 
-  function flat() {
+  // With the network that the scene had trained, if there was a scene (state), or a new one for the controls.
+  function flat(state) {
     scene = null;
+
+    if (!trainer.resume(state)) {
+      trainer.setData(trainer.kind);
+    }
+
     stage.replaceChildren();
     layout.replaceChildren(el('div', { class: 'vz-split' },
       el('div', {}, stage,
@@ -259,7 +248,7 @@ export default function mountMlp(figure) {
     aspect: 0.62,
     minHeight: 260,
     maxHeight: 500,
-    init: { config: config(), running: false },
+    init: () => ({ config: config(), units: showUnits, running: loop.isRunning() }),
     onMessage: receive,
     onFallback: flat,
   });

@@ -1,4 +1,4 @@
-import{p as f,r as m,s as d}from"./chunk-UVTULBTX.js";var s=12,F=`
+import{q as m,r as f,t as d,u as w}from"./chunk-ORAVNI2I.js";var s=12,N=`
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 3) in vec4 aPlace;
@@ -26,7 +26,7 @@ void main() {
   gl_Position = uViewProj * vec4(world, 1.0);
 #endif
 }
-`,G=`
+`,W=`
 in vec3 vWorld;
 in vec3 vNormal;
 flat in vec4 vColor;
@@ -55,4 +55,4 @@ void main() {
   color += uRim * pow(1.0 - max(dot(n, v), 0.0), 3.0);
   writeColor(color, 1.0);
 }
-`;function W(u,w,h){let{gl:e}=u,o=new Float32Array(h*s),n=new Float32Array(3),t=null,c=!1,i={data:o,count:0,rim:n,set(r,v,l,g,p,R,y,A,P,z,C,b,x){let a=r*s;o[a]=v,o[a+1]=l,o[a+2]=g,o[a+3]=p,o[a+4]=R,o[a+5]=y,o[a+6]=A,o[a+7]=P,o[a+8]=z,o[a+9]=C,o[a+10]=b,o[a+11]=x,c=!1},gpu(){let r=f(e,e.ARRAY_BUFFER,o.byteLength,e.DYNAMIC_DRAW);t={buffer:r,mesh:m(e,w,{buffer:r,stride:s*4,attributes:[{location:3,size:4,offset:0},{location:4,size:4,offset:16},{location:5,size:4,offset:32}]}),program:u.program({vertex:F,fragment:G,shadow:!0})},c=!1},draw(r,v=0){if(!i.count)return;c||(e.bindBuffer(e.ARRAY_BUFFER,t.buffer),e.bufferSubData(e.ARRAY_BUFFER,0,o,0,i.count*s),c=!0);let l=r==="shadow"?t.program.shadow:t.program.color;e.useProgram(l.program),r!=="shadow"&&(e.uniform1f(l.uniforms.uGhost,v),e.uniform3f(l.uniforms.uRim,n[0],n[1],n[2])),d(e,t.mesh,i.count)}};return i}export{W as a};
+`;function S(u,h,p){let{gl:r}=u,o=new Float32Array(p*s),c=new Float32Array(3),l=null,i=0,t={data:o,count:0,rim:c,set(a,v,n,g,y,P,z,C,x,A,R,G,b){let e=a*s;o[e]=v,o[e+1]=n,o[e+2]=g,o[e+3]=y,o[e+4]=P,o[e+5]=z,o[e+6]=C,o[e+7]=x,o[e+8]=A,o[e+9]=R,o[e+10]=G,o[e+11]=b,i=0},gpu(){let a=m(r,r.ARRAY_BUFFER,o.byteLength,r.DYNAMIC_DRAW);l={buffer:a,mesh:d(r,h,{buffer:a,stride:s*4,attributes:[{location:3,size:4,offset:0},{location:4,size:4,offset:16},{location:5,size:4,offset:32}]}),program:u.program({vertex:N,fragment:W,shadow:!0})},i=0},draw(a,v=0){if(!t.count)return;i<t.count&&(f(r,l.buffer,o,t.count*s),i=t.count);let n=a==="shadow"?l.program.shadow:l.program.color;r.useProgram(n.program),a!=="shadow"&&(r.uniform1f(n.uniforms.uGhost,v),r.uniform3f(n.uniforms.uRim,c[0],c[1],c[2])),w(r,l.mesh,t.count)}};return t}export{S as a};

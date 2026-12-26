@@ -1,20 +1,17 @@
 // Reynolds' boids in three dimensions, for the 3D flock of Week 6 (simulated in the worker of the 3D figures,
-// viz/gl/scenes/boids.js). The rules and their constants are those of the 2D figure (boids.js): each boid steers
-// by separation, alignment and cohesion with the neighbours within its view radius, at a speed between MIN_SPEED
-// and MAX_SPEED, one step every 1/60 s. Two things differ, both for the third dimension: the space is a box that
-// the boids turn back from near its walls (a wrap-around space looks like teleporting in 3D), and a boid looks at
-// no more than NEIGHBOURS neighbours, so that a flock squeezed into a ball (separation at 0) cannot make a step
-// cost the square of the number of boids.
+// viz/gl/scenes/boids.js). The rules are those of the 2D figure (boids.js), with the same constants (boids-rules.js):
+// each boid steers by separation, alignment and cohesion with the neighbours within its view radius, at a speed between
+// MIN_SPEED and MAX_SPEED, one step every 1/60 s. Two things differ, both for the third dimension: the space is a box
+// that the boids turn back from near its walls (a wrap-around space looks like teleporting in 3D), and a boid looks at
+// no more than NEIGHBOURS neighbours, so that a flock squeezed into a ball (separation at 0) cannot make a step cost
+// the square of the number of boids.
 //
 // Thousands of boids cannot all compare themselves with each other 60 times a second, so they are sorted into a
 // grid of cells as wide as the view radius (a counting sort, every step): a boid's neighbours are in its own cell
 // and the 26 around it. Everything is in typed arrays allocated once; a step allocates nothing.
+import { MAX_FORCE, MAX_SPEED, MIN_SPEED, SEPARATION_RADIUS } from './boids-rules';
 import { createRandom } from './random';
 
-const MAX_SPEED = 2.2;
-const MIN_SPEED = 0.9;
-const MAX_FORCE = 0.06;
-const SEPARATION_RADIUS = 18;
 const NEIGHBOURS = 32;
 // How far inside the walls the boids start to turn back, and how hard.
 const MARGIN = 60;

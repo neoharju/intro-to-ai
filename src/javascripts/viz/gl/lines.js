@@ -2,7 +2,7 @@
 // that the vertex shader turns to face the screen, drawn in one instanced call (WebGL's own lines are one device
 // pixel wide and not antialiased). For frames, axes and guides; 12 floats a segment: its two ends, its width, and a
 // linear colour with its opacity.
-import { createBuffer, createVertexArray } from './gpu';
+import { createBuffer, createVertexArray, upload } from './gpu';
 
 const LINE_FLOATS = 12;
 
@@ -40,7 +40,8 @@ export function createLines(engine, capacity) {
   const { gl } = engine;
   const data = new Float32Array(capacity * LINE_FLOATS);
   let gpu = null;
-  let uploaded = false;
+  // How many segments the GPU has as they are now.
+  let uploaded = 0;
 
   const lines = {
     data,
@@ -52,7 +53,7 @@ export function createLines(engine, capacity) {
       data[o] = x0; data[o + 1] = y0; data[o + 2] = z0; data[o + 3] = width / 2;
       data[o + 4] = x1; data[o + 5] = y1; data[o + 6] = z1; data[o + 7] = 0;
       data[o + 8] = r; data[o + 9] = g; data[o + 10] = b; data[o + 11] = a;
-      uploaded = false;
+      uploaded = 0;
     },
     gpu() {
       const buffer = createBuffer(gl, gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
@@ -64,7 +65,7 @@ export function createLines(engine, capacity) {
         }))),
         program: engine.program({ vertex: VERTEX, fragment: FRAGMENT }),
       };
-      uploaded = false;
+      uploaded = 0;
     },
     // Draws the lines blended over the scene (depth-tested, not written).
     draw() {
@@ -72,10 +73,9 @@ export function createLines(engine, capacity) {
         return;
       }
 
-      if (!uploaded) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, lines.count * LINE_FLOATS);
-        uploaded = true;
+      if (uploaded < lines.count) {
+        upload(gl, gpu.buffer, data, lines.count * LINE_FLOATS);
+        uploaded = lines.count;
       }
 
       const entry = gpu.program.color;

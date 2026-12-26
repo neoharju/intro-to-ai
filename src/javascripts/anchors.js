@@ -1,43 +1,8 @@
-// Stable anchors for the sections and the exercises of a page, made from their text: the same heading
-// gets the same anchor on every visit, and a link from another page (a search result, for example) can
-// name a section before that page has run its scripts. The search computes the anchors of the pages it
-// reads with this same function, so the two always agree.
+// The anchors of a page (anchor-ids.js) in the page itself: it gives them to its sections and exercises, and goes to the one
+// that an address, a link or a search result names.
+import { anchors } from './anchor-ids.js';
 import { isOpen, setOpen } from './collapse';
-import { kebabCase } from 'lodash-es';
-
 import { navOffset, prepareJump, scrollToId } from './utils';
-
-function claim(base, taken) {
-  let id = base;
-
-  for (let n = 2; taken.has(id); n++) {
-    id = `${base}-${n}`;
-  }
-
-  taken.add(id);
-
-  return id;
-}
-
-// { sections: [{ node, id }], exercises: [{ node, id }] } in the order of the page. A heading that has an
-// id in the page keeps it: other pages link to such ids (../week4/#optimization). Only the ids written in
-// the page count as taken, so a page parsed from its HTML gets the same anchors as the page in the browser.
-export function anchors(doc) {
-  const taken = new Set([...doc.querySelectorAll('[id]')].map(node => node.id));
-
-  const sections = [...doc.querySelectorAll('.material-heading')].map(node => ({
-    node,
-    id: node.id || claim(kebabCase(node.textContent) || 'section', taken),
-  }));
-
-  const exercises = [...doc.querySelectorAll('.exercise')].map(node => {
-    const heading = node.querySelector('.exercise__heading');
-
-    return { node, id: claim(`exercise-${kebabCase(heading ? heading.textContent : '') || 'item'}`, taken) };
-  });
-
-  return { sections, exercises };
-}
 
 // Gives the sections their ids and the exercises theirs (read by exercises.js). Runs before the other
 // modules, while the page still has only the ids of its HTML.

@@ -10,7 +10,8 @@ import {
 } from './boltzmann-core';
 import { overlayLabel, perFrame, placeTip, remoteLoop, stageCanvas, startRenderer } from './offscreen';
 import {
-  COLORS, button, el, fmt, frame, legend, playButton, pointerPosition, prefersReducedMotion, slider, stat, withAlpha,
+  COLORS, button, el, fmt, frame, legend, onReducedMotion, playButton, pointerPosition, prefersReducedMotion, slider,
+  stat, withAlpha,
 } from './lib';
 
 // The slider moves in STEPS steps from β = 10 to β = 0.01, evenly on a logarithmic scale.
@@ -23,7 +24,6 @@ const formatKl = kl => (kl < 0.0995 ? fmt(kl, 3) : kl < 9.95 ? fmt(kl, 2) : fmt(
 
 export default function mountBoltzmann(figure) {
   const { body } = frame(figure, 'The leash, computed exactly');
-  const reduced = prefersReducedMotion();
   const data = sweep();
   const policy = new Float64Array(POINTS);
   const summary = {};
@@ -57,14 +57,18 @@ export default function mountBoltzmann(figure) {
   });
 
   const loop = remoteLoop(on => renderer.send({ type: 'play', on }));
-  const play = reduced
-    ? button('Lower β', () => {
-      const next = LADDER.find(b => b < beta * 0.999) || LADDER[0];
+  const playing = playButton(loop, { play: 'Play', pause: 'Pause' });
+  const stepping = button('Lower β', () => {
+    const next = LADDER.find(b => b < beta * 0.999) || LADDER[0];
 
-      control.set(Math.round(positionOf(next) * STEPS));
-      choose(next);
-    }, { primary: true, ariaLabel: 'Lower β to the next value' })
-    : playButton(loop, { play: 'Play', pause: 'Pause' });
+    control.set(Math.round(positionOf(next) * STEPS));
+    choose(next);
+  }, { primary: true, ariaLabel: 'Lower β to the next value' });
+
+  // The button for the reader's setting, exchanged when they change it.
+  const [play, other] = prefersReducedMotion() ? [stepping, playing] : [playing, stepping];
+
+  onReducedMotion(() => (play.isConnected ? play.replaceWith(other) : other.replaceWith(play)));
 
   // --- The panels ---
 
@@ -249,7 +253,7 @@ export default function mountBoltzmann(figure) {
     beta = next;
     renderer.send({ type: 'beta', value: next });
 
-    if (reduced) {
+    if (prefersReducedMotion()) {
       show(next);
     }
   }
