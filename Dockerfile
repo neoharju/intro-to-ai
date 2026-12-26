@@ -14,13 +14,13 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --no-audit --no-fund
 
 # The build context is limited by .dockerignore to the published site and the asset sources. Of the files at its root the
-# site needs the service worker (sw.js), the router's list of pages (pages.json) and the simplified English of the front page
-# (simple.json); the notices go with the third-party code. The Check workflow loads every page from this image: a file that
-# is missing here is missed there.
+# site needs the service worker (sw.js), the router's list of pages (pages.json), the index of the search (search.json) and
+# the simplified English of the front page (simple.json); the notices go with the third-party code. The Check workflow loads
+# every page from this image: a file that is missing here is missed there.
 COPY . .
 RUN npm run build \
     && mkdir /site \
-    && cp -R index.html simple.json pages.json sw.js LICENSE THIRD_PARTY_NOTICES.txt \
+    && cp -R index.html simple.json pages.json search.json sw.js LICENSE THIRD_PARTY_NOTICES.txt \
         week* quiz glossary img files fonts javascripts stylesheets /site/
 
 # The -slim variant: nginx without the optional modules and curl, which a static site does not need.

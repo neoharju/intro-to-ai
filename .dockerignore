@@ -1,5 +1,6 @@
 # Allowlist: the build context holds only the published site and the asset sources.
-# What npm run build writes (javascripts/, stylesheets/, fonts/vendor/, pages.json, sw.js) is rebuilt inside the image.
+# What npm run build writes (javascripts/, stylesheets/, fonts/vendor/, pages.json, search.json, sw.js) is rebuilt inside
+# the image.
 *
 !index.html
 !simple.json

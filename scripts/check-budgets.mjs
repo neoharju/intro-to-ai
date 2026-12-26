@@ -50,6 +50,8 @@ const BUDGETS = {
   'stylesheets/main.css': 35 * KB,
   'stylesheets/math.css': 5 * KB,
   'pages.json': 7 * KB,
+  // The index of the search: the text of the whole course, loaded when a reader searches for the first time.
+  'search.json': 240 * KB,
   'sw.js': 3.5 * KB,
   // The engine of the 3D figures, in no first visit: loaded only when a 3D figure is about to be built. host.js on
   // the page (it starts the worker and forwards the reader's input), worker.js in the worker (the renderer).

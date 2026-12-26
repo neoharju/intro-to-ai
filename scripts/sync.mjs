@@ -19,7 +19,9 @@
 //
 // and it writes pages.json, which the router (src/javascripts/router.js) shows a page from at once while the
 // page itself loads: for every page, its title, its header and the top of its material (everything before its
-// first section heading: the lecture and deadline boxes, the list of exercises, the learning objectives).
+// first section heading: the lecture and deadline boxes, the list of exercises, the learning objectives); and
+// search.json, the index of the search (src/javascripts/search-index.js): the sections and the exercises of the
+// pages, with their text.
 //
 //   npm run sync              rewrites the pages
 //   npm run sync -- --check   only reports the pages that are out of date (for CI); exits with 1 if any
@@ -30,6 +32,9 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { entriesOf } from '../src/javascripts/search-entries.js';
+import { parseHtml } from './html.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const check = process.argv.includes('--check');
@@ -338,6 +343,25 @@ function shellOf(text, page, config) {
   };
 }
 
+// The pages that the search finds things in, [path, name]: those of the navigation bar, without the quiz (its questions
+// are not in its HTML), and those whose link in the footer has data-search (the glossary).
+const searched = [
+  ...site.nav.filter(item => item.path !== 'quiz/').map(item => [item.path, item.label]),
+  ...[...partials.footer.matchAll(/<a href="\{\{root\}\}([^"]+)" data-search>([^<]+)<\/a>/g)].map(([, href, name]) => [href, name]),
+];
+
+// search.json, an entry a line, so that a change of a page shows as one.
+function searchIndex(texts) {
+  const pages = searched.map(([href, name]) => {
+    const page = `${href}index.html`;
+    const entries = entriesOf(name, parseHtml(texts.get(page), page)).map(entry => JSON.stringify(entry));
+
+    return `{"name":${JSON.stringify(name)},"path":${JSON.stringify(href)},"entries":[\n${entries.join(',\n')}\n]}`;
+  });
+
+  return `{"pages":[\n${pages.join(',\n')}\n]}\n`;
+}
+
 // The first view of the quiz, as showHome() in src/javascripts/quiz.js writes it with no results yet (the
 // numbers of answers are filled in by quiz.js; the layout stays). Without JavaScript it is not shown (_quiz.scss).
 const MIX_LENGTH = Number(((await read('src/javascripts/quiz.js')).match(/const MIX_LENGTH = (\d+);/) || [])[1]);
@@ -416,18 +440,21 @@ async function update(file, transform) {
 }
 
 const shells = {};
+const texts = new Map();
 
 for (const [page, config] of Object.entries(site.pages)) {
   await update(page, text => {
     const synced = syncPage(text, page, config);
 
     shells[page.replace(/index\.html$/, '')] = shellOf(synced, page, config);
+    texts.set(page, synced);
 
     return synced;
   });
 }
 
 await update('pages.json', () => `${JSON.stringify({ pages: shells })}\n`);
+await update('search.json', () => searchIndex(texts));
 
 for (const name of (await readdir(path.join(root, 'src', 'simple'))).filter(file => file.endsWith('.txt'))) {
   await update(`src/simple/${name}`, text => syncDates(text, `src/simple/${name}`));
@@ -446,7 +473,7 @@ const chunks = (await filesUnder('javascripts/chunks')).sort();
 const shell = ['stylesheets/main.css', 'stylesheets/math.css', 'javascripts/theme.js', 'javascripts/hero.js', 'javascripts/hero-render.js', 'javascripts/main.js',
   'javascripts/math.js', ...chunks, `fonts/vendor/${textFont}`, 'img/favicon.svg', 'pages.json'];
 const versioned = [
-  ...Object.keys(site.pages), 'pages.json',
+  ...Object.keys(site.pages), 'pages.json', 'search.json',
   ...(await Promise.all(['javascripts', 'stylesheets', 'fonts', 'img'].map(filesUnder))).flat(),
   ...Object.keys(site.pages).map(page => page.replace(/index\.html$/, 'simple.json')),
 ].filter((file, index, all) => all.indexOf(file) === index).sort();
