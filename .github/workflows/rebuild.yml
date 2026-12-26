@@ -1,0 +1,188 @@
+# Dependabot changes the versions of the npm packages, but it cannot build the files that are made from them, which are
+# committed here too. On every branch that it pushes for npm, this workflow builds them, adds them in a commit of their
+# own and runs the checks of check.yml on that commit. The pull request shows the result as "Check". See
+# "Updates by Dependabot" in README.md.
+#
+# The packages are code from elsewhere. So the job that runs them (build) can only read the repository, and hands over
+# what has changed as a patch. The job that can write (commit) runs none of their code, and takes the patch only if it
+# changes nothing but files that the build writes.
+name: Rebuild
+
+on:
+  push:
+    branches: ['dependabot/npm_and_yarn/**']
+
+permissions:
+  contents: read
+
+# When Dependabot pushes again, what was built before is of no use.
+concurrency:
+  group: rebuild-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Only for what Dependabot itself has pushed: not for a commit that somebody adds to its branch, nor when the branch
+    # is deleted. (A fork cannot push here, and the push of the next job starts no run: GitHub ignores the pushes of a
+    # workflow's own token.)
+    if: github.actor == 'dependabot[bot]' && !github.event.deleted
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      tree: ${{ steps.changes.outputs.tree }}
+    steps:
+      # "&checkout" names this step, and "*checkout" repeats it in the next job.
+      - &checkout
+        name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # Exactly the versions in package-lock.json; .npmrc turns install scripts off.
+      - name: Install the build tools
+        run: npm ci --no-audit --no-fund
+
+      - name: Rebuild the assets, the shared parts and the simplified English
+        run: |
+          npm run build
+          npm run simple
+
+      # An update that changes no built file (of Playwright, for example) needs no commit: the checks that its pull
+      # request has started are enough.
+      - name: What has changed
+        id: changes
+        run: |
+          git add --all
+          if git diff --cached --quiet; then
+            echo "::notice::This update changes no built file."
+          else
+            git diff --cached --name-status --no-renames
+            git diff --cached --binary --no-renames > "$RUNNER_TEMP/rebuilt.patch"
+            echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Hand over the changes
+        if: steps.changes.outputs.tree != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rebuilt
+          path: ${{ runner.temp }}/rebuilt.patch
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  commit:
+    needs: build
+    if: needs.build.outputs.tree != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      statuses: write
+    outputs:
+      sha: ${{ steps.push.outputs.sha }}
+    steps:
+      - *checkout
+
+      - name: Fetch the changes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rebuilt
+          path: ${{ runner.temp }}/rebuilt
+
+      # The list has every file that npm run build and npm run simple write (scripts/build.mjs, sync.mjs, starter.mjs
+      # and simple.mjs), but for the dates that sync.mjs fills in in src/simple/*.txt: those are sources, which no
+      # package changes. The patch goes into the index of git only (--cached), so that no file of it is ever in the
+      # working tree.
+      - name: Only files that the build writes have changed
+        env:
+          TREE: ${{ needs.build.outputs.tree }}
+        run: |
+          git apply --cached --whitespace=nowarn "$RUNNER_TEMP/rebuilt/rebuilt.patch"
+          # git leaves out the end of a patch that it cannot read, and still reports success.
+          if [ "$(git write-tree)" != "$TREE" ]; then
+            echo "::error::The changes have not arrived as they were made, so nothing is committed."
+            exit 1
+          fi
+          built=(
+            THIRD_PARTY_NOTICES.txt
+            files/intro-to-ai-starter.zip
+            'fonts/vendor/*.woff2'
+            index.html '*/index.html'
+            'javascripts/*.js' 'javascripts/chunks/*.js' 'javascripts/gl/*.js' 'javascripts/gl/chunks/*.js'
+            pages.json search.json sw.js
+            simple.json '*/simple.json'
+            'stylesheets/*.css'
+          )
+          others=$(git diff --cached --name-status --no-renames -- . "${built[@]/#/:(exclude,glob)}")
+          # Files come and go only in the folders where their names have a hash, and all are plain files: no links, no
+          # programs.
+          summary=$(git diff --cached --summary --no-renames)
+          odd=$(grep -vE '^ (create|delete) mode 100644 (fonts/vendor|javascripts/chunks|javascripts/gl/chunks)/' <<< "$summary" || true)
+          if [ -n "$others$odd" ]; then
+            printf '%s\n' "$others" "$odd"
+            echo "::error::The build has changed something that an update of packages does not change, so nothing is committed. If the build writes a new file now, add it to the list in .github/workflows/rebuild.yml."
+            exit 1
+          fi
+
+      # With "[dependabot skip]" in its message, Dependabot may push over the commit when it rebases its branch, which
+      # starts this workflow again; it leaves a branch with any other commit in it alone. The commit has the date of the
+      # update, so that a second attempt of this run makes the very same one. The push is refused if the branch is no
+      # longer where it was when the run began. (Its token is in this step only: gh hands it to git.)
+      - name: Commit them to the branch
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          date=$(git show --no-patch --format=%cI HEAD)
+          GIT_AUTHOR_DATE=$date GIT_COMMITTER_DATE=$date \
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet -m 'build(deps): the built files follow the new versions' \
+            -m "Built from ${GITHUB_SHA:0:7} by .github/workflows/rebuild.yml. [dependabot skip]"
+          git -c credential.helper='!gh auth git-credential' \
+            push --force-with-lease="$GITHUB_REF:$GITHUB_SHA" origin "HEAD:$GITHUB_REF"
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" --silent -f context=Check -f state=pending \
+            -f description='The checks run on the rebuilt files.' \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+  # The checks that GitHub starts for a commit of a workflow wait until somebody approves them on the pull request. So
+  # they run here, on that commit.
+  check:
+    needs: commit
+    uses: ./.github/workflows/check.yml
+    with:
+      commit: ${{ needs.commit.outputs.sha }}
+
+  # A pull request shows the jobs of its last commit only, and those of "check" belong to the one before, which has
+  # started this run. (It never shows the jobs of a run that was started with workflow_dispatch.) So the last commit
+  # gets a status.
+  report:
+    needs: [commit, check]
+    if: always() && needs.commit.outputs.sha != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Show the result on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.commit.outputs.sha }}
+          RESULT: ${{ needs.check.result }}
+        run: |
+          case $RESULT in
+            success) state=success text='Every check has passed.' ;;
+            failure) state=failure text='A check has failed.' ;;
+            *) state=error text="The checks have not finished ($RESULT)." ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent -f context=Check -f state="$state" \
+            -f description="$text" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

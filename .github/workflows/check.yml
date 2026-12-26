@@ -1,13 +1,18 @@
 # On every push and pull request: the committed files are what the sources build, and every page loads in
 # Chromium without errors (scripts/check-pages.mjs), from the files, from the site with its formulas typeset in advance
 # and from the image of the Dockerfile, which are three jobs side by side. See "Checks" in README.md. On a push,
-# pages.yml runs it (workflow_call) and publishes the site only if it passes.
+# pages.yml runs it (workflow_call) and publishes the site only if it passes. In the same way, rebuild.yml runs it on the
+# commits that it adds to Dependabot's pull requests.
 name: Check
 
 on:
   pull_request:
   workflow_call:
     inputs:
+      commit:
+        description: The commit to check, if it is not the one that the run is for
+        type: string
+        default: ''
       publish:
         description: Hand the site that passed the checks to the job that publishes it
         type: boolean
@@ -32,6 +37,7 @@ jobs:
         name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
 
       - &node
