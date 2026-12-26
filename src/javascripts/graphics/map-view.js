@@ -33,7 +33,7 @@ const DISTANCE = 900;
 const SPEED = 0.11;
 
 export function createMapView(post, options) {
-  const { canvas, still, debug } = options;
+  const { canvas, debug } = options;
   const gl = createContext(canvas, options.software);
 
   if (!gl) {
@@ -64,6 +64,10 @@ export function createMapView(post, options) {
   const emphasis = new Float32Array(WEEKS).fill(1);
   const eye = { x: 0, y: 0, tx: 0, ty: 0 };
   let palette = options.dark ? PALETTES.dark : PALETTES.light;
+  // Whether the reader prefers reduced motion (the setting may change while the page is open), and how much the
+  // formations are still in the pose of the still picture: they sway out of it, without a jump.
+  let { still } = options;
+  let rest = still ? 1 : 0;
   let visible = true;
   let lost = false;
   let ready = false;
@@ -155,11 +159,12 @@ export function createMapView(post, options) {
     const ay = box.ay * grow;
     const s = formation.iso ? Math.min(ax, ay) : 0;
     const n = formation.radius.length;
+    const posed = (sway, pose) => sway + (pose - sway) * rest;
 
-    setGroup(frame, week.k, still ? -0.35 : 0.42 * Math.sin(t * 2 * Math.PI / (19 + 2 * week.k) + week.k) - 0.1,
-      still ? 0.12 : 0.12 * Math.sin(t * 2 * Math.PI / (15 + week.k) + 2 * week.k), s || ax, s || ay, s || Math.min(ax, ay) * 0.75);
+    setGroup(frame, week.k, posed(0.42 * Math.sin(t * 2 * Math.PI / (19 + 2 * week.k) + week.k) - 0.1, -0.35),
+      posed(0.12 * Math.sin(t * 2 * Math.PI / (15 + week.k) + 2 * week.k), 0.12), s || ax, s || ay, s || Math.min(ax, ay) * 0.75);
 
-    const away = week.kind === 'align' ? misalignment(t) : 0;
+    const away = week.kind === 'align' ? posed(misalignment(t), misalignment(0)) : 0;
 
     for (let m = 0; m < n; m++) {
       if (week.flock) {
@@ -238,8 +243,11 @@ export function createMapView(post, options) {
     frame.linkCount = linkNear(frame, 0, CAPACITY.links, weeks[5].map, pos, boxes[5].ay * 0.75, 1.1 * Math.min(1.5, emphasis[5]), 0.45, null);
 
     if (still) {
-      // A still picture: a signal stopped on an edge of each formation that has edges.
+      // A still picture: no streaks behind the nodes, also when they have just changed their places, and a signal
+      // stopped on an edge of each formation that has edges.
       let shown = 0;
+
+      prev.set(pos);
 
       for (let k = 0; k < WEEKS; k++) {
         const edges = weeks[k].formation.edges.length;
@@ -323,6 +331,15 @@ export function createMapView(post, options) {
     frame.shock[3] = 0;
   }
 
+  // The birds of Week 6, at the start of their flight.
+  function gather() {
+    weeks.forEach(week => {
+      if (week.kind === 'flock') {
+        week.flock = createFlock(week.formation.points, boxes[week.k].ax / boxes[week.k].ay);
+      }
+    });
+  }
+
   // The boxes of the seven places, from the page: [x, y, width, height] in CSS px of the canvas.
   function arrange(places) {
     boxes = places.map(([x, y, w, h]) => ({
@@ -332,11 +349,7 @@ export function createMapView(post, options) {
       ay: h / 2 * 0.86,
     }));
     row = places.length > 1 && Math.abs(places[1][1] - places[0][1]) < places[0][3] / 2;
-    weeks.forEach(week => {
-      if (week.kind === 'flock') {
-        week.flock = createFlock(week.formation.points, boxes[week.k].ax / boxes[week.k].ay);
-      }
-    });
+    gather();
     upload();
   }
 
@@ -371,6 +384,8 @@ export function createMapView(post, options) {
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     lost = true;
+    // (A still picture waits again for its programs to compile: drawStill.)
+    ready = false;
     pipeline = null;
   });
 
@@ -395,6 +410,7 @@ export function createMapView(post, options) {
       }
 
       clock += dt;
+      rest *= Math.exp(-dt / 400);
 
       const step = Math.min(1, dt / 220);
 
@@ -433,6 +449,25 @@ export function createMapView(post, options) {
         case 'theme':
           palette = message.dark ? PALETTES.dark : PALETTES.light;
           upload();
+          break;
+        case 'motion':
+          // Reduced motion, turned on: the still picture at once. Turned off: the scene sets off from it. (The page
+          // also says which it is whenever the map is shown again.)
+          if (message.still !== still) {
+            still = message.still;
+
+            if (still) {
+              rest = 1;
+              glow.fill(0);
+              signals.clear();
+              Object.assign(eye, { x: 0, y: 0 });
+
+              if (boxes.length) {
+                gather();
+              }
+            }
+          }
+
           break;
         case 'focus':
           focus = message.index >= 0 && message.index < WEEKS ? message.index : -1;

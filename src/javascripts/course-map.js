@@ -2,7 +2,8 @@
 // seven small formations of the header's network, on a path, drawn on a canvas behind the links by the renderer of
 // the header (hero-render.js, graphics/map-view.js). The links stay the page's own, for the keyboard and screen
 // readers; this script tells the renderer where their places are (whenever the layout changes), which week the
-// pointer or the keyboard is on, the pointer (parallax), whether the map is on screen, and the colour theme.
+// pointer or the keyboard is on, the pointer (parallax), whether the map is on screen, the colour theme, and whether
+// the reader prefers reduced motion.
 //
 // The map has a worker of its own, running the same script as the header's, made the first time the front page is
 // shown and kept for the life of the document: creating a WebGL context, and destroying one, is work for the
@@ -18,11 +19,11 @@
 // numbers in its places; the drawing fades in over it (course-map--live).
 import { onPageEnd, pageSignal } from './page';
 import { loadScript } from './load-script';
-import { prefersReducedMotion } from './utils';
 import { SCRIPTS } from './scripts-url';
 
 const RENDERER = new URL('hero-render.js', SCRIPTS).href;
 const root = document.documentElement;
+const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 // The renderer of the map once made: { canvas, send(message), receive (the handler of the current page view),
 // end() }; and whether the map cannot be drawn here (no WebGL 2), so that it stays the plain list from then on.
@@ -43,7 +44,7 @@ function createRenderer() {
   const canvas = document.createElement('canvas');
   const made = { canvas, send: null, receive: () => {}, end: () => {} };
   const init = {
-    view: 'map', type: 'init', still: prefersReducedMotion(), dark: root.getAttribute('data-theme') === 'dark',
+    view: 'map', type: 'init', still: motion.matches, dark: root.getAttribute('data-theme') === 'dark',
     software: stored('localStorage', 'introai-gl-software') === '1', debug: debugFlag(),
   };
 
@@ -137,6 +138,7 @@ export default function mountCourseMap() {
   });
   // Drawn only while the map is on screen and the page is shown.
   const show = () => send({ type: 'visible', visible: seen && !document.hidden });
+  const move = () => send({ type: 'motion', still: motion.matches });
   const sight = new IntersectionObserver(entries => {
     seen = entries[entries.length - 1].isIntersecting;
     show();
@@ -174,6 +176,7 @@ export default function mountCourseMap() {
     };
     map.prepend(made.canvas);
     send({ type: 'theme', dark: dark() });
+    move();
     lit();
     resizes.observe(map);
     sight.observe(map);
@@ -206,6 +209,7 @@ export default function mountCourseMap() {
   map.addEventListener('pointerleave', () => send({ type: 'pointer', x: 0, y: 0 }), { signal });
   document.addEventListener('visibilitychange', show, { signal });
   document.addEventListener('introai:themechange', () => send({ type: 'theme', dark: dark() }), { signal });
+  motion.addEventListener('change', move, { signal });
 
   // For measuring and testing only (hero.js): the renderer's statistics, or a lost context.
   if (debugFlag()) {

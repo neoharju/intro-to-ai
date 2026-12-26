@@ -60,7 +60,7 @@ function usable(previous) {
 }
 
 export function createHeroView(post, options) {
-  const { canvas, debug, still } = options;
+  const { canvas, debug } = options;
   const gl = createContext(canvas, options.software);
 
   if (!gl) {
@@ -81,6 +81,8 @@ export function createHeroView(post, options) {
   const signals = createSignals(CAPACITY.signals);
   const random = createRandom(7);
   let palette = options.dark ? PALETTES.dark : PALETTES.light;
+  // Whether the reader prefers reduced motion (the setting may change while the page is open).
+  let { still } = options;
   let visible = true;
   let lost = false;
   let ready = false;
@@ -212,7 +214,7 @@ export function createHeroView(post, options) {
     }
 
     // Week 7: the learned structure (the second half) turns away from the intended one and comes back.
-    const away = instance.kind === 'align' ? misalignment(t) : 0;
+    const away = instance.kind === 'align' ? misalignment(still ? 0 : t) : 0;
 
     for (let k = 0; k < count; k++) {
       if (away && k >= formation.meta.learned) {
@@ -735,6 +737,14 @@ export function createHeroView(post, options) {
     prev.set(pos);
   }
 
+  // The formation of the page at once, its nodes taken from the field.
+  function appear() {
+    pos.set(home);
+    prev.set(pos);
+    show(kind);
+    settle();
+  }
+
   // Carries on from the state that a page left (hero.js): its nodes where they were, in its formation, then the
   // morph into this page's formation (with the wave if that is another one).
   function resume(left) {
@@ -780,11 +790,8 @@ export function createHeroView(post, options) {
       resume(previous);
       previous = null;
     } else if (first) {
-      // A first page shows its formation at once (bursting out of the intro), the nodes taken from the field.
-      pos.set(home);
-      prev.set(pos);
-      show(kind);
-      settle();
+      // (Bursting out of the intro, on the first page of a visit.)
+      appear();
     } else if (changed && !still) {
       morphTo(kind, false);
     } else if (changed) {
@@ -845,6 +852,8 @@ export function createHeroView(post, options) {
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     lost = true;
+    // (A still picture waits again for its programs to compile: drawStill.)
+    ready = false;
     pipeline = null;
   });
 
@@ -885,6 +894,24 @@ export function createHeroView(post, options) {
         case 'theme':
           palette = message.dark ? PALETTES.dark : PALETTES.light;
           slots.forEach(slot => slot.shown && upload(slot));
+          break;
+        case 'motion':
+          // Reduced motion, turned on: the still picture at once. Turned off: the scene sets off from it.
+          still = message.still;
+
+          if (still) {
+            intro = null;
+            wave = null;
+            glow.fill(0);
+            Object.assign(eye, { x: 0, y: 0, vx: 0, vy: 0 });
+          }
+
+          if (width && still) {
+            appear();
+          } else if (width) {
+            morphTo(kind, false);
+          }
+
           break;
         case 'page':
           kind = kindOf(message.address);

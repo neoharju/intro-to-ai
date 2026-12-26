@@ -12,13 +12,14 @@
 //
 //   to here:    init { canvas, still, dark, software, intro, previous, page, debug, flat } (software: WebGL 2 also
 //               without a graphics card, for the checks; flat: in 2D), resize { width, height, ratio, shown },
-//               visible { visible }, theme { dark }, page { address } (the router changes page), skip (the reader
-//               ends the intro), carry { previous } (back to the page from the browser's memory), pointer { x, y }
-//               (-1 to 1 across the window, for the parallax), text { boxes } (the lines of the header's text);
-//               with the debug flag, stats and lose (to test a lost context)
+//               visible { visible }, theme { dark }, motion { still } (reduced motion turned on or off), page
+//               { address } (the router changes page), skip (the reader ends the intro), carry { previous } (back to
+//               the page from the browser's memory), pointer { x, y } (-1 to 1 across the window, for the parallax),
+//               text { boxes } (the lines of the header's text); with the debug flag, stats and lose (to test a lost
+//               context)
 //   map:        init { canvas, still, dark, software }, resize { width, height, ratio, slots }, visible { visible },
-//               theme { dark }, focus { index }, pointer { x, y }, park (its page view has ended: it stops, and
-//               gives back the GPU memory of its frames until the next resize)
+//               theme { dark }, motion { still }, focus { index }, pointer { x, y }, park (its page view has ended:
+//               it stops, and gives back the GPU memory of its frames until the next resize)
 //   from here:  ready, canvas (2D it must be, on another canvas: the page sends init again with one), intro { at }
 //               (the intro has started, at this time since the epoch), mask { on } (2D only: the CSS mask of the
 //               canvas during the intro), state { kind, time, ... } (twice a second, for the next page);
