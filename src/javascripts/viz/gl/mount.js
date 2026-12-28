@@ -12,9 +12,12 @@
 //     ruler: element,                          // optional, for a figure that shows its scene larger than it is drawn: an
 //                                              //   element that keeps the stage's usual width (the scene is drawn for that)
 //     onMessage: message => { ... },           // the scene's read-outs
+//     onWake: () => { ... },                   // for a figure that stops its scene: the reader has clicked on it at rest
+//                                              //   (called after onMessage with what the scene says to that click)
 //     onFallback: state => { ... },            // no WebGL 2 here: build the 2D figure into the stage
 //   });
 //   scene.send({ type: 'params', ... });       // anything the scene understands
+//   scene.rest(true);                          // stops it: it keeps its picture, and draws no more until rest(false)
 //
 // init is called whenever a scene is made: when the reader comes near the figure, and again if the figure has to
 // move from the worker to the page. A scene that ran before then left what it had reached (its state(), or null): the
@@ -35,6 +38,7 @@ export function mountScene(stage, options) {
   const signal = pageSignal();
   let handle = null;
   let queue = [];
+  let resting = false;
 
   stage.classList.add('vz-gl');
   import(new URL('gl/host.js', SCRIPTS).href).then(host => {
@@ -45,6 +49,10 @@ export function mountScene(stage, options) {
     handle = host.attach(stage, { ...options, colors: { ...COLORS }, dark: dark() });
     queue.forEach(([message, transfer]) => handle.send(message, transfer));
     queue = null;
+
+    if (resting) {
+      handle.rest(true);
+    }
   }, () => {
     if (!signal.aborted) {
       stage.classList.remove('vz-gl');
@@ -65,6 +73,13 @@ export function mountScene(stage, options) {
         handle.send(message, transfer);
       } else if (queue) {
         queue.push([message, transfer]);
+      }
+    },
+    rest(yes) {
+      resting = yes;
+
+      if (handle) {
+        handle.rest(yes);
       }
     },
   };

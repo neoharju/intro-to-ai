@@ -12,8 +12,8 @@
 // and what it needs only later, `later`, is worked out once the game is there. Messages:
 //
 //   to here:   prepare { scene, font } (a figure will need them: the reader is not near it yet),
-//              create { id, canvas, scene, width, height, ratio, colors, dark, still, font, init, debug, software },
-//              resize { id, width, height, ratio }, visible { id, visible }, theme { id, colors, dark },
+//              create { id, canvas, scene, width, height, ratio, colors, dark, still, resting, font, init, debug, software },
+//              resize { id, width, height, ratio }, visible { id, visible }, rest { id, resting }, theme { id, colors, dark },
 //              motion { id, still }, input { id, kind, x, y, ... }, scene { id, message }, debug { id, action },
 //              dispose { id }; and to a helper, from the worker that started it: part { scene, name, later }
 //   from here: ready { id } (there is a picture), lost { id } (its context was lost, and with it the picture:

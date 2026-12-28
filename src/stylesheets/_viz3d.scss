@@ -91,6 +91,11 @@
       cursor: grabbing;
     }
 
+    // (A click has a scene that was stopped go on.)
+    .is-resting > & {
+      cursor: pointer;
+    }
+
     &:focus-visible {
       outline: 2px solid var(--primary);
       outline-offset: -2px;

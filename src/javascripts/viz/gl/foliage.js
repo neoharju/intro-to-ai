@@ -784,7 +784,7 @@ export function createGrove(engine, { trees, bushes }, models) {
   const { gl } = engine;
   const plant = (bushy, i, place, turn, wide, lean, mist = 0) => ({
     model: models.filter(one => one.bushy === bushy)[i % 2], place, turn: [Math.cos(turn) * wide, Math.sin(turn) * wide, lean, mist],
-    bushy, stays: 1,
+    bushy, stays: null,
   });
   const plants = [
     ...trees.map(([x, y, z, height, lean, turn, mist], i) => plant(false, i, [x, y, z, height], turn, 0.93 + 0.1 * ((i * 0.37) % 1), lean, mist)),
@@ -871,7 +871,8 @@ export function createGrove(engine, { trees, bushes }, models) {
       return light * (1 - (bushy ? 0.75 * Math.exp(-d / 0.55) : 0.5 * Math.exp(-d / 0.16) + 0.42 * Math.exp(-d / 0.012)));
     }, 1),
     // A plant between the reader and what they look at would hide it: it goes (its shadow stays), and comes back when it is no
-    // longer in the way, within half a second (`dt`: seconds since the last time; 0: at once). Returns whether any is coming or going.
+    // longer in the way, within half a second (`dt`: seconds since the last time; the first time: at once). Returns whether any is
+    // coming or going.
     clear(dt) {
       const { eye, center, projection } = engine.camera;
       const ahead = [0, 1, 2].map(i => center[i] - eye[i]);
@@ -888,7 +889,7 @@ export function createGrove(engine, { trees, bushes }, models) {
         const hides = depth < 0.74 * far && aside < (bushy ? 0 : (0.7 * Math.max(0, depth)) / projection[0]);
         const goal = hides ? 0 : 1;
 
-        const stays = dt ? Math.min(1, Math.max(0, one.stays + (Math.sign(goal - one.stays) * dt) / 0.5)) : goal;
+        const stays = one.stays === null ? goal : Math.min(1, Math.max(0, one.stays + (Math.sign(goal - one.stays) * dt) / 0.5));
 
         changing = changing || stays !== one.stays;
         one.stays = stays;

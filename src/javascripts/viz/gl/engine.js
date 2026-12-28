@@ -64,7 +64,7 @@ const HANDFUL = 12000;
 // How long a lost context has to come back while the figure is on screen. After a reset of the GPU the browser tries
 // again about once a second; one that it took because the page has too many does not come back by itself.
 const RESTORE_WAIT = 5000;
-// How long a figure keeps its targets and its shadow map once it is off screen.
+// How long a figure keeps its targets and its shadow map once it is off screen or at rest.
 const KEEP_TARGETS = 3000;
 
 const FLOOR_VERTEX = `
@@ -175,6 +175,9 @@ export function createEngine(canvas, options, post) {
   let restoreTimer = 0;
   let releaseTimer = 0;
   let visible = false;
+  // Whether the reader has stopped the scene: its picture stays as it is, and no time passes in it. It is drawn anew only when something
+  // else changes how it looks (its size, the theme, what the figure tells it).
+  let resting = Boolean(options.resting);
   let dirty = true;
   let shadowsDirty = true;
   let settledDirty = true;
@@ -456,9 +459,19 @@ export function createEngine(canvas, options, post) {
     return true;
   }
 
+  // A canvas that gets another size is empty until something is drawn into it. So it gets it only together with its next picture:
+  // until then, however long that takes (a scene that is off screen draws none), the page shows the last one, fitted to its new size.
+  function fitCanvas() {
+    const across = Math.max(1, Math.round(width * ratio));
+    const down = Math.max(1, Math.round(height * ratio));
+
+    if (canvas.width !== across || canvas.height !== down) {
+      canvas.width = across;
+      canvas.height = down;
+    }
+  }
+
   function applySize() {
-    canvas.width = Math.max(1, Math.round(width * ratio));
-    canvas.height = Math.max(1, Math.round(height * ratio));
     engine.width = width;
     engine.height = height;
     engine.ratio = ratio;
@@ -505,12 +518,12 @@ export function createEngine(canvas, options, post) {
     return false;
   }
 
-  // They are most of what a figure takes of the GPU's memory, so a figure that has been off screen for a while gives
+  // They are most of what a figure takes of the GPU's memory, so a figure that has been off screen or at rest for a while gives
   // them back, and its next frame makes them again. The programs and the meshes stay, and the canvas keeps its picture.
   function releaseTargets() {
     clearTimeout(releaseTimer);
 
-    if (!visible) {
+    if (!visible || resting) {
       releaseTimer = setTimeout(() => {
         if (whole) {
           [gpu.post, gpu.shadows, gpu.mirror, engine.mist, gpu.plate].forEach(one => one && one.release());
@@ -817,9 +830,9 @@ export function createEngine(canvas, options, post) {
     const t0 = debug ? performance.now() : 0;
     const gap = last ? now - last : 0;
     // The time since the last frame; or one frame's, if the scene had come to rest (the last frame asked for no other) or was not
-    // shown. (None between those before the page has a picture: nobody is to miss how something begins.)
+    // shown. (None at rest, nor between those before the page has a picture: nobody is to miss how something begins.)
     const step = last && continuous ? Math.min(gap, LONGEST) / 1000 : 1 / 60;
-    const dt = ready || !rehearsed ? step : 0;
+    const dt = !resting && (ready || !rehearsed) ? step : 0;
 
     readQueries();
     last = now;
@@ -893,6 +906,7 @@ export function createEngine(canvas, options, post) {
     settings.bloom = engine.dark ? 0.085 : 0.035;
     settings.vignette = engine.dark ? 0.32 : 0.04;
     settings.seed = ((now % 997) / 997) * 61;
+    fitCanvas();
     gpu.post.end(canvas.width, canvas.height, settings);
 
     if (scene.overlay) {
@@ -917,8 +931,12 @@ export function createEngine(canvas, options, post) {
       gl.endQuery(timer.TIME_ELAPSED_EXT);
     }
 
-    dirty = dirty || moving || active;
+    dirty = dirty || (!resting && (moving || active));
     continuous = dirty;
+
+    if (resting) {
+      releaseTargets();
+    }
 
     if (debug) {
       const k = debug.count % DEBUG_FRAMES;
@@ -1247,7 +1265,17 @@ export function createEngine(canvas, options, post) {
           releaseTargets();
           awaitContext();
 
-          if (visible) {
+          if (visible && !resting) {
+            engine.redraw();
+          }
+
+          break;
+        case 'rest':
+          resting = message.resting;
+          last = 0;
+          releaseTargets();
+
+          if (!resting) {
             engine.redraw();
           }
 
@@ -1275,6 +1303,11 @@ export function createEngine(canvas, options, post) {
         case 'input':
           if (started) {
             input(message);
+          }
+
+          // (A tap on a scene at rest, after what the scene has said to it.)
+          if (message.wakes) {
+            post({ type: 'woken', id });
           }
 
           break;

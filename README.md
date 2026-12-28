@@ -186,15 +186,16 @@ glow; the dark theme a low-key one with a blue rim light, a pool of light on the
 **What keeps frames cheap.** A frame is drawn only when something changed (the camera moves or sways, a
 simulation runs, the size or the theme changed), never sooner than 9.2 ms after the last one (the header's rule:
 every frame of a screen of up to 100 Hz, every second or third of a faster one), and not at all while the figure
-is off screen or the tab hidden. The picture never depends on how busy the computer is: its resolution is that of the
-screen (with at most two pixels to each CSS pixel and at most 2.4 million in all, which only a very large canvas
-exceeds; a filter that keeps edges, Catmull-Rom, scales that one up), and nothing of it is given up for speed. What is
-saved is only what nobody can see: figures, plants, grass and ground outside the picture, the ground under the water and
-the grass (drawn last, where the depth test skips what is hidden), the parts of a reflection that the water does not
-show; and in the shaders whatever counts for nothing where it is: pores and threads finer than the pixels, the earth
-under closed turf, the mist before it begins. What never changes is worked out once: the shadows of what stands still,
-how the sward varies over the meadow, and at the river the whole picture of what stands still, as long as the view rests. Of
-two graphics cards the engine asks for the stronger one (`powerPreference`), but it is the browser that decides: on Linux a
+is off screen, the tab hidden or the scene stopped (`rest`, below). The picture never depends on how busy the
+computer is: its resolution is that of the screen (with at most two pixels to each CSS pixel and at most 2.4
+million in all, which only a very large canvas exceeds; a filter that keeps edges, Catmull-Rom, scales that one
+up), and nothing of it is given up for speed. What is saved is only what nobody can see: figures, plants, grass
+and ground outside the picture, the ground under the water and the grass (drawn last, where the depth test skips
+what is hidden), the parts of a reflection that the water does not show; and in the shaders whatever counts for
+nothing where it is: pores and threads finer than the pixels, the earth under closed turf, the mist before it
+begins. What never changes is worked out once: the shadows of what stands still, how the sward varies over the
+meadow, and at the river the whole picture of what stands still, as long as the view rests. Of two graphics
+cards the engine asks for the stronger one (`powerPreference`), but it is the browser that decides: on Linux a
 browser draws everything on the card that it was started on. A scene moves on by the time that has passed since the last frame, up to a
 second, so that a late one does not slow it down; what is worked out step by step catches up too, the waves of the river
 and the flock by a quarter of a second at most, and the flock only as long as its steps leave time for the frame. The
@@ -204,8 +205,8 @@ every frame (the uniforms, the birds) is written into new storage each time, bec
 last frame's. The driver compiles a figure's programs on its own threads, and the worker asks now and then whether they
 are done instead of waiting for them, so that one figure's start does not stop another; it gives the driver a few of them at
 a time, because the same driver draws the page, whose turn comes in between. A figure that has been off
-screen for three seconds gives back its targets and its shadow map (and the river its reflection and its mist), most of
-what it takes of the GPU's memory, and its next frame makes them again; its programs and meshes stay.
+screen or stopped for three seconds gives back its targets and its shadow map (and the river its reflection and its mist),
+most of what it takes of the GPU's memory, and its next frame makes them again; its programs and meshes stay.
 
 **Fallbacks.** Where the browser cannot start the module worker or hand a canvas over, or where the worker gets
 no WebGL 2 context, the same scene is drawn on the page's own thread (`worker.js` imported by host.js, on a new
@@ -254,10 +255,16 @@ const scene = mountScene(stage, {
   waiting: 'Loading the board',           //   sign over it says if that takes more than a moment
   ruler: controls,                        // optional: an element as wide as the stage usually is, if it is shown larger
   onMessage: message => { /* the scene's read-outs */ },
+  onWake: () => { /* optional, for a figure that stops its scene: the reader has clicked on it */ },
   onFallback: state => { /* no 3D: build the 2D figure into the stage, from what the scene had reached */ },
 });
 scene.send({ type: 'params', params });  // anything the scene understands
+scene.rest(true);                        // stops it, until rest(false)
 ```
+
+A scene that is stopped keeps its picture: no time passes in it, and nothing is drawn, except one frame where its size, the theme
+or a message of the figure changes how it looks. It takes no input but a click, which does what a tap does in a scene that is not
+stopped and tells the figure (`onWake`), which can then have it go on.
 
 What the figure has sent before a scene was made comes after its `init`, which knows it already: a message that must not
 be played twice has a number (the moves at the river, the drives of the rovers, every restart of the search), and `init`
@@ -439,9 +446,14 @@ the view then circles that; on the way out it comes back to where it started (`r
 and what they look at loses its leaves and goes, and comes back when it is no longer in the way (`clear` in `foliage.js`); its
 shadow stays.
 
-**Its size.** With the reader's first move the scene grows to half as large again, or as far as the window has room for it
-together with its buttons, and stays so (`enlarge` in `viz/river.js`). It is only shown larger: it is still drawn for the
-width that it had, which the row of buttons keeps (`ruler` in the options of `mountScene`), in as many pixels.
+**Its size, and stopping it.** With the reader's first move the scene grows to half as large again, or as far as the
+window has room for it together with its buttons, and stays so until they stop the game (`go` and `resize` in
+`viz/river.js`). It is only shown larger: it is still drawn for the width that it had, which the row of buttons keeps
+(`ruler` in the options of `mountScene`), in as many pixels. A small button in its lower right corner (the upper one in
+the 2D drawing) stops the game: the scene takes its usual size again and stands still, and nothing of it is drawn any
+more (`rest`). The same button, a click on the scene, a move, or a move taken back has it go on from there, larger
+again; Reset only sets it up for a new game. A search that is stopped on its way goes on too, unless the reader makes a
+move of their own.
 
 **Its start.** The scene starts, and loads its models, only when the reader is within two screens of it. Until it is there, a
 picture of its first frame stands in its place (`still` in the options of `mountScene`; `javascripts/stills/`: by day and by
