@@ -21,8 +21,12 @@
 // What the reader does meanwhile waits in the queue, and where that takes more than a moment, a sign over the picture says that
 // the scene is on its way (options.waiting).
 //
-// A figure may show its scene larger than it is drawn (the river, once the reader plays). The canvas then keeps its pixels, and the
+// A figure may show its scene larger than it is drawn (the river, while the reader plays). The canvas then keeps its pixels, and the
 // browser enlarges them: the size that a scene is drawn at follows options.ruler, an element that keeps the stage's usual width.
+//
+// A figure may also stop its scene (rest(), the river's stop button). The canvas then keeps its picture, and nothing is drawn until the
+// scene goes on, except once where the size, the theme or the figure itself changes how it looks. It takes no input but a click, which
+// asks the figure to have it go on (options.onWake) and does what it does in a scene that is not at rest.
 //
 // Everything ends with the page view: the worker is terminated, and the observers and listeners are removed.
 import { onPageEnd, pageSignal } from '../../page';
@@ -175,8 +179,9 @@ function fontUrl() {
 }
 
 // Builds a 3D figure in `stage` (a .vz-stage): options are { scene, label, aspect, minHeight, maxHeight, init, still,
-// waiting, ruler, colors, dark, onMessage, onFallback }. Returns { send(message), theme(colors, dark) }. options.init is what
-// the scene starts with, or a function that returns it: it is asked each time a scene is made, also when another one failed.
+// waiting, ruler, colors, dark, onMessage, onWake, onFallback }. Returns { send(message), rest(resting), theme(colors, dark) }.
+// options.init is what the scene starts with, or a function that returns it: it is asked each time a scene is made, also when another
+// one failed.
 export function attach(stage, options) {
   const state = current();
   const ruler = options.ruler || stage;
@@ -185,6 +190,7 @@ export function attach(stage, options) {
   let listeners = null;
   let size = { width: 0, height: 0 };
   let visible = false;
+  let resting = false;
   let colors = options.colors;
   let dark = options.dark;
   let queue = [];
@@ -291,7 +297,7 @@ export function attach(stage, options) {
 
     return {
       id, scene: options.scene, init: { ...init, state: kept }, width: size.width, height: size.height,
-      ratio: pixelRatio(), colors, dark, still: motion.matches, font: fontUrl(),
+      ratio: pixelRatio(), colors, dark, still: motion.matches, resting, font: fontUrl(),
       debug: DEBUG, software: SOFTWARE,
     };
   }
@@ -378,6 +384,8 @@ export function attach(stage, options) {
       tell();
     } else if (message.type === 'scene') {
       options.onMessage(message.message);
+    } else if (message.type === 'woken') {
+      options.onWake();
     } else if (message.type === 'fail') {
       kept = message.state || kept;
 
@@ -410,14 +418,24 @@ export function attach(stage, options) {
       });
     };
     const at = (event, kind) => post(kind, event, { pointer: event.pointerType, buttons: event.buttons, pointerId: event.pointerId });
+    // The pointers that are down in the scene; and the last press on it, which may become a click.
+    const fingers = new Set();
+    let press = null;
 
     target.addEventListener('pointerdown', event => {
       if (event.pointerType === 'mouse' && event.button !== 0) {
         return;
       }
 
+      press = { event, resting };
+
+      if (resting) {
+        return;
+      }
+
       target.setPointerCapture(event.pointerId);
       target.classList.add('is-dragging');
+      fingers.add(event.pointerId);
       at(event, 'down');
     }, on);
     ['pointermove', 'pointerup', 'pointercancel'].forEach(type => target.addEventListener(type, event => {
@@ -427,14 +445,43 @@ export function attach(stage, options) {
         target.classList.remove('is-dragging');
       }
 
-      at(event, kind);
+      // (A press that began before the scene came to rest still ends in it.)
+      if ((kind !== 'move' && fingers.delete(event.pointerId)) || !resting) {
+        at(event, kind);
+      }
     }, on));
-    target.addEventListener('pointerleave', event => at(event, 'leave'), on);
+    target.addEventListener('pointerleave', event => {
+      if (!resting) {
+        at(event, 'leave');
+      }
+    }, on);
+    target.addEventListener('click', event => {
+      const begun = press;
+
+      press = null;
+
+      // (Nor does it go on with the end of a press that began before it came to rest.)
+      if (!resting || (begun && !begun.resting)) {
+        return;
+      }
+
+      // A tap, as in a scene that is not at rest (unless there is no scene yet, or the pointer was drawn over it). The figure hears of
+      // it after what the scene itself says to it ('woken'): that can be more than just to go on.
+      if (begun && target.classList.contains('is-ready')
+        && Math.hypot(event.clientX - begun.event.clientX, event.clientY - begun.event.clientY) < 6) {
+        const { pointerType: pointer, pointerId, timeStamp: t } = begun.event;
+
+        post('down', event, { pointer, buttons: 1, pointerId, t });
+        post('up', event, { pointer, buttons: 0, pointerId, wakes: true });
+      } else {
+        options.onWake();
+      }
+    }, on);
 
     // The wheel zooms only when the reader asks for it (Ctrl, or a pinch on a touchpad, which comes as the wheel
     // with Ctrl) or once the figure has the focus; otherwise it scrolls the page as everywhere else.
     target.addEventListener('wheel', event => {
-      if (!event.ctrlKey && document.activeElement !== target) {
+      if (resting || (!event.ctrlKey && document.activeElement !== target)) {
         return;
       }
 
@@ -444,7 +491,7 @@ export function attach(stage, options) {
     }, { ...on, passive: false });
 
     target.addEventListener('keydown', event => {
-      if (KEYS.has(event.key) && !event.altKey && !event.metaKey && !event.ctrlKey) {
+      if (!resting && KEYS.has(event.key) && !event.altKey && !event.metaKey && !event.ctrlKey) {
         event.preventDefault();
         figure.post({ type: 'input', id, kind: 'key', key: event.key, t: event.timeStamp });
       }
@@ -541,6 +588,17 @@ export function attach(stage, options) {
   return {
     send(message, transfer) {
       figure.post({ type: 'scene', id, message }, transfer);
+    },
+    // Stops the scene where it is (with nothing under the pointer), or has it go on from there.
+    rest(yes) {
+      resting = yes;
+      stage.classList.toggle('is-resting', resting);
+
+      if (resting) {
+        figure.post({ type: 'input', id, kind: 'leave' });
+      }
+
+      figure.post({ type: 'rest', id, resting });
     },
     theme(nextColors, nextDark) {
       colors = nextColors;

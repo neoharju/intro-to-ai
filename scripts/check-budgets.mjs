@@ -56,8 +56,8 @@ const BUDGETS = {
   // The engine of the 3D figures, in no first visit: loaded only when a 3D figure is about to be built. host.js on
   // the page (it starts the worker and forwards the reader's input), worker.js in the worker (the renderer). worker.js
   // was raised from 20 kB: what stands still at the river is drawn once and reused (plate.js: 3 kB), and several threads
-  // make what a scene needs (crew.js).
-  'javascripts/gl/host.js': 3 * KB,
+  // make what a scene needs (crew.js). host.js was raised from 3 kB: a figure can stop its scene (0.2 kB).
+  'javascripts/gl/host.js': 3.25 * KB,
   'javascripts/gl/worker.js': 24 * KB,
 };
 // Raised from 13 kB: the decision regions of Week 3's k-NN figure computed by the GPU (viz/knn-field.js with its
@@ -65,8 +65,8 @@ const BUDGETS = {
 const WEEK = 15.5 * KB;
 // Week 7 has the two figures of its bonus on alignment in practice (boltzmann.js, refusal.js, and the page side of
 // figures drawn in a worker, offscreen.js: 8.7 kB); what they draw and train is in viz-worker.js. Week 1 has the river
-// crossing, which grows as the reader begins to play, its buttons in place (viz/river.js: 0.6 kB).
-const WEEK_LIMITS = { 1: 16 * KB, 7: 18 * KB };
+// crossing, which grows while the reader plays, its buttons in place, until they stop it (viz/river.js: 1.1 kB).
+const WEEK_LIMITS = { 1: 16.25 * KB, 7: 18 * KB };
 const CHUNKS = 12 * KB;
 // The scenes of the 3D figures and the engine's code they share with worker.js (javascripts/gl/chunks/), each loaded
 // in the worker when its figure is built, never part of a first visit. About half of it is the river crossing of Week 1

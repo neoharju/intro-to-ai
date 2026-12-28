@@ -21,8 +21,8 @@
 //     the page asks for with cache: 'no-cache' (it comes from the network, and from the store only offline).
 //
 // To take the service worker away, publish a sw.js that empties the caches and unregisters itself.
-const VERSION = 'e00a0a8bc62c5833';
-const SHELL = ["stylesheets/main.css","stylesheets/math.css","javascripts/theme.js","javascripts/hero.js","javascripts/hero-render.js","javascripts/main.js","javascripts/math.js","javascripts/chunks/chunk-6S4P37FC.js","javascripts/chunks/chunk-74NGOAUE.js","javascripts/chunks/chunk-BGZ4V5U3.js","javascripts/chunks/chunk-D2MAT64R.js","javascripts/chunks/chunk-EAZ5G22H.js","javascripts/chunks/chunk-GN4RE6YN.js","javascripts/chunks/chunk-TVJECDNA.js","fonts/vendor/inter-latin-wght-normal-6JQDYOT4.woff2","img/favicon.svg","pages.json"];
+const VERSION = 'fc785ea57148c66c';
+const SHELL = ["stylesheets/main.css","stylesheets/math.css","javascripts/theme.js","javascripts/hero.js","javascripts/hero-render.js","javascripts/main.js","javascripts/math.js","javascripts/chunks/chunk-74NGOAUE.js","javascripts/chunks/chunk-BGZ4V5U3.js","javascripts/chunks/chunk-D2MAT64R.js","javascripts/chunks/chunk-EAZ5G22H.js","javascripts/chunks/chunk-FUDYKHS4.js","javascripts/chunks/chunk-GN4RE6YN.js","javascripts/chunks/chunk-TVJECDNA.js","fonts/vendor/inter-latin-wght-normal-6JQDYOT4.woff2","img/favicon.svg","pages.json"];
 const CACHE = `introai-${VERSION}`;
 const SCOPE = new URL('./', self.location.href);
 

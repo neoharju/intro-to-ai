@@ -2813,11 +2813,11 @@ export default function createRiverScene(engine, init, made) {
 
   // The scene is told of a new state. What the reader does while a crossing is still being played waits until the farmer is free
   // again, but the crossing itself can be taken back from where it is, and a move that is taken back before its turn is not
-  // played at all.
+  // played at all. (A new game is set up also if it is on its way to that state already.)
   function setState(next, quick, back, fresh) {
     const last = queue[queue.length - 1];
 
-    if (next === (last ? last.next : state)) {
+    if (!fresh && next === (last ? last.next : state)) {
       return;
     }
 
@@ -3424,7 +3424,7 @@ export default function createRiverScene(engine, init, made) {
       }
 
       place();
-      stands = !grove.clear(engine.still ? 0 : dt) && !repainted;
+      stands = !grove.clear(engine.still ? 1 : dt) && !repainted;
       repainted = false;
       water[0] = time;
       engine.mist.drift.set(engine.still ? [0, 0, 0] : [0.011 * time, 0.002 * time, 0.006 * time]);

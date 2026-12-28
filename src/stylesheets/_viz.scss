@@ -1915,8 +1915,8 @@
   }
 }
 
-// The scene, which reaches out of the column once the reader plays, and over its top what came of a losing move, and the way on
-// from it.
+// The scene, which reaches out of the column while the reader plays, over its top what came of a losing move, and the way on from it,
+// and in a corner the button that stops the game.
 .wgc-arena {
   position: relative;
   margin-inline: calc(-1 * var(--vz-grow));
@@ -1994,6 +1994,44 @@
     .vz-btn {
       padding: 0 .55rem;
     }
+  }
+}
+
+// Small and faint, until the pointer or the focus is on it: it is not to draw the eye while the game goes on.
+.wgc-stop {
+  position: absolute;
+  right: .7rem;
+  bottom: .7rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  color: var(--ink);
+  background-color: var(--overlay-bg);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  opacity: .6;
+  transition: opacity .2s var(--ease);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+
+  // (A finger needs more room than it takes.)
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -.5rem;
+  }
+
+  &:hover, &:focus-visible {
+    opacity: 1;
+  }
+
+  svg {
+    width: .9rem;
+    height: .9rem;
+    fill: currentColor;
   }
 }
 
