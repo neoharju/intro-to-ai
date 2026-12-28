@@ -40,9 +40,15 @@
   --vz-glow: rgba(37, 99, 235, .28);
   --vz-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.6l3 3 3-3' fill='none' stroke='%2364748b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
+  // How far a scene that is shown larger than the column is wide reaches out of it on either side, and the card with it: what is in the
+  // card round the scene keeps its place and its width, so that nothing is laid out anew (river.js).
+  --vz-grow: 0px;
+  --vz-card: 0px;
+  --vz-side: calc(1.25rem + var(--vz-card));
+
   position: relative;
   display: none;
-  margin: 2rem 0 2.25rem;
+  margin: 2rem calc(-1 * var(--vz-card)) 2.25rem;
   overflow: hidden;
   background: var(--vz-card-bg);
   border: 1px solid var(--vz-card-line);
@@ -72,7 +78,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: .4rem .7rem;
-    padding: .8rem 1.25rem .75rem;
+    padding: .8rem var(--vz-side) .75rem;
     background: var(--vz-aurora), linear-gradient(180deg, var(--surface), var(--surface-2));
     border-bottom: 1px solid var(--line);
   }
@@ -88,11 +94,11 @@
   }
 
   &__body {
-    padding: 1.1rem 1.25rem 1.25rem;
+    padding: 1.1rem var(--vz-side) 1.25rem;
   }
 
   &__caption {
-    padding: .8rem 1.25rem .9rem;
+    padding: .8rem var(--vz-side) .9rem;
     font-size: .875rem;
     line-height: 1.6;
     color: var(--muted);
@@ -1909,9 +1915,11 @@
   }
 }
 
-// What came of a losing move, over the top of the scene, and the ways on from it.
+// The scene, which reaches out of the column once the reader plays, and over its top what came of a losing move, and the way on
+// from it.
 .wgc-arena {
   position: relative;
+  margin-inline: calc(-1 * var(--vz-grow));
 }
 
 .wgc-verdict {
@@ -2071,20 +2079,32 @@
   }
 }
 
+// --- On paper -----------------------------------------------------------------------------------
+
+// (Important, because river.js writes them on the figure itself.)
+@media print {
+  .viz {
+    --vz-grow: 0px !important;
+    --vz-card: 0px !important;
+  }
+}
+
 // --- Phones -------------------------------------------------------------------------------------
 
 @include media-breakpoint-down(sm) {
   .viz {
+    --vz-side: calc(1rem + var(--vz-card));
+
     &__head {
-      padding: .75rem 1rem;
+      padding-block: .75rem;
     }
 
     &__body {
-      padding: 1rem;
+      padding-block: 1rem;
     }
 
     &__caption {
-      padding: .75rem 1rem .85rem;
+      padding-block: .75rem .85rem;
     }
   }
 

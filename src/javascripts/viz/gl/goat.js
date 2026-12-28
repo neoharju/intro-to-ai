@@ -15,7 +15,7 @@
 // teeth, 10 the rims of the lids, 11 the lids' skin, 12 the inside of the ears.
 import { ALMOND, B, C, E, add, ball, clamp, cross, cut, details, dot, ease, eyeAxes, eyeball, eyelids, lerp as mix, mul, pair, unit } from './clay';
 import { createFigure } from './figures';
-import { along, createHair, dye, growCoat, LEAST } from './hair';
+import { along, createHair, dye, growCoat, growing, LEAST } from './hair';
 import { cellsOf, openness } from './occlusion';
 import { noise, sculpt } from './sculpt';
 import { loft } from './shapes';
@@ -610,12 +610,15 @@ export const GOAT = {
   root: SKELETON[1][2].slice(1),
   poll: add(SKELETON[2][2], mul(SKELETON[1][2], -1)).slice(1),
   mouth: add(W(0, -0.047, 0.135), mul(SKELETON[2][2], -1)).slice(1),
-  // Its coat (hair.js: grown a little at a time) on its mesh (its model, unpacked), of at most so many wisps.
-  coat: (mesh, wisps = WISPS) => growCoat(mesh, style, wisps, 9, WISPS * LEAST),
+  // Its coat (hair.js: grown a little at a time) on its mesh (its model, unpacked), of at most so many wisps. From afar as many
+  // as are `begun` are enough.
+  coat: (mesh, wisps = WISPS, begun = WISPS * LEAST) => growCoat(mesh, style, wisps, 9, begun),
+  // What its program is made of (figures.js, programOf).
+  look: { skin: SKIN, coat: true },
   // The goat, from its mesh and its coat.
   create(engine, mesh, coat) {
-    const hair = createHair(engine, coat, WISPS);
-    const figure = createFigure(engine, mesh, { skin: SKIN, coat: true, hair });
+    const hair = createHair(engine, coat, growing(mesh, style, coat), WISPS);
+    const figure = createFigure(engine, mesh, { ...GOAT.look, hair });
 
     figure.skeleton(SKELETON);
     figure.hair = hair;

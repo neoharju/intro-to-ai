@@ -171,6 +171,7 @@ export function createPost(gl, caps) {
     gl.deleteFramebuffer(targets.resolve);
     gl.deleteRenderbuffer(targets.color);
     gl.deleteRenderbuffer(targets.depth);
+    gl.deleteRenderbuffer(targets.single);
     gl.deleteTexture(targets.scene);
     targets.levels.forEach(level => {
       gl.deleteFramebuffer(level.framebuffer);
@@ -210,8 +211,9 @@ export function createPost(gl, caps) {
     return levels;
   }
 
-  // Makes the targets for a frame of width x height pixels. Returns false if the driver cannot render to them.
-  function resize(width, height) {
+  // Makes the targets for a frame of width x height pixels (`plated`: with what a plate needs besides, see plate.js). Returns false if the
+  // driver cannot render to them.
+  function resize(width, height, plated) {
     if (width === size.width && height === size.height && targets) {
       return true;
     }
@@ -229,9 +231,10 @@ export function createPost(gl, caps) {
     const scene = createTexture(gl, {
       width, height, internalFormat: format, format: gl.RGBA, type: hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE,
     });
-    const resolve = createFramebuffer(gl, scene);
+    const single = plated ? createRenderbuffer(gl, gl.DEPTH_COMPONENT24, width, height) : null;
+    const resolve = createFramebuffer(gl, scene, single);
 
-    targets = { color, depth, msaa, scene, resolve, levels: hdr ? bloomLevels(width, height) : [] };
+    targets = { color, depth, msaa, scene, single, resolve, levels: hdr ? bloomLevels(width, height) : [] };
 
     if (!msaa || !resolve) {
       release();
@@ -242,13 +245,34 @@ export function createPost(gl, caps) {
   }
 
   // Binds the HDR target and clears it to the backdrop (already compressed like every colour in it).
-  function begin(backdrop) {
+  // (`closed`: with the nearest depth there is, so that nothing can be drawn but where a plate opens it, plate.js.)
+  function begin(backdrop, closed = false) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaa);
     gl.viewport(0, 0, size.width, size.height);
     gl.clearColor(backdrop[0], backdrop[1], backdrop[2], 0);
-    gl.clearDepth(1);
+    gl.clearDepth(closed ? 0 : 1);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clearDepth(1);
+  }
+
+  // Binds the picture that the post-processing begins with, one sample a pixel, to be drawn into straight away; what is in it stays.
+  function picture() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.resolve);
+    gl.viewport(0, 0, size.width, size.height);
+    gl.clearDepth(1);
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+  }
+
+  // Makes one of the four samples, for the picture: of all pixels, or only of these rectangles [x0, y0, x1, y1].
+  function resolve(areas = null) {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.msaa);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.resolve);
+    (areas || [[0, 0, size.width, size.height]]).forEach(([x0, y0, x1, y1]) => {
+      gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    });
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
   }
 
   function pass(entry, source, texel, framebuffer, width, height) {
@@ -263,17 +287,13 @@ export function createPost(gl, caps) {
 
   const texel = new Float32Array(2);
 
-  // Resolves the scene, blurs its bright parts and writes the frame to the canvas (width x height pixels).
+  // Blurs the bright parts of the picture and writes the frame to the canvas (width x height pixels).
   function end(canvasWidth, canvasHeight, { exposure, bloom, vignette, seed }) {
     const { levels } = targets;
 
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.msaa);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.resolve);
-    gl.blitFramebuffer(0, 0, size.width, size.height, 0, 0, size.width, size.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     gl.bindVertexArray(empty);
 
     const useBloom = bloom > 0 && levels.length > 1;
@@ -330,5 +350,5 @@ export function createPost(gl, caps) {
     gl.deleteVertexArray(empty);
   }
 
-  return { programs: Object.values(programs), finish, resize, release, begin, end, dispose, get size() { return size; } };
+  return { programs: Object.values(programs), finish, resize, release, begin, picture, resolve, end, dispose, get size() { return size; }, get scene() { return targets.scene; } };
 }

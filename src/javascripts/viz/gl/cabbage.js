@@ -485,15 +485,15 @@ export const model = () => [{
 export const CABBAGE = {
   // Where each bite is (metres): aside, high, and towards the eater.
   bites: BITE.map(([x, y, z]) => [x, y, z]),
+  // What its program is made of (figures.js, programOf).
+  look: { skin: SKIN, coat: true, samplers: { uLeaf: 10 } },
   // The cabbage, from its mesh (its model, unpacked).
   create(engine, mesh) {
     const { gl } = engine;
     let leaf = null;
     const figure = createFigure(engine, mesh, {
+      ...CABBAGE.look,
       twoSided: true,
-      skin: SKIN,
-      coat: true,
-      samplers: { uLeaf: 10 },
       bind() {
         gl.activeTexture(gl.TEXTURE10);
         gl.bindTexture(gl.TEXTURE_2D, leaf);

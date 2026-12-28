@@ -7,7 +7,7 @@
 // wet rims of the lids, 11 the lids, 12 the ears, 13 nails, 14 laces, 15 horn (the shirt's buttons).
 import { ease } from '../clay';
 import { createFigure } from '../figures';
-import { createHair, growCoat, LEAST } from '../hair';
+import { createHair, growCoat, growing, LEAST } from '../hair';
 import { cellsOf, openness } from '../occlusion';
 import { bodyField, hands } from './body';
 import { ARM, ELBOW, OUT, SHOULDER, SKELETON, WRIST } from './bones';
@@ -84,12 +84,14 @@ export const FARMER = {
   // for the scene to aim his hands.
   hips: 0.93,
   arm: { shoulder: SHOULDER, elbow: ELBOW, wrist: WRIST, along: ARM, back: OUT, held: HELD, palm: PALM },
-  // His hair (hair.js: grown a little at a time) on his mesh (his model, unpacked).
-  coat: mesh => growCoat(mesh, style, WISPS, 5, WISPS * LEAST),
+  // His hair (hair.js: grown a little at a time) on his mesh (his model, unpacked). From afar as many wisps as are `begun` are enough.
+  coat: (mesh, begun = WISPS * LEAST) => growCoat(mesh, style, WISPS, 5, begun),
+  // What his program is made of (figures.js, programOf).
+  look: { skin: SKIN, coat: true, shape: HANDS },
   // The farmer, from his mesh and his hair.
   create(engine, mesh, coat) {
-    const hair = createHair(engine, coat);
-    const figure = createFigure(engine, mesh, { skin: SKIN, coat: true, shape: HANDS, hair });
+    const hair = createHair(engine, coat, growing(mesh, style, coat));
+    const figure = createFigure(engine, mesh, { ...FARMER.look, hair });
 
     figure.skeleton(SKELETON);
     figure.hair = hair;

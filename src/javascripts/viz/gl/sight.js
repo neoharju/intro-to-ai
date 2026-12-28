@@ -30,6 +30,34 @@ export function within(planes, x, y, z, r) {
   return true;
 }
 
+// Where a ball lies in a picture of width x height pixels, for the camera with this matrix, into `box`: [x0, y0, x1, y1] in pixels, which
+// grows by it. (In perspective its edge is as far off as that of the nearest or the farthest of its points, whichever is further out.)
+export function enclose(box, m, width, height, x, y, z, r) {
+  const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+
+  if (w < -r) {
+    return;
+  }
+
+  if (w - r <= 0.02) {
+    box[0] = 0;
+    box[1] = 0;
+    box[2] = width;
+    box[3] = height;
+    return;
+  }
+
+  for (let axis = 0; axis < 2; axis++) {
+    const middle = m[axis] * x + m[axis + 4] * y + m[axis + 8] * z + m[axis + 12];
+    const far = r * Math.hypot(m[axis], m[axis + 4], m[axis + 8]);
+    const [least, most] = [middle - far, middle + far];
+    const pixels = axis ? height : width;
+
+    box[axis] = Math.min(box[axis], (least / (least > 0 ? w + r : w - r) * 0.5 + 0.5) * pixels - 1);
+    box[axis + 2] = Math.max(box[axis + 2], (most / (most > 0 ? w - r : w + r) * 0.5 + 0.5) * pixels + 1);
+  }
+}
+
 // The smallest convex polygon round points [x, y], against the clock.
 export function hull(points) {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);

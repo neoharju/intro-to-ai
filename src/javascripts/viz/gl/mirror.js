@@ -4,11 +4,13 @@
 // Only what the water can show is drawn: the part of the picture where there is water, and as much round it as the waves bend the
 // image. Everywhere else the depth buffer is closed before anything is drawn, so that no pixel there is shaded, and what cannot reach
 // into it need not be drawn at all (`planes`, for engine.sees). Without water in the picture there is no reflection to draw.
-// release() gives the texture back, for a figure that has left the screen (engine.js); the next reflection makes it again.
+// What of the scene never moves is mirrored once, as long as the reader does not turn the view (plate.js): into a texture of its own
+// (begin(.., .., true)). Every later reflection begins from the last one, with that put back where something moved in it.
+// release() gives the textures back, for a figure that has left the screen (engine.js); the next reflection makes them again.
 import { createFramebuffer, createProgram, createRenderbuffer, createTexture, finishProgram } from './gpu';
 import { mat4, multiply } from './math';
 import { HEADER, SHADOW_FRAGMENT } from './shaders';
-import { hull, sides } from './sight';
+import { enclose, hull, sides, within } from './sight';
 
 // The unit of its texture.
 const UNIT = 2;
@@ -33,6 +35,9 @@ export function createMirror(gl) {
   const flip = mat4();
   let count = 0;
   let target = null;
+  let settled = null;
+  // The part of the texture where it differs from what never moves: [x0, y0, x1, y1], in its pixels.
+  let worn = null;
 
   const mirror = {
     program,
@@ -42,6 +47,7 @@ export function createMirror(gl) {
     // The height of the mirrored eye, and the sides of what is seen in the water.
     eye: 0,
     planes: [],
+    make,
     aim,
     begin,
     end,
@@ -127,47 +133,110 @@ export function createMirror(gl) {
     return true;
   }
 
-  // The texture and its depth, at half the scene's resolution (made again when that changes); null if the driver cannot render to it.
-  function texture(width, height) {
+  // A texture and its depth, at half the scene's resolution; without a framebuffer if the driver cannot render to it.
+  function image(w, h) {
+    gl.activeTexture(gl.TEXTURE0 + UNIT);
+
+    const texture = createTexture(gl, { width: w, height: h, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE });
+    const depth = createRenderbuffer(gl, gl.DEPTH_COMPONENT24, w, h);
+    const framebuffer = createFramebuffer(gl, texture, depth);
+
+    return { texture, depth, framebuffer, width: w, height: h };
+  }
+
+  // The one to draw into, made again when the scene's size has changed; null if the driver cannot.
+  function made(width, height, still) {
     const w = Math.max(1, Math.round(width / 2));
     const h = Math.max(1, Math.round(height / 2));
 
-    if (target && target.width === w && target.height === h) {
-      return target.framebuffer ? target : null;
+    if (target && (target.width !== w || target.height !== h)) {
+      release();
     }
 
-    release();
-    gl.activeTexture(gl.TEXTURE0 + UNIT);
+    target = target || image(w, h);
 
-    const image = createTexture(gl, { width: w, height: h, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE });
-    const depth = createRenderbuffer(gl, gl.DEPTH_COMPONENT24, w, h);
+    if (still) {
+      settled = settled || image(w, h);
+    }
 
-    target = { texture: image, depth, framebuffer: createFramebuffer(gl, image, depth), width: w, height: h };
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const one = still ? settled : target;
 
-    return target.framebuffer ? target : null;
+    return one.framebuffer ? one : null;
+  }
+
+  // Makes its textures for a scene of this size (`still`: also that of what never moves), which otherwise are made when they are first
+  // drawn into.
+  function make(width, height, still) {
+    made(width, height, false);
+
+    if (still) {
+      made(width, height, true);
+    }
   }
 
   function release() {
-    if (target) {
-      gl.deleteFramebuffer(target.framebuffer);
-      gl.deleteTexture(target.texture);
-      gl.deleteRenderbuffer(target.depth);
-      target = null;
-    }
+    [target, settled].forEach(one => {
+      if (one) {
+        gl.deleteFramebuffer(one.framebuffer);
+        gl.deleteTexture(one.texture);
+        gl.deleteRenderbuffer(one.depth);
+      }
+    });
+    target = null;
+    settled = null;
   }
 
-  // Begins to draw into the texture, for a scene of this size; false if the driver cannot.
-  function begin(width, height) {
-    if (!texture(width, height)) {
+  // The part of the texture that those who move can lie in (`movers`: see plate.js; what casts no shadow is not mirrored either).
+  function reached(movers) {
+    const { width, height } = target;
+    const box = [width, height, 0, 0];
+
+    movers((x, y, z, r, casts) => {
+      if (casts && within(mirror.planes, x, y, z, r)) {
+        enclose(box, mirror.viewProj, width, height, x, y, z, r);
+      }
+    }, () => {});
+
+    return [Math.max(0, Math.floor(box[0])), Math.max(0, Math.floor(box[1])), Math.min(width, Math.ceil(box[2])), Math.min(height, Math.ceil(box[3]))];
+  }
+
+  // Begins to draw into the texture, for a scene of this size (`still`: into that of what never moves; `movers`: what moves, to be drawn
+  // over that); false if the driver cannot.
+  function begin(width, height, still = false, movers = null) {
+    const one = made(width, height, still);
+
+    if (!one) {
       return false;
     }
 
     // It is drawn into: it must not be bound where a pass could read it.
     gl.activeTexture(gl.TEXTURE0 + UNIT);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-    gl.viewport(0, 0, target.width, target.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, one.framebuffer);
+    gl.viewport(0, 0, one.width, one.height);
+
+    if (movers) {
+      const [x0, y0, x1, y1] = worn || [0, 0, one.width, one.height];
+
+      if (x0 < x1 && y0 < y1) {
+        gl.depthMask(true);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, settled.framebuffer);
+        gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      }
+
+      worn = reached(movers);
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+      gl.frontFace(gl.CW);
+
+      return true;
+    }
+
+    worn = null;
     gl.clearColor(0, 0, 0, 0);
     gl.depthMask(true);
     gl.clearDepth(0);

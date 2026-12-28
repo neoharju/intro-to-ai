@@ -18,7 +18,11 @@
 //
 // A scene that takes a moment to start (options.still: it loads its models, once the reader is near) has a picture of its first
 // frame (javascripts/stills/, made by scripts/stills.mjs) in its place until it is there; then it fades in over the picture.
-// What the reader does meanwhile waits in the queue.
+// What the reader does meanwhile waits in the queue, and where that takes more than a moment, a sign over the picture says that
+// the scene is on its way (options.waiting).
+//
+// A figure may show its scene larger than it is drawn (the river, once the reader plays). The canvas then keeps its pixels, and the
+// browser enlarges them: the size that a scene is drawn at follows options.ruler, an element that keeps the stage's usual width.
 //
 // Everything ends with the page view: the worker is terminated, and the observers and listeners are removed.
 import { onPageEnd, pageSignal } from '../../page';
@@ -39,6 +43,9 @@ function setting(key) {
 
 // Below this width (CSS pixels) a scene's still picture is the narrow one.
 const NARROW = 520;
+// How long a reader looks at that picture before the sign comes (milliseconds): a start that takes only a moment has none, such as
+// that of a scene that had its models already when the reader came to it.
+const MOMENT = 600;
 
 // Off in production: introai-gl-debug = 1 in localStorage records the worker's frame times (window.IntroAI.gl);
 // introai-gl-mode = page draws on the page's thread instead of the worker, to compare the two; introai-gl-software = 1
@@ -51,6 +58,8 @@ const SOFTWARE = setting('introai-gl-software') === '1';
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let view = null;
 let counter = 0;
+
+const pixelRatio = () => Math.min(2, window.devicePixelRatio || 1);
 
 // The state of the current page view: its figures, its worker and its runtime on the page (both made when needed).
 function current() {
@@ -166,10 +175,11 @@ function fontUrl() {
 }
 
 // Builds a 3D figure in `stage` (a .vz-stage): options are { scene, label, aspect, minHeight, maxHeight, init, still,
-// colors, dark, onMessage, onFallback }. Returns { send(message), theme(colors, dark) }. options.init is what the scene
-// starts with, or a function that returns it: it is asked each time a scene is made, also when another one failed.
+// waiting, ruler, colors, dark, onMessage, onFallback }. Returns { send(message), theme(colors, dark) }. options.init is what
+// the scene starts with, or a function that returns it: it is asked each time a scene is made, also when another one failed.
 export function attach(stage, options) {
   const state = current();
+  const ruler = options.ruler || stage;
   const id = (counter += 1);
   let canvas = null;
   let listeners = null;
@@ -179,6 +189,8 @@ export function attach(stage, options) {
   let dark = options.dark;
   let queue = [];
   let still = null;
+  let sign = null;
+  let signing = 0;
   let clearing = 0;
   // What the last scene had reached when it failed.
   let kept = null;
@@ -199,7 +211,7 @@ export function attach(stage, options) {
     const place = `../stills/${options.still}-${dark ? 'dark' : 'light'}${size.width < NARROW ? '-narrow' : ''}.webp`;
     const { href } = new URL(place, BASE);
 
-    still.style.height = `${size.height}px`;
+    still.style.aspectRatio = canvas.style.aspectRatio;
 
     if (still.src !== href) {
       still.src = href;
@@ -208,9 +220,23 @@ export function attach(stage, options) {
 
   function clear() {
     if (still) {
+      clearTimeout(signing);
       still.remove();
+      sign.remove();
       stage.classList.remove('is-waiting');
       still = null;
+    }
+  }
+
+  // The sign, if the scene is not there once the reader has had its picture before them for a moment. (It is in the page from the
+  // start, empty: a screen reader says what comes into it, and so says it only where the reader is.)
+  function tell() {
+    clearTimeout(signing);
+
+    if (still && visible && !canvas.classList.contains('is-ready')) {
+      signing = setTimeout(() => {
+        sign.textContent = options.waiting;
+      }, MOMENT);
     }
   }
 
@@ -233,24 +259,31 @@ export function attach(stage, options) {
     resize(true);
   }
 
-  // The canvas's height follows its width, like createCanvas in viz/lib.js.
+  // The scene's height follows its width, like createCanvas in viz/lib.js. The canvas is as wide as its pixels are (that is not quite
+  // the same: half a CSS pixel may be a whole one of the screen), so that none is stretched while it is shown at its own size, and
+  // as high as goes with that, also where it is shown larger.
   function resize(force = false) {
-    const width = Math.floor(stage.clientWidth);
+    // (Without the borders of the stage.)
+    const width = ruler.offsetWidth - stage.offsetWidth + stage.clientWidth;
 
-    if (!width || (!force && width === size.width)) {
+    if (width < 1 || (!force && width === size.width)) {
       return;
     }
 
     const height = Math.round(Math.min(options.maxHeight, Math.max(options.minHeight, width * options.aspect)));
+    const ratio = pixelRatio();
+    const [across, down] = [width, height].map(v => Math.round(v * ratio));
 
-    canvas.style.height = `${height}px`;
+    // (And a trifle, for the browser cuts off what is finer than a 64th of a pixel.)
+    canvas.style.width = `${(100 * across) / ratio / width + 1e-4}%`;
+    canvas.style.aspectRatio = `${across} / ${down}`;
     size = { width, height };
 
     if (still) {
       picture();
     }
 
-    figure.post({ type: 'resize', id, width, height, ratio: Math.min(2, window.devicePixelRatio || 1) });
+    figure.post({ type: 'resize', id, width, height, ratio });
   }
 
   function common() {
@@ -258,7 +291,7 @@ export function attach(stage, options) {
 
     return {
       id, scene: options.scene, init: { ...init, state: kept }, width: size.width, height: size.height,
-      ratio: Math.min(2, window.devicePixelRatio || 1), colors, dark, still: motion.matches, font: fontUrl(),
+      ratio: pixelRatio(), colors, dark, still: motion.matches, font: fontUrl(),
       debug: DEBUG, software: SOFTWARE,
     };
   }
@@ -335,12 +368,14 @@ export function attach(stage, options) {
   function receive(message) {
     if (message.type === 'ready') {
       canvas.classList.add('is-ready');
+      tell();
       // (Once the canvas has faded in: _viz3d.scss.)
       clearing = setTimeout(clear, 700);
     } else if (message.type === 'lost') {
       // A canvas without its context is blank or black: the stage's own colour until there is a picture again.
       canvas.classList.remove('is-ready');
       clearTimeout(clearing);
+      tell();
     } else if (message.type === 'scene') {
       options.onMessage(message.message);
     } else if (message.type === 'fail') {
@@ -356,7 +391,8 @@ export function attach(stage, options) {
     }
   }
 
-  // The reader's input on the canvas, forwarded (the coordinates in CSS pixels from its top left corner).
+  // The reader's input on the canvas, forwarded (the coordinates from its top left corner, in the CSS pixels that the scene is drawn
+  // for: it may be shown larger).
   function bind(target) {
     if (listeners) {
       listeners.abort();
@@ -365,14 +401,15 @@ export function attach(stage, options) {
     listeners = new AbortController();
 
     const on = { signal: listeners.signal };
-    const at = (event, kind) => {
+    const post = (kind, event, more) => {
       const rect = target.getBoundingClientRect();
+      const scale = size.width / rect.width;
 
       figure.post({
-        type: 'input', id, kind, x: event.clientX - rect.left, y: event.clientY - rect.top, t: event.timeStamp,
-        pointer: event.pointerType, buttons: event.buttons, pointerId: event.pointerId,
+        type: 'input', id, kind, x: (event.clientX - rect.left) * scale, y: (event.clientY - rect.top) * scale, t: event.timeStamp, ...more,
       });
     };
+    const at = (event, kind) => post(kind, event, { pointer: event.pointerType, buttons: event.buttons, pointerId: event.pointerId });
 
     target.addEventListener('pointerdown', event => {
       if (event.pointerType === 'mouse' && event.button !== 0) {
@@ -403,12 +440,7 @@ export function attach(stage, options) {
 
       event.preventDefault();
 
-      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1);
-      const rect = target.getBoundingClientRect();
-
-      figure.post({
-        type: 'input', id, kind: 'wheel', delta, x: event.clientX - rect.left, y: event.clientY - rect.top, t: event.timeStamp,
-      });
+      post('wheel', event, { delta: event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1) });
     }, { ...on, passive: false });
 
     target.addEventListener('keydown', event => {
@@ -430,12 +462,19 @@ export function attach(stage, options) {
     still.className = 'vz-gl__still';
     still.alt = '';
     still.loading = 'lazy';
+    sign = document.createElement('p');
+    sign.className = 'vz-gl__sign';
+    sign.setAttribute('role', 'status');
     stage.classList.add('is-waiting');
     stage.append(still);
   }
 
   figure.post = queued;
   makeCanvas();
+
+  if (still) {
+    stage.append(sign);
+  }
 
   const offPage = () => !ON_PAGE && !state.broken && typeof Worker === 'function' && canvas.transferControlToOffscreen;
   const start = () => {
@@ -475,7 +514,7 @@ export function attach(stage, options) {
   if ('ResizeObserver' in window) {
     const observer = new ResizeObserver(() => resize());
 
-    observer.observe(stage);
+    observer.observe(ruler);
     onPageEnd(() => observer.disconnect());
   } else {
     window.addEventListener('resize', () => resize(), { signal: state.signal });
@@ -488,6 +527,7 @@ export function attach(stage, options) {
     const observer = new IntersectionObserver(entries => {
       visible = entries[entries.length - 1].isIntersecting;
       show();
+      tell();
     }, { rootMargin: '100px' });
 
     observer.observe(stage);

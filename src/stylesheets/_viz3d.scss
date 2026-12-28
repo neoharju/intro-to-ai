@@ -4,6 +4,8 @@
 // frame. When its WebGL context is lost, the canvas is gone at once (it would turn black), and fades in again with the
 // next frame.
 .vz-gl {
+  // The scene fills it, as large as it is drawn. (Important, because a figure may give its stage the padding of its 2D drawing.)
+  padding: 0 !important;
   overflow: hidden;
 
   &.is-waiting {
@@ -11,7 +13,8 @@
   }
 
   &.is-waiting > &__still,
-  &.is-waiting > &__canvas {
+  &.is-waiting > &__canvas,
+  &__sign {
     grid-area: 1 / 1;
     min-width: 0;
   }
@@ -22,6 +25,48 @@
     width: 100%;
     border-radius: .625rem;
     object-fit: cover;
+  }
+
+  // Over that picture, where the scene needs more than a moment: that it is on its way (host.js writes it in then; until then it is
+  // there for screen readers only, which say what comes into it). It goes as the canvas fades in. A ring turns beside it, or, for
+  // who wants no motion, comes and goes.
+  &__sign {
+    z-index: 1;
+    // (What is pressed there is meant for the scene.)
+    pointer-events: none;
+    display: flex;
+    gap: .55rem;
+    align-items: center;
+    place-self: center;
+    padding: .4rem .9rem .4rem .6rem;
+    margin: 0;
+    font-size: .875rem;
+    font-weight: 600;
+    color: var(--ink);
+    background-color: var(--overlay-bg);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    box-shadow: var(--shadow-sm);
+    animation: vz-pop .35s var(--ease) backwards;
+
+    &:not(:empty)::before {
+      content: "";
+      width: 1.05rem;
+      height: 1.05rem;
+      border: 2px solid var(--line-strong);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: vz-turn .8s linear infinite;
+    }
+
+    &:empty, .is-ready ~ & {
+      opacity: 0;
+      animation: none;
+    }
+
+    .is-ready ~ & {
+      transition: opacity .25s;
+    }
   }
 
   &__canvas {
@@ -88,8 +133,25 @@
   }
 }
 
+@keyframes vz-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes vz-breathe {
+  50% {
+    opacity: .35;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vz-gl__canvas.is-ready {
     transition: none;
+  }
+
+  // (Important, as the rule that it is an exception to: _viz.scss.)
+  .vz-gl .vz-gl__sign::before {
+    animation: vz-breathe 2.4s ease-in-out infinite !important;
   }
 }

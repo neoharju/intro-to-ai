@@ -1,7 +1,8 @@
 import { GOAL, ITEMS, NAMES, START, bfs, label, meals, moves, neighbours, problem, side } from './river-core';
+import { onPageEnd, pageSignal } from '../page';
 import { mountScene } from './gl/mount';
 import {
-  button, createLoop, el, frame, observeResize, onReducedMotion, onThemeChange, prefersReducedMotion, stat, svg, uid,
+  animate, button, createLoop, ease, el, frame, observeResize, onReducedMotion, onThemeChange, prefersReducedMotion, stat, svg, uid,
 } from './lib';
 
 // The scene: two banks with the river in between; every item has a fixed place on either bank. The
@@ -33,6 +34,12 @@ function deadEnd(from) {
 
 // Events per second while the breadth-first search is shown.
 const BFS_RATE = 1.6;
+
+// By how much of its size the scene grows once the reader plays, the seconds that takes, and what the window keeps free above it and
+// below its buttons (CSS pixels).
+const MORE = 0.5;
+const GROWING = 0.45;
+const FREE = 12;
 
 const verb = cargo => (cargo ? `takes the ${NAMES[cargo]}` : 'rows across alone');
 
@@ -187,7 +194,7 @@ export default function mountRiver(figure) {
   }
 
   const chooseLayout = () => {
-    const next = sceneStage.clientWidth && sceneStage.clientWidth < COMPACT_BELOW ? SCENES.compact : SCENES.wide;
+    const next = controls.offsetWidth && controls.offsetWidth < COMPACT_BELOW ? SCENES.compact : SCENES.wide;
 
     if (next !== layout) {
       buildScene(next);
@@ -204,7 +211,7 @@ export default function mountRiver(figure) {
     buildScene(SCENES.wide);
     boatAt = null;
     renderScene();
-    observeResize(sceneStage, chooseLayout);
+    observeResize(controls, chooseLayout);
 
     // (A losing move whose end the 3D scene did not come to show.)
     if (problem(state) && !lost) {
@@ -260,18 +267,118 @@ export default function mountRiver(figure) {
   const narration = el('p', { class: 'vz-narration', 'aria-live': 'polite', style: 'margin-top:.75rem' });
   const queueLine = el('p', { class: 'vz-note wgc-queue' });
   const stats = { crossings: stat('Crossings'), found: stat('States found'), losses: stat('Games lost') };
+  const controls = el('div', { class: 'vz-controls' },
+    el('div', { class: 'vz-group' }, actions.map(action => action.node)),
+    el('div', { class: 'vz-group' }, undoButton, resetButton, solveButton));
 
   body.append(
     el('div', { class: 'wgc-arena' }, sceneStage, verdict),
-    el('div', { class: 'vz-controls' },
-      el('div', { class: 'vz-group' }, actions.map(action => action.node)),
-      el('div', { class: 'vz-group' }, undoButton, resetButton, solveButton)),
+    controls,
     narration,
     el('p', { class: 'vz-label', style: 'margin:.9rem 0 .35rem' }, 'State transition diagram (the states found so far)'),
     el('div', { class: 'vz-stage vz-stage--plain vz-scroll' }, graph),
     queueLine,
     el('div', { class: 'vz-stats' }, Object.values(stats).map(s => s.node))
   );
+
+  // --- a larger scene ---
+  // With the reader's first move the scene grows to half as large again, and stays so. It is drawn as before and only shown larger
+  // (gl/host.js goes by the row of buttons, which keeps the width that the scene had). It reaches out of the column on both sides,
+  // and the card with it, up to the sides of the window, while everything round it keeps its place (--vz-grow, --vz-card: _viz.scss).
+  const root = document.documentElement;
+  const bar = document.querySelector('.header-wrapper');
+  const box = node => node.getBoundingClientRect();
+  let larger = false;
+  // How far the card reaches out on either side.
+  let card = 0;
+
+  function show(wider) {
+    card = Math.min(wider, root.clientWidth - box(figure).width + 2 * card) / 2;
+    figure.style.cssText = `--vz-grow:${wider / 2}px;--vz-card:${card}px`;
+  }
+
+  // What the window has room for: the pixels that the scene can grow by in width (to the sides of the window at most, and so that it
+  // fits under the bar at the top together with its buttons) and in height; and what is free now above it and below the buttons.
+  function room() {
+    const { width, height } = box(sceneStage.firstElementChild || sceneStage);
+    // (The scene's, without its borders.)
+    const usual = controls.offsetWidth - 2;
+    const above = box(sceneStage).top - box(bar).bottom - FREE;
+    const below = root.clientHeight - box(controls).bottom - FREE;
+    const wider = Math.max(0, Math.min(MORE * usual, root.clientWidth - 2 - usual, ((above + height + below) * width) / height - usual));
+
+    return [wider, (wider * height) / width, above, below];
+  }
+
+  // From now on it has the size that the window has room for. (If the figure is laid out: it has no size to go by otherwise.)
+  function fit() {
+    const refit = () => {
+      if (controls.offsetWidth) {
+        show(room()[0]);
+      }
+    };
+
+    refit();
+    window.addEventListener('resize', refit, { signal: pageSignal() });
+    observeResize(controls, refit);
+    // (Zen mode has no bar.)
+    observeResize(bar, refit);
+
+    // Its canvas may come only now (the first move does not wait for it), and the 2D drawing has another shape.
+    const content = new MutationObserver(refit);
+
+    content.observe(sceneStage, { childList: true });
+    onPageEnd(() => content.disconnect());
+  }
+
+  function enlarge() {
+    if (larger) {
+      return;
+    }
+
+    larger = true;
+
+    // (A button that has the focus can be pressed with the keyboard while it is out of the window: nothing is to move then, and the
+    // browser holds in place what the reader looks at.)
+    if (box(controls).bottom < 0 || box(sceneStage).top > root.clientHeight) {
+      fit();
+      return;
+    }
+
+    const [wider, higher, above, below] = room();
+    // It grows upwards: the page scrolls with it, so that the buttons under it keep their place, and the one that was pressed stays
+    // under the pointer. But not so far that the top of the scene leaves the window, and further if the buttons were not in it.
+    const scroll = wider && Math.min(Math.max(higher, higher - below), above);
+    let t = 0;
+    let scrolled = 0;
+
+    // (Only one of the two may hold the page in place: this, or the browser with its scroll anchoring.)
+    root.style.overflowAnchor = 'none';
+    onPageEnd(() => {
+      root.style.overflowAnchor = '';
+    });
+
+    animate(figure, {
+      step(seconds) {
+        const from = window.scrollY;
+
+        t = prefersReducedMotion() ? 1 : Math.min(1, t + seconds / GROWING);
+        window.scrollBy(0, scroll * ease.out(t) - scrolled);
+        scrolled += window.scrollY - from;
+        // (A page scrolls by whole pixels only. Where the buttons are to stay, the scene grows by as many, or they would tremble.)
+        show(wider * (scroll && scroll === higher && t < 1 ? scrolled / higher : ease.out(t)));
+
+        if (t < 1) {
+          return true;
+        }
+
+        root.style.overflowAnchor = '';
+        fit();
+
+        return false;
+      },
+    });
+  }
 
   // --- state changes ---
 
@@ -294,6 +401,8 @@ export default function mountRiver(figure) {
     if (!move) {
       return;
     }
+
+    enlarge();
 
     const before = state;
     const revisit = history.includes(move.next);
@@ -364,6 +473,7 @@ export default function mountRiver(figure) {
   function solve() {
     const result = bfs(START);
 
+    enlarge();
     loop.stop();
     restart();
     discovered = new Set();
@@ -662,6 +772,8 @@ export default function mountRiver(figure) {
     maxHeight: 440,
     init,
     still: 'river',
+    waiting: 'Loading the game',
+    ruler: controls,
     onMessage: message => {
       if (message.type === 'take' && !loop.isRunning() && state !== GOAL) {
         cross(message.cargo);

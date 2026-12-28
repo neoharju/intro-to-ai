@@ -12,8 +12,10 @@ import { createFramebuffer, createMesh, createTexture, drawMesh } from './gpu';
 import { FRAME, HEADER } from './shaders';
 
 export const GLIMMER_UNIT = 16;
-const WIDTH = 768;
-const HEIGHT = 144;
+// (As fine as the light is sharp: the sun and the moon are discs, not points.) And how many halvings of it are kept.
+const WIDTH = 384;
+const HEIGHT = 72;
+const LEVELS = 3;
 // How high the map reaches (metres above the water), how far out from the boat the grid does, and the most that a cell can shine,
 // against the light on the water.
 const HIGH = 0.36;
@@ -135,9 +137,8 @@ vec3 finish(vec3 n, vec3 v, float shadow) {
   }
 
   // (The water mirrors two hundredths of the light that falls on it at this slant. It is given more here, for the eye makes more of
-  // what moves.
-  // The map is read no finer than a pixel is, nor than the light is sharp: the sun and the moon are discs, not points.)
-  float net = textureLod(uGlimmer, q, max(1.0, log2(max(texels.x, texels.y)))).r * ${f(MOST)};
+  // what moves. The map is read no finer than a pixel is.)
+  float net = textureLod(uGlimmer, q, log2(max(max(texels.x, texels.y), 1.0))).r * ${f(MOST)};
 
   return paint / PI * uLightColor.rgb * uLightDir.w * uLightDir.y * net * 0.14;
 }
@@ -155,6 +156,7 @@ export function createGlimmer(engine, { water, samplers, set, grid, scale }) {
         width: WIDTH, height: HEIGHT, internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.LINEAR_MIPMAP_LINEAR,
       });
 
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, LEVELS);
       gpu = {
         texture,
         framebuffer: createFramebuffer(gl, texture),
