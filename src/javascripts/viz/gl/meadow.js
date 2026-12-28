@@ -2,7 +2,7 @@
 // its own way, far more than can be drawn. So the ground wears a tile of turf, seen from above: some fifteen thousand
 // blades in tufts, painted once on the GPU, the later over the earlier. It holds not a picture but what the light needs to
 // know of them (how a blade is tilted, how light it is and how dry). On it stand tufts of real blades, which rise in front
-// of one another, bend in the wind and hide where a foot meets the ground; they take their colours from the same sward, and
+// of one another, bend and hide where a foot meets the ground; they take their colours from the same sward, and
 // so are not seen to end where the turf goes on.
 //
 // The blades are lit at their vertices: a blade is a pixel or two wide, and so the light changes along it, not across.
@@ -174,12 +174,11 @@ Turf turf(vec2 p, vec3 s) {
 
 // A tuft: its place, height and turn; its seed, how far apart its blades stand and how far they lean, how dry it is. The
 // blades go out from its middle to all sides, rise, bend and droop, each a little differently. They are never thinner than a
-// pixel shows. `land` is the scene's own GLSL: its noise, the height of its ground, its sun and its mist.
+// pixel shows. `land` is the scene's own GLSL: the height of its ground, its sun and its mist.
 const blades = land => `
 layout(location = 0) in vec3 aPosition;
 layout(location = 3) in vec4 aTuft;
 layout(location = 4) in vec4 aKind;
-uniform float uWind;
 uniform float uWide;
 out vec3 vColor;
 out float vAcross;
@@ -198,15 +197,13 @@ void main() {
   float stalk = step(0.92, own) * step(0.035, aTuft.z);
   vec2 out2 = heading(a);
   vec2 foot = aTuft.xy + out2 * aKind.y * next(seed);
-  float moment = uCamera.w * (1.0 - uMisc.y);
-  float gust = uWind * (noise(foot * 1.1 - vec2(0.12, 0.75) * moment) - 0.35 + 0.16 * sin(moment * 4.3 + aKind.x * 40.0 + foot.y * 9.0));
 
   tall *= 1.0 + 0.55 * stalk;
   thick *= 1.0 - 0.35 * stalk;
   lean *= 1.0 - 0.6 * stalk;
   droop *= 1.0 - 0.7 * stalk;
 
-  vec2 bend = out2 * (lean * t + droop * t * t) + vec2(0.25, 1.0) * gust * t * t;
+  vec2 bend = out2 * (lean * t + droop * t * t);
   float up = t / sqrt(1.0 + dot(bend, bend) * 0.8);
   vec3 p = vec3(foot.x, ground(foot) - 0.003, foot.y) + tall * vec3(bend.x, up, bend.y) * vec3(up / max(t, 1e-3), 1.0, up / max(t, 1e-3));
   vec3 along = normalize(vec3(out2.x * (lean + 2.0 * droop * t), 1.0 - 0.8 * droop * t, out2.y * (lean + 2.0 * droop * t)));
@@ -459,7 +456,7 @@ export function createMeadow(engine, { noise, land, area, height, tufts }) {
       gpu = {
         tile: createTile(),
         map: createMap(),
-        program: engine.program({ vertex: blades(`${noise}${land}`), fragment: BLADE_FRAGMENT, samplers: { uGround: 8, uSward: MAP_UNIT } }).color,
+        program: engine.program({ vertex: blades(land), fragment: BLADE_FRAGMENT, samplers: { uGround: 8, uSward: MAP_UNIT } }).color,
         tufts: tufts.map(list => {
           const instances = {
             buffer: createBuffer(gl, gl.ARRAY_BUFFER, list), stride: TUFT * 4,
@@ -483,7 +480,6 @@ export function createMeadow(engine, { noise, land, area, height, tufts }) {
 
       gl.useProgram(program);
       wear(uniforms);
-      gl.uniform1f(uniforms.uWind, engine.still ? 0 : 0.5);
       gl.uniform1f(uniforms.uWide, 1 / Math.sqrt(share));
       gl.disable(gl.CULL_FACE);
       gpu.tufts.slice(0, pass === 'reflection' ? 1 : 2).forEach(lot => drawTufts(lot, Math.ceil((lot.list.length / TUFT) * share)));

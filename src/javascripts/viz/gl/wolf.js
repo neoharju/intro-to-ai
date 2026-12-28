@@ -18,7 +18,7 @@
 // skin, which grows hair as the coat does.
 import { ALMOND, C, E, ball, clamp, cone, cut, details, ease, eyeball, eyelids, lerp as mix, pair } from './clay';
 import { createFigure } from './figures';
-import { along, createHair, dye, growCoat, LEAST } from './hair';
+import { along, createHair, dye, growCoat, growing, LEAST } from './hair';
 import { linearRgb } from './math';
 import { noise, sculpt } from './sculpt';
 import { lathe } from './shapes';
@@ -652,12 +652,14 @@ export const WOLF = {
   jaw: 4,
   tail: 15,
   // Its coat (hair.js: grown a little at a time) on its mesh (its model, unpacked), of at most so many wisps: as large as it
-  // is in the river's scene, a part of them is all that shows.
-  coat: (mesh, wisps = WISPS) => growCoat(mesh, style, wisps, 5, WISPS * LEAST),
+  // is in the river's scene, a part of them is all that shows. From afar as many as are `begun` are enough.
+  coat: (mesh, wisps = WISPS, begun = WISPS * LEAST) => growCoat(mesh, style, wisps, 5, begun),
+  // What its program is made of (figures.js, programOf).
+  look: { skin: SKIN, coat: true },
   // The figure, from its mesh and its coat.
   create(engine, mesh, coat) {
-    const hair = createHair(engine, coat, WISPS);
-    const figure = createFigure(engine, mesh, { skin: SKIN, coat: true, hair });
+    const hair = createHair(engine, coat, growing(mesh, style, coat), WISPS);
+    const figure = createFigure(engine, mesh, { ...WOLF.look, hair });
 
     figure.skeleton(SKELETON);
     figure.hair = hair;

@@ -193,14 +193,17 @@ saved is only what nobody can see: figures, plants, grass and ground outside the
 the grass (drawn last, where the depth test skips what is hidden), the parts of a reflection that the water does not
 show; and in the shaders whatever counts for nothing where it is: pores and threads finer than the pixels, the earth
 under closed turf, the mist before it begins. What never changes is worked out once: the shadows of what stands still,
-and how the sward varies over the meadow. A scene moves on by the time that has passed since the last frame, up to a
+how the sward varies over the meadow, and at the river the whole picture of what stands still, as long as the view rests. Of
+two graphics cards the engine asks for the stronger one (`powerPreference`), but it is the browser that decides: on Linux a
+browser draws everything on the card that it was started on. A scene moves on by the time that has passed since the last frame, up to a
 second, so that a late one does not slow it down; what is worked out step by step catches up too, the waves of the river
 and the flock by a quarter of a second at most, and the flock only as long as its steps leave time for the frame. The
 scenes write into typed arrays made once, which leaves little to the garbage collector. The flock's 3000 birds find their
 neighbours in a grid of cells as wide as the view radius, and a boid looks at no more than 32 of them. What changes in
 every frame (the uniforms, the birds) is written into new storage each time, because the GPU may still be reading the
 last frame's. The driver compiles a figure's programs on its own threads, and the worker asks now and then whether they
-are done instead of waiting for them, so that one figure's start does not stop another. A figure that has been off
+are done instead of waiting for them, so that one figure's start does not stop another; it gives the driver a few of them at
+a time, because the same driver draws the page, whose turn comes in between. A figure that has been off
 screen for three seconds gives back its targets and its shadow map (and the river its reflection and its mist), most of
 what it takes of the GPU's memory, and its next frame makes them again; its programs and meshes stay.
 
@@ -247,7 +250,9 @@ const scene = mountScene(stage, {
   label: 'What the canvas shows, and its keys',
   aspect: 0.62, minHeight: 260, maxHeight: 520,
   init: () => ({ params }),               // what a scene starts with: asked for each time one is made
-  still: 'qlearning',                     // optional: a picture to wait with (see The river crossing)
+  still: 'qlearning',                     // optional: a picture to wait with (see The river crossing), and what a
+  waiting: 'Loading the board',           //   sign over it says if that takes more than a moment
+  ruler: controls,                        // optional: an element as wide as the stage usually is, if it is shown larger
   onMessage: message => { /* the scene's read-outs */ },
   onFallback: state => { /* no 3D: build the 2D figure into the stage, from what the scene had reached */ },
 });
@@ -268,20 +273,27 @@ exports `camera`, the options of its orbit camera (`target`, `points` that must 
 `elevation`, `sway`, …) or a function of the canvas's width that returns them, and by default a function
 `createScene(engine, init)` that returns the scene. `init` is what the figure's `init` gave, and in `init.state` what
 the scene had reached that this one takes the place of, if there was one. If a scene needs more than its code before it
-can start, its module also exports an async function `load()`, which is called when the reader is near, and whose result
-comes as a third argument. The scene:
+can start, its module also exports `parts`, a map from names to functions, the longest first, each of which works out one part
+of it as plain data and needs none of the others. They are called when the reader is near, by several threads at once
+(`crew.js`), and what comes of them is the third argument, by their names. Two more exports are for such a scene: `ahead(engine)`
+names programs that the driver can begin with meanwhile, and `later`, a map like `parts`, holds what the scene can do without at
+first, which one helper makes once the picture is there. The scene:
 
 | Member | Called |
 | --- | --- |
 | `gpu()` | to make its GPU resources: at the start and again after a lost context |
 | `message(message)` | with each message of the figure |
 | `update(dt, time)` | before each frame: moves the simulation on; returns true while it needs more frames |
-| `draw(pass)` | to draw, in the pass `'shadow'` (depth only), in `'reflection'` if there is water in the picture (`engine.reflection`, below), and then in `'color'` |
+| `draw(pass, part)` | to draw, in the pass `'shadow'` (depth only), in `'reflection'` if there is water in the picture (`engine.reflection`, below), and then in `'color'`; `part` only for a scene with `movers` |
+| `movers(visit, next)` | optional: calls `visit(x, y, z, radius, solid)` for balls round all that moves, and `next()` after each thing (`solid`: it casts a shadow and is mirrored). What does not move is then drawn once, not in every frame (`plate.js`, see [The river crossing](#the-river-crossing)), and `draw` is asked for one `part` at a time: `'still'`, `'moving'`, `'water'`, or `'surface'`, the water's shape once more |
+| `stands()` | with `movers`: whether what does not move looks as it did in the last frame |
 | `settled()` | optional: draws into the shadow map what never moves, once, and again after `engine.shadowsMoved(true)`; `draw('shadow')` then draws only the rest, on top of it |
+| `shaded()` | optional, after `settled()`: these shadows can be read now, for a scene that draws them into something of its own |
 | `overlay(width, height)` | optional: draws what is flat on the screen, after tone mapping |
 | `hover(origin, direction)`, `tap(origin, direction)` | optional: the ray under the pointer or a tap |
 | `press(origin, direction, pointer)`, `drag(…)`, `release(cancelled)` | optional: a scene that is drawn on; a press it takes (`true`) drags in the scene instead of turning the camera, and a second finger lets it go (`release(true)`) |
 | `theme()`, `motion()`, `resize()` | optional: the theme, the reduced-motion setting or the size changed |
+| `later(name, made)` | with each thing of the module's `later`, when it is there |
 | `state()` | optional: returns what the scene has reached, as plain data, for the scene or the 2D drawing that takes its place |
 | `drawsFloor` | optional, `true`: `draw('color')` calls `engine.drawFloor()` itself, after its opaque meshes and before what it blends over them; without it the floor is drawn first |
 
@@ -302,8 +314,8 @@ vertex skinned by two of them in the vertex shader; squash and stretch, a tilt, 
 light through thin leaves and a procedural detail drawn as colour and relief: wood, leather, stone; a vertex can lie
 between two materials; the figures of a scene share one program, but one with a skin of its own brings the GLSL for it),
 `hair.js` grows hair on it, `sculpt.js` sculpts characters from smooth shapes, `quadruped.js` and `biped.js` let them walk,
-turn and leap on planned footprints, `motion.js` does the rest of what a man does (he stoops, steps over something, jumps for
-joy; arms and legs that reach by inverse kinematics), `pace.js` does long work a little at a time, and `spring.js` moves
+turn, leap and step over things on planned footprints, `motion.js` does the rest of what a man does (he stoops, and takes hold
+of something; arms that reach by inverse kinematics), `pace.js` does long work a little at a time, and `spring.js` moves
 values on critically damped springs, as `createSpring` of `viz/lib.js` does on the page.
 A scene with water sets `engine.reflection` (the height of its plane, and where it lies), and the engine draws the scene again before its
 colour pass, mirrored in that plane, clipped to what lies above it (an oblique near plane) and only as far as the water shows it, at half
@@ -342,8 +354,9 @@ of the sky each of its points sees (`occlusion.js`).
 **Their hair** (`hair.js`). The coats of the wolf and the goat, and the farmer's hair and beard, are thousands of curved
 strips, each a wisp of nine hairs, drawn in one instanced call: an undercoat, and over it guard hairs, the wolf's pale along
 the middle and dark at the tip, gathered into locks. The smaller an animal is on the screen, the fewer and the wider the
-wisps: 15 360 on the wolf when the scene starts, up to 36 000 when the reader comes near, which are planted then, some in
-each frame.
+wisps: 15 360 on the wolf when the scene starts, up to 36 000 when the reader comes near. Those are planted by a helper as soon
+as the game is there (`later` in `river.js`), so that the first look from near does not stop the picture; who comes near before
+that sees the coat fill in, by as many wisps a frame as two milliseconds allow.
 
 **Made when the site is built.** To sculpt, to drape and to shade the four takes far longer than a reader should wait, so
 `npm run build` does it, once: a scene that says `import wolf from 'model:wolf'` gets the address of the finished model
@@ -359,19 +372,24 @@ made it, and a build makes only those again whose code has changed.
 small atlas painted on the GPU, which stores each leaf's tilt, tone and edge rather than a picture. Each is lit by the sun
 through the shadow map, by the sky it sees past the rest of the crown, and by light coming through the leaf. The meadow
 (`meadow.js`) is a tile of turf of some fifteen thousand blades, painted once on the GPU in the same way, and on it stand
-tufts of real blades that bend in the wind. The stones, the cattails and the flowers are in `riverside.js`, the boat, its
-oars, the fish and the water lilies in `characters.js`. At night fireflies blink over the river, and by day pollen drifts.
-The ground fades into the page at its edges.
+tufts of real blades. The stones, the cattails and the flowers are in `riverside.js`, the boat, its oars, the fish and the
+water lilies in `characters.js`. The ground fades into the page at its edges. There is no wind: what grows on the banks
+stands still.
 
-**The water** is drawn as water is seen: the surface is a wave equation simulated on the GPU (128 × 384 half floats, two
-textures in turn), carried downstream and reflected at the shores, which the boat, the oars, those who board, a leaping
-fish and the reader's pointer (moved over the water, or a tap) disturb, leaving foam. The scene is reflected in it (drawn
-again, mirrored in the water's plane, the waves bending the image), and the bed is seen through it (the refracted ray
-marched against the riverbed's heightmap), lit by caustics that a second pass computes from the simulated surface each
-frame (Evan Wallace's method: each cell of a fine grid of the surface lands on the bed brighter as it lands smaller) and
-shadowed by the boat. In the same way the light that the waves mirror is followed up to the side of the boat
-(`glimmer.js`), where a net of it dances over the planks. The water absorbs red first, so that the bed turns green and
-dark with depth, and Fresnel's law weighs the reflection against what is seen through.
+**The water** is drawn as water is seen. Its surface is simulated on the GPU (192 × 552 half floats, two textures in
+turn, a step each 60th of a second), on a grid that drifts downstream with the current. Its waves run as those of deep
+water do, the short ones slower than the long ones: each place is drawn to the mean height of two rings of others round
+it, whose sizes and strengths are fitted to that law. All of them are slower than the boat, so that it draws a wake
+behind it: the hull pushes the water away where it comes and leaves a hollow where it goes. The blades of the oars,
+those who board, a leaping fish and the reader's pointer (moved over the water, or a tap) make rings, the shallows throw
+a little of it all back, and steep waves leave foam. The scene is reflected in the surface (drawn again, mirrored in the
+water's plane, the waves bending the image), and the bed is seen through it (the refracted ray marched against the
+riverbed's heightmap), lit by caustics that a second pass computes from the surface each frame (Evan Wallace's method:
+each cell of a fine grid of it lands on the bed brighter as it lands smaller) and shadowed by the boat. What of the bed
+depends only on the place, and the shade of what never moves, is painted once, into textures. In the same way the light
+that the waves mirror is followed up to the side of the boat (`glimmer.js`), where a net of it dances over the planks.
+The water absorbs red first, so that the bed turns green and dark with depth, and Fresnel's law weighs the reflection
+against what is seen through.
 
 **The mist** (`mist.js`) lies over the far end of the river and between the trees, and the light falls through it in
 shafts. How much of the light comes as far as each place is worked out once, into a texture of three dimensions, from a
@@ -381,27 +399,39 @@ cell, seven cells filled by one draw into several targets). Every surface looks 
 Nothing in it is random, so nothing has to be averaged over frames, and a picture that stands still is right at once.
 Where the driver cannot draw to float textures there is no mist.
 
-**What they do.** They idle while they wait (the wolf pants and wags, the goat chews) and move at the pace of the real
-things, on their feet: where each foot will stand is planned before they set out, on whatever the ground is like there,
-and it stays where it is until it is lifted again; the body goes from footprint to footprint, and two-bone inverse
-kinematics bends the legs between the two (`quadruped.js` for the animals, `biped.js` for the farmer). An animal walks
-down to the boat in a four-beat walk, leaps in over its end and the rower's thwart and hops over the other thwart to the
-far end, looking where it goes. The farmer follows well behind it, lifts one foot after the other over the end of the boat
-(`motion.js`), walks to his thwart, turns, step by step, and sits down facing the bank they leave. The boat has a rowing
-station at each end, with a pair of oars of its own that lies along the sides, on the thwarts, while nobody rows there. He
-takes the two by their grips, swings them out into the oarlocks and rows, his hands on the grips (two-bone inverse
-kinematics), his legs stretched out, leaning into each stroke, the blades dipping on the drive; and as the boat glides in
-he swings them back and lays them down. On the other side the animal leaps out first, and he stands up, walks to the end
-of the boat stepping high over the thwarts and climbs out. With the cabbage he stoops for it, carries it in both hands,
-sets it down behind his seat, and at the other bank in its place.
+**What stands still is drawn once** (`plate.js`). The trees, the grass, the stones and the ground, with their light and the
+mist, are the same in every frame for as long as the reader keeps the view as it is, and they were most of the work in each.
+Once the view has come to rest they are drawn four times more, a picture a frame, one for each sample that the multisampled
+target has in a pixel, at the very places where this graphics card has them (it draws edges and counts, to find out where
+that is). Out of these four colours and depths for each pixel, the plate, every later frame is put together: their mean,
+copied; the water, drawn straight onto it; and in a few rectangles round those who move the multisampled target, with them in
+it. What is drawn over the plate looks up in its own shader which of the four samples lie before it, and mixes them in, so
+that a reed before the boat has edges as smooth as if both had been drawn together. Where those who move stand in the sun, as
+much is taken from the plate's light as their shadows take, and as the mist drifts on, the plate is seen through that of now
+instead of that which it was drawn in, a few rows of it anew in each frame. The reflection in the water begins with what
+stands still in the same way (`mirror.js`), as the shadow map does. While the reader turns the view, the whole scene is drawn
+in every frame.
 
-Such a crossing takes about twenty seconds (with the cabbage some twenty-five), and nobody has to wait for its end: the
-next move can be made at any time, and the one before it is then finished quickly, like a film wound forward. A move taken
-back is wound back in the same way. A move that breaks the rules can be made, and loses the game (`meal.js`): once the
-boat has left, the wolf stalks up to the goat and bites, and the goat falls over on its side, or the goat eats the
-cabbage. The page then says so and offers a new game, and the diagram shows the state as a dead end. The goal makes the
-four jump for joy, and a tap on a character or the boat makes that move (while the search plays its path they only hop in,
-cross and hop out).
+**What they do.** They idle while they wait (the wolf pants and wags, the goat chews) and move on their feet: where each
+foot will stand is planned before they set out, on whatever the ground is like there, and it stays where it is until it is
+lifted again; the body goes from footprint to footprint, and two-bone inverse kinematics bends the legs between the two
+(`quadruped.js` for the animals, `biped.js` for the farmer). The farmer sits at his oars from the first frame on. The boat
+is double-ended, and he keeps one seat for the whole game, left of its middle, so he pulls to the right and pushes to the
+left: two strokes a crossing, his hands on the grips, his legs stretched out, leaning into each stroke, the blades dipping
+on the drive. An animal runs to the boat and leaps in by itself; at the left bank it passes beside him, the wolf on one side
+and the goat on the other, and he leans out of its way. The boat pushes off as it lands, and it leaps out as the boat
+touches the other bank, runs on to its place and turns round there. Only for the cabbage does he get up: he pushes the oars
+round along the sides of the boat, steps over its end, stoops for the cabbage, carries it back in both hands and stows it in
+the bow; at the other bank he sets it down in its place and goes back to his seat (his footprints: `FETCH` in `river.js`).
+
+Such a crossing takes about three seconds with an animal and under two alone; with the cabbage the boat lands after five
+or six, and he sits at his oars again after nine and a half. The next move can begin as soon as the farmer is free, while the animal is
+still on the way to its place, and it can be made at any time: the one before it is then finished quickly, like a film wound
+forward. A move taken back is wound back in the same way. A move that breaks the rules can be made, and loses the game
+(`meal.js`): once the boat has left, the wolf stalks up to the goat and bites, and the goat falls over on its side, or the
+goat eats the cabbage. The page then says so and offers a new game, and the diagram shows the state as a dead end. The goal
+makes the animals jump for joy and the farmer throw up his arms, and a tap on a character or the boat makes that move (while
+the search plays its path they only hop in, cross and hop out).
 
 **Looking at them from near.** Zooming goes to what the reader points at, an animal or a place on the ground, and turning
 the view then circles that; on the way out it comes back to where it started (`roam` in the options of the camera,
@@ -409,13 +439,20 @@ the view then circles that; on the way out it comes back to where it started (`r
 and what they look at loses its leaves and goes, and comes back when it is no longer in the way (`clear` in `foliage.js`); its
 shadow stays.
 
+**Its size.** With the reader's first move the scene grows to half as large again, or as far as the window has room for it
+together with its buttons, and stays so (`enlarge` in `viz/river.js`). It is only shown larger: it is still drawn for the
+width that it had, which the row of buttons keeps (`ruler` in the options of `mountScene`), in as many pixels.
+
 **Its start.** The scene starts, and loads its models, only when the reader is within two screens of it. Until it is there, a
 picture of its first frame stands in its place (`still` in the options of `mountScene`; `javascripts/stills/`: by day and by
-night, wide and narrow), and moves that the reader makes meanwhile are played once it is. What it works out before it can
-start (the models unpacked, the coats planted, the trees grown) is written as generators that yield now and then, and runs a
-few milliseconds at a time (`pace.js`), so that the page's other 3D figures go on meanwhile, as does the page itself in a
-browser whose workers cannot draw. After a change to how the scene looks at its start, take the pictures again, on a computer
-with a GPU:
+night, wide and narrow), with a sign that the game is loading if that takes more than a moment, and moves that the reader
+makes meanwhile are played once it is. What it works out before it can start (the models unpacked, the coats planted, the
+trees grown) comes in eight parts, and up to five threads make them at once (`crew.js`): the worker that draws, and up to four
+helpers, workers of the same script that end when all is there. A part whose helper cannot be started, fails or does not
+answer is made by the worker that draws. The parts are written as generators that yield now and then, and run a few
+milliseconds at a time (`pace.js`), so that the page's other 3D figures go on meanwhile, as does the page itself in a browser
+whose workers cannot draw. After a change to how the scene looks at its start, take the pictures again, on a computer with a
+GPU:
 
 ```bash
 npm run build

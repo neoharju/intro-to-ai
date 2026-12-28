@@ -7,18 +7,20 @@
 // createRuntime): then the figures are drawn on the page's own thread, with the same code.
 //
 // The scene of each figure is a module of its own (scenes/*.js), loaded when the page has the figure. A scene that needs
-// more than its code (the river: its models) exports load(), which is called when the reader is near, and gets what comes of
-// it when it is made. Messages:
+// more than its code (the river: its models) exports `parts`, which are worked out when the reader is near, by several workers
+// (crew.js), and gets what comes of them when it is made; with ahead() it names programs that the driver can begin with meanwhile;
+// and what it needs only later, `later`, is worked out once the game is there. Messages:
 //
 //   to here:   prepare { scene, font } (a figure will need them: the reader is not near it yet),
 //              create { id, canvas, scene, width, height, ratio, colors, dark, still, font, init, debug, software },
 //              resize { id, width, height, ratio }, visible { id, visible }, theme { id, colors, dark },
 //              motion { id, still }, input { id, kind, x, y, ... }, scene { id, message }, debug { id, action },
-//              dispose { id }
-//   from here: ready { id } (the first frame is drawn), lost { id } (its context was lost, and with it the picture:
+//              dispose { id }; and to a helper, from the worker that started it: part { scene, name, later }
+//   from here: ready { id } (there is a picture), lost { id } (its context was lost, and with it the picture:
 //              the next one comes with another ready), fail { id, reason, state } (no WebGL 2 here, or it broke: the
 //              page falls back, with what the scene had reached), scene { id, message } (the figure's read-outs),
-//              debug { id, report }
+//              debug { id, report }; and from a helper: { name, made } or { name, error }
+import { follow, help, share } from './crew';
 import { createEngine } from './engine';
 import { createAtlas } from './text';
 
@@ -34,6 +36,19 @@ const SCENES = new Map(Object.entries({
   drift: () => import('./scenes/drift'),
   river: () => import('./scenes/river'),
 }));
+
+// Another worker of this script, for a part of the work (crew.js).
+const helper = () => new Worker(import.meta.url, { type: 'module' });
+
+async function part({ scene, name, later }, post) {
+  const getScene = SCENES.get(scene);
+
+  if (typeof getScene === 'function') {
+    const module = await getScene();
+
+    await help(later ? module.later : module.parts, name, post);
+  }
+}
 
 export function createRuntime(post) {
   const engines = new Map();
@@ -82,6 +97,10 @@ export function createRuntime(post) {
     if (engine) {
       engines.delete(id);
       list.splice(list.indexOf(engine), 1);
+
+      if (engine.stop) {
+        engine.stop();
+      }
     }
 
     return engine;
@@ -117,9 +136,9 @@ export function createRuntime(post) {
     post({ type: 'fail', id, reason, state });
   }
 
-  // What a figure needs besides its canvas: its scene's module, with what the scene loads itself if `all` is asked for, and
-  // the glyph atlas that all of them share.
-  async function load({ scene, font }, all = false) {
+  // What a figure needs besides its canvas: its scene's module, with what the scene loads itself if it is made now (by `engine`),
+  // and the glyph atlas that all of them share.
+  async function load({ scene, font }, engine = null) {
     const getScene = SCENES.get(scene);
 
     if (typeof getScene !== 'function') {
@@ -128,7 +147,15 @@ export function createRuntime(post) {
 
     atlas = atlas || createAtlas(font);
 
-    return Promise.all([getScene().then(async module => [module, all && module.load ? await module.load() : null]), atlas]);
+    const whole = async module => {
+      if (engine) {
+        engine.ahead(module);
+      }
+
+      return [module, engine && module.parts ? await share(scene, module.parts, helper) : null];
+    };
+
+    return Promise.all([getScene().then(whole), atlas]);
   }
 
   async function create(message) {
@@ -151,10 +178,14 @@ export function createRuntime(post) {
     list.push(engine);
 
     try {
-      const [[module, loaded], glyphs] = await load(message, true);
+      const [[module, loaded], glyphs] = await load(message, engine);
 
       if (engines.get(id) === engine) {
         await engine.start(module, glyphs, message.init, loaded);
+      }
+
+      if (engines.get(id) === engine && module.later) {
+        engine.stop = follow(message.scene, module.later, helper, engine.later);
       }
     } catch (error) {
       fail(id, 'error', error);
@@ -162,6 +193,11 @@ export function createRuntime(post) {
   }
 
   return function receive(message) {
+    if (message.type === 'part') {
+      part(message, post).catch(error => post({ name: message.name, error: error.message || 'failed' }));
+      return;
+    }
+
     if (message.type === 'prepare') {
       // (Whatever does not load here shows when the figure is made.)
       load(message).catch(() => {});
@@ -198,7 +234,7 @@ export function createRuntime(post) {
 }
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
-  const receive = createRuntime(message => self.postMessage(message));
+  const receive = createRuntime((message, transfer = []) => self.postMessage(message, transfer));
 
   self.onmessage = event => receive(event.data);
 }

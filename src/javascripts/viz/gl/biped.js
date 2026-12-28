@@ -1,9 +1,8 @@
 // A man on foot in the river crossing (scenes/river.js: the farmer): how he stands, walks and turns. As with the animals
-// (quadruped.js) his feet come first. Where each will stand is planned before he sets out: step after step ahead, one short of
-// what he must step over and the next beyond it, and round, a bit with every step, as he turns. A foot is set down on its heel, lies
-// flat on whatever the ground is like there, rolls over its toes and is lifted; until then it stays where it is. His body goes
-// from the middle between two footprints to the middle between the next two, his hips as high as his legs reach, and each leg is
-// bent from the one to the other by inverse kinematics.
+// (quadruped.js) his feet come first: where each will stand, step after step, is laid out before he sets out. A foot is set down on
+// its heel, lies flat on whatever the ground is like there, rolls over its toes and is lifted; until then it stays where it is. His
+// body goes from the middle between two footprints to the middle between the next two, his hips as high as his legs reach, and each
+// leg is bent from the one to the other by inverse kinematics.
 //
 // Lengths and heights are his own metres; places on the ground, [x, z], are the scene's (`unit`: his metre there), and so is what
 // `floor(x, z)` returns, how high it is there.
@@ -29,13 +28,11 @@ const LEG = 0.8303;
 // How much shorter than his leg the way from his hip to his ankle is, at least: as he stands, and more as he goes. (A knee that
 // is never quite straight never snaps.)
 const GIVES = [0.002, 0.002];
-// How long a step is, at most, on the ground and where there is something to step over, and how much of one the first is; how
-// far a foot turns from the other, at most (radians); how long a step takes, on, over something, and round on the spot (seconds);
-// and how much of that its foot is in the air.
-const STEP = { on: 0.66, over: 0.56, first: 0.6 };
-const ROUND = 1;
-const TAKES = { on: 0.42, over: 0.56, round: 0.35 };
-const SWINGS = 0.78;
+// How long a step takes (seconds): on, and round on the spot or beside the other foot, which is one shorter than this (metres); and
+// how much of that its foot is in the air.
+const TAKES = { on: 0.27, round: 0.21 };
+const SHORT = 0.35;
+const SWINGS = 0.82;
 // How far (radians) his toes are up as his heel is set down, and how far his heel is up as his toes leave the ground, in a
 // full step; how long his heel takes to come up (seconds); how far his toes clear the ground; and how his hips move over the
 // foot that bears him (metres, and radians), how much sooner than the other one is lifted, and how they turn with his legs.
@@ -52,8 +49,8 @@ const TWIST = 0.07;
 const YIELDS = 9;
 const GRID = 0.02;
 // How long he takes to shift his weight before his first step, and to come to rest after his last (seconds).
-const SETS_OUT = 0.16;
-const RESTS = 0.06;
+const SETS_OUT = 0.06;
+const RESTS = 0.04;
 
 // Where a foot stands that points `yaw`, its ankle over [x, z] : { x, z, yaw, y: the height of the ground there, slope: how
 // far it goes down towards the toes (radians) }.
@@ -100,132 +97,52 @@ function hipsOver(feet, { x, z, yaw }, unit, less, round) {
   return least(one, two, round);
 }
 
-// He stands at { x, z, yaw }, his feet side by side, his heels up by `tiptoe` (radians): { hips: how high they are, feet: [left,
-// right], each { x, z, y: its ankle, yaw, pitch } }.
-export function upright(at, floor, unit, tiptoe = 0) {
-  const feet = [ASIDE, -ASIDE].map(side => ankle(placed(at.x + Math.cos(at.yaw) * side * unit, at.z - Math.sin(at.yaw) * side * unit, at.yaw, floor, unit), tiptoe, unit));
+// He goes from where he stands, `from` ([x, z, yaw] in the scene, his feet side by side), step after step: `prints`, where each foot is
+// set down in its turn, [x, z, yaw], as the middle of the man who stands there; `leads`: which foot goes first (0 the left one, 1 the
+// right one). `floor(x, z)`: how high what he walks on is; `hurdles`: what he steps over on
+// the way, each { x: where it lies across it, high: how far above the way that his foot takes from the one side to the other (metres),
+// takes: how long that step takes }. Returns { lasts, at(t) }: how long it takes, and how he is t seconds into it: { x, z, yaw, walk: how
+// much he walks, lead: how far he is about to turn; hips: how high they are, and feet: [left, right], each { x, z, y: its ankle, yaw,
+// pitch }; sway, list and twist of his hips; swing: how far his left foot is before his right one; and lifts: how high he lifts a foot
+// over something }.
+export function onFoot({ from, prints: places, leads, unit, floor, hurdles }) {
+  // Where his feet stand, one after the other: as he sets out, and after each step (closer together as he walks).
+  const steps = [from, from, ...places];
+  const n = places.length;
+  const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / unit;
+  const long = steps.map((step, j) => (j < 2 ? 0 : clamp(apart(step, steps[j - 1]) / 0.6)));
+  const prints = places.map((place, k) => {
+    const over = hurdles.find(({ x }) => (x - place[0]) * (x - steps[k][0]) < 0);
 
-  return { feet, hips: hipsOver(feet, at, unit, GIVES[0], 0) };
-}
-
-// The footprints of a man who goes `far` metres straight ahead, having turned by `one` first, and turns by `two` in the end:
-// [{ at: how far along the way, turned: by how much of `one` and of `two`, takes: seconds, over: what it steps over }]. The last
-// two are where he then stands. `hurdles`: what is in his way, each { at, wide: half its width, high }.
-function footprints(far, one, two, hurdles) {
-  const [turns, ends] = [one, two].map(angle => (Math.abs(angle) > 0.05 ? Math.ceil(Math.abs(angle) / ROUND) : 0));
-  const prints = [];
-  const add = (at, a, b, over = null) => prints.push({ at, a, b, over, takes: over ? TAKES.over : TAKES.round });
-  // Where his foot must stand before each hurdle, its toes short of it, and beyond it, its heel past it.
-  const bounds = hurdles.map(hurdle => ({ hurdle, near: hurdle.at - hurdle.wide - BOOT.toe - 0.02, beyond: hurdle.at + hurdle.wide - BOOT.heel + 0.02 }));
-  const starts = bounds.length ? Math.min(0, bounds[0].near) : 0;
-
-  // Round, on the spot. (The last bit of that he does with his first step ahead.)
-  for (let k = 1; k < turns; k++) {
-    add(starts, k / turns, 0);
-  }
-
-  if (far > 0.05 && far < 0.6 && ends > 1 && !hurdles.length) {
-    // A little way, and round as he goes it.
-    for (let k = 1; k <= ends; k++) {
-      add(Math.min(far, (far * k) / 2), 1, k / ends);
-    }
-
-    add(far, 1, 1);
-
-    return prints;
-  }
-
-  if (far > 0.05) {
-    // Ahead: steps as long as each other, but a shorter one first.
-    const longest = hurdles.length ? STEP.over : STEP.on;
-    const step = far / (Math.max(1, Math.ceil(far / longest + 1 - STEP.first)) - 1 + STEP.first);
-    let at = starts;
-
-    while (far - at > 0.02) {
-      const next = bounds.find(({ beyond }) => beyond - at > 0.02);
-      const wanted = hurdles.length ? at + STEP.over : at + step * (at === starts ? STEP.first : 1);
-      const crosses = next && at > next.near - 0.02;
-
-      at = Math.min(far, crosses ? Math.max(next.beyond, Math.min(wanted, far)) : next ? Math.min(wanted, next.near) : wanted);
-      add(at, 1, 0, crosses ? next.hurdle : null);
-      prints[prints.length - 1].takes = crosses ? TAKES.over : TAKES.on;
-    }
-  } else {
-    add(0, 1, 0);
-  }
-
-  // Round again: a bit with the foot that is there first, and so on; and the other one beside it.
-  if (ends) {
-    prints[prints.length - 1].b = 1 / ends;
-
-    for (let k = 2; k <= ends; k++) {
-      add(far, 1, k / ends);
-    }
-  }
-
-  add(far, 1, 1);
-
-  // (Whatever a foot passes on its way from two footprints ago.)
-  prints.forEach((print, k) => {
-    const from = k < 2 ? 0 : prints[k - 2].at;
-    const passed = bounds.find(({ hurdle }) => from < hurdle.at && print.at > hurdle.at);
-
-    if (passed) {
-      print.over = passed.hurdle;
-      print.takes = TAKES.over;
-    }
+    return { over, takes: over ? over.takes : TAKES[apart(place, steps[k]) < SHORT ? 'round' : 'on'] };
   });
-
-  return prints;
-}
-
-// He goes straight from one place to another, or turns on the spot, if the two are the same: from standing there, facing
-// `faces[0]`, to standing here, facing `faces[1]`. `floor(x, z)`: how high what he walks on is; `hurdles`: what he steps over on
-// the way, each { x: where it lies across it, wide: half its width, high (metres) }. Returns { lasts, at(t) }: how long it takes,
-// and how he is t seconds into it: { x, z, yaw, walk: how much he walks, lead: how far he is about to turn; hips and feet, as he
-// stands; sway, list and twist of his hips, and swing: how far his left foot is before his right one }.
-export function onFoot({ from, to, faces: [first, last], unit, floor, hurdles = [] }) {
-  const far = Math.hypot(to[0] - from[0], to[1] - from[1]) / unit;
-  const heading = far > 0.05 ? Math.atan2(to[0] - from[0], to[1] - from[1]) : last;
-  const [one, two] = far > 0.05 ? [wrap(heading - first), wrap(last - heading)] : [wrap(last - first), 0];
-  const passed = hurdles.filter(({ x }) => (x - from[0]) * (x - to[0]) < 0).map(({ x, ...rest }) => ({ ...rest, at: Math.abs(x - from[0]) / unit }));
-  const prints = footprints(far, one, two, passed.sort((a, b) => a.at - b.at));
-  const n = prints.length;
-  // The foot on the side to which he turns goes first.
-  const leads = (Math.abs(one) > 0.3 ? one : two) < 0 ? 1 : 0;
   // The k-th step is in the air from lifts[k] to lands[k].
   const lifts = [];
   const lands = [];
 
-  prints.reduce((t, { takes }, k) => {
+  // (Over a hurdle the other foot follows as soon as the first one is down, before his leg leans against it.)
+  prints.reduce((t, { takes, over }, k) => {
     lifts[k] = t;
     lands[k] = t + takes * SWINGS;
 
-    return t + takes;
+    return over ? lands[k] : t + takes;
   }, SETS_OUT);
 
-  // Where his feet stand, one after the other: as he sets out, and after each step (closer together as he walks); and where his body
-  // is as each is set down, halfway between it and the other.
-  const steps = [{ at: 0, a: 0, b: 0 }, { at: 0, a: 0, b: 0 }, ...prints];
-  const long = steps.map(({ at }, j) => (j < 2 ? 0 : clamp(Math.abs(at - steps[j - 1].at) / 0.6)));
-  const yawAt = ({ a, b }) => first + one * a + two * b;
-  const stands = steps.map((step, j) => {
-    const yaw = yawAt(step);
+  const stands = steps.map(([x, z, yaw], j) => {
     const side = ((j + leads) % 2 ? -1 : 1) * (ASIDE - (j > n - 1 ? 0 : 0.028 * long[j])) * unit;
 
-    return placed(from[0] + Math.sin(heading) * step.at * unit + Math.cos(yaw) * side, from[1] + Math.cos(heading) * step.at * unit - Math.sin(yaw) * side, yaw, floor, unit);
+    return placed(x + Math.cos(yaw) * side, z - Math.sin(yaw) * side, yaw, floor, unit);
   });
-  const middle = j => [(steps[j].at + steps[j + 1].at) / 2, (yawAt(steps[j]) + yawAt(steps[j + 1])) / 2];
+  // His body is halfway between a foot and the other one as it is set down.
+  const middle = j => steps[j].map((v, i) => (v + steps[j + 1][i]) / 2);
   const keys = [[SETS_OUT / 2, ...middle(0)], ...prints.map((print, k) => [lands[k], ...middle(k + 1)])];
   const lasts = lands[n - 1] + RESTS;
   const body = t => {
-    const [at, yaw] = through(keys, clamp(t, keys[0][0], lands[n - 1]), [0, 0], [0, 0]);
+    const [x, z, yaw] = through(keys, clamp(t, keys[0][0], lands[n - 1]), [0, 0, 0], [0, 0, 0]);
     const k = prints.findIndex((print, i) => t < lands[i]);
 
     return {
-      x: from[0] + Math.sin(heading) * at * unit,
-      z: from[1] + Math.cos(heading) * at * unit,
-      yaw,
+      x, z, yaw,
       // (From step to step.)
       walk: t <= 0 || k < 0 ? 0 : mix(k ? Math.max(long[k + 1], long[k + 2]) : 0, k < n - 1 ? Math.max(long[k + 2], long[k + 3]) : 0, smooth(clamp((t - (k ? lands[k - 1] : 0)) / (lands[k] - (k ? lands[k - 1] : 0))))),
     };
@@ -253,12 +170,12 @@ export function onFoot({ from, to, faces: [first, last], unit, floor, hurdles = 
     const step = Math.hypot(set.x - left.x, set.z - left.z) / unit;
     // (On at the speed with which it was rolling over its toes.)
     const leaves = ((rolled(heel).ahead - rolled(heel * (1 - 0.02 / peels(k)) ** 2).ahead) / 0.02) * wide;
-    const done = over ? smooth(clamp((q - 0.1) / 0.8)) : hermite(q, 0, Math.min(1, leaves / Math.max(0.05, step)), 1, 0);
+    const done = over ? smooth(clamp((q - 0.14) / 0.78)) : hermite(q, 0, Math.min(1, leaves / Math.max(0.05, step)), 1, 0);
     const pitch = hermite(q, heel, Math.min(1.6, (2 * heel * wide) / peels(k)), toes, 0) - (over ? 0.35 * Math.sin(Math.PI * q) ** 2 : 0);
     const slope = mix(stands[k].slope, stands[k + 2].slope, smooth(q));
     const [x, z, yaw] = [mix(left.x, set.x, done), mix(left.z, set.z, done), left.yaw + wrap(set.yaw - left.yaw) * smooth(q)];
     const line = mix(left.y, set.y, done) - mix(rolled(heel).up, rolled(toes).up, done);
-    const high = LIFT * Math.sin(Math.PI * q) ** 2 + (over ? (over.high + 0.045) * smooth(clamp(q / 0.4)) * smooth(clamp((1 - q) / 0.38)) : 0);
+    const high = LIFT * Math.sin(Math.PI * q) ** 2 + (over ? (over.high + 0.045) * smooth(clamp(q / 0.3)) * smooth(clamp((1 - q) / 0.34)) : 0);
 
     return {
       x, z, y: line + hump * arch(q) + rolled(pitch).up + high, yaw, pitch: slope + pitch,
@@ -314,6 +231,7 @@ export function onFoot({ from, to, faces: [first, last], unit, floor, hurdles = 
       const k = lifts.findIndex((lift, i) => t >= lift - EARLY && t < next(i) - EARLY);
       const bears = k < 0 ? 0 : ((k + leads) % 2 ? 1 : -1) * Math.sin(Math.PI * clamp((t - lifts[k] + EARLY) / (next(k) - lifts[k]))) * (0.35 + 0.65 * p.walk);
       const swing = ((feet[0].x - feet[1].x) * Math.sin(p.yaw) + (feet[0].z - feet[1].z) * Math.cos(p.yaw)) / unit;
+      const over = prints.findIndex((print, i) => print.over && t > lifts[i] && t < lands[i]);
 
       return {
         ...p,
@@ -324,6 +242,7 @@ export function onFoot({ from, to, faces: [first, last], unit, floor, hurdles = 
         list: LIST * bears,
         twist: -TWIST * clamp(swing / 0.6, -1, 1),
         swing,
+        lifts: over < 0 ? 0 : prints[over].over.high * Math.sin((Math.PI * (t - lifts[over])) / (lands[over] - lifts[over])),
       };
     },
   };

@@ -1,10 +1,11 @@
 // Thin helpers over WebGL 2 for the engine and the scenes: programs, buffers, vertex arrays, textures and
 // framebuffers. They hide no state: each returns the WebGL objects it made, which their owner deletes.
 //
-// Programs are linked in two steps. createProgram starts the compilation and returns at once; where the browser
-// compiles in parallel (KHR_parallel_shader_compile, which ANGLE has everywhere), the driver works while the
-// worker goes on with other things (the glyph atlas, the other programs), and finishProgram, which reads the
-// result, waits only for what is still left.
+// Programs are made in three steps. createProgram only notes what one is made of. startProgram gives that to the driver
+// and returns at once; where the browser compiles in parallel (KHR_parallel_shader_compile, which ANGLE has everywhere),
+// the driver works while the worker goes on with other things, and finishProgram, which reads the result, waits only for
+// what is still left. (The first two are apart so that the programs can come after everything else that the GPU is given:
+// a call that waits for an answer, or for room, waits for all that was asked for before it.)
 
 // The block of uniforms that every program shares (shaders.js): bound to binding point 0.
 const FRAME_BLOCK = 'Frame';
@@ -20,20 +21,29 @@ function compile(gl, type, source) {
 
 // `samplers` maps the names of sampler uniforms to their texture units.
 export function createProgram(gl, vertex, fragment, samplers = {}) {
-  const program = gl.createProgram();
-  const vs = compile(gl, gl.VERTEX_SHADER, vertex);
-  const fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
+  return { program: gl.createProgram(), sources: [vertex, fragment], vs: null, fs: null, samplers, uniforms: null };
+}
 
-  gl.attachShader(program, vs);
-  gl.attachShader(program, fs);
-  gl.linkProgram(program);
+// Has the driver compile and link the program, if it does not do so already.
+export function startProgram(gl, entry) {
+  if (!entry.sources) {
+    return;
+  }
 
-  return { program, vs, fs, samplers, uniforms: null };
+  entry.vs = compile(gl, gl.VERTEX_SHADER, entry.sources[0]);
+  entry.fs = compile(gl, gl.FRAGMENT_SHADER, entry.sources[1]);
+  entry.sources = null;
+  gl.attachShader(entry.program, entry.vs);
+  gl.attachShader(entry.program, entry.fs);
+  gl.linkProgram(entry.program);
+  gl.flush();
 }
 
 // Waits for the link, reads the uniforms' locations and binds the shared block and the samplers. Throws with the
 // driver's message if the program does not link.
 export function finishProgram(gl, entry) {
+  startProgram(gl, entry);
+
   const { program, vs, fs } = entry;
 
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
@@ -171,6 +181,12 @@ export function drawMesh(gl, mesh, instances = 0, count = mesh.count, first = 0)
   } else {
     gl.drawElements(gl.TRIANGLES, count, mesh.type, offset);
   }
+}
+
+// Draws so many copies of a mesh whose corners lie in the order of one strip of triangles.
+export function drawStrips(gl, mesh, instances) {
+  gl.bindVertexArray(mesh.vao);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, mesh.count, instances);
 }
 
 // Lets the copies of a mesh begin with this one of its instances (WebGL 2 cannot be told so in the call that draws them).

@@ -181,8 +181,10 @@ export const RIVERSIDE = {
 
     return [banks, meadow(places)];
   },
+  // What the program of the banks is made of (figures.js, programOf).
+  look: level => ({ skin: skin(level) }),
   create: (engine, [banks, flowers], level) => [
-    createFigure(engine, banks, { twoSided: true, skin: skin(level) }),
+    createFigure(engine, banks, { ...RIVERSIDE.look(level), twoSided: true }),
     createFigure(engine, flowers, { twoSided: true, reflected: false }),
   ],
   // By night all is cooler.

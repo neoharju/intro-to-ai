@@ -30,10 +30,12 @@
 // figure's 2D drawing takes over.
 import { createCamera } from './camera';
 import { studio as makeStudio } from './environment';
-import { createMesh, createProgram, drawMesh, finishProgram } from './gpu';
+import { createMesh, createProgram, drawMesh, finishProgram, startProgram } from './gpu';
 import { quad } from './geometry';
+import { mat4, multiply } from './math';
 import { createMirror } from './mirror';
 import { MIST_UNIT } from './mist';
+import { createPlate, OVER, PLATE_UNITS, SEEN, SETTLED_UNITS } from './plate';
 import { createPost } from './post';
 import { createShadows } from './shadow';
 import { sides, within } from './sight';
@@ -41,8 +43,8 @@ import { FRAME, FRAME_FLOATS, HEADER, LIGHTING, OUTPUT, SHADOW_FRAGMENT } from '
 import { createText } from './text';
 import { isSoftware, rendererName } from '../../renderer-name';
 
-// Texture units: post-processing uses 0 and 1, the scenes 2 to 4 (2 is the reflection, when a scene has one) and 8
-// and up, the glyph atlas 5, the shadow map 6 and 7.
+// Texture units: post-processing uses 0 and 1, the scenes 2 to 4 (2 is the reflection, when a scene has one), 8 to 16
+// and 27 and up, the glyph atlas 5, the shadow map 6 and 7, and the plate 17 to 26.
 const SHADOW_UNITS = { uShadowMap: 6, uShadowDepth: 7 };
 const DEBUG_FRAMES = 4096;
 // The cadence cap, as for the header (hero-render.js): a frame is drawn no sooner than GAP after the last one, so
@@ -56,6 +58,9 @@ const MAX_PIXELS = 2.4e6;
 const LONGEST = 1000;
 // The corners of the picture.
 const SCREEN = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+const SAMPLES_OF_PLATE = 4;
+// So many characters of fragment shaders are given to the driver at a time.
+const HANDFUL = 12000;
 // How long a lost context has to come back while the figure is on screen. After a reset of the GPU the browser tries
 // again about once a second; one that it took because the page has too many does not come back by itself.
 const RESTORE_WAIT = 5000;
@@ -100,6 +105,8 @@ export function createEngine(canvas, options, post) {
   const gl = canvas.getContext('webgl2', {
     alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false,
     failIfMajorPerformanceCaveat: !options.software,
+    // (Of two graphics cards the stronger, where the browser lets a page ask for it.)
+    powerPreference: 'high-performance',
   });
 
   if (!gl) {
@@ -158,7 +165,13 @@ export function createEngine(canvas, options, post) {
   // except from a lost context until it is built again.
   let started = false;
   let whole = false;
+  // Whether the page has been told that there is a picture. Until then: how many frames have been drawn, and whether the GPU is still
+  // at the last of them.
   let ready = false;
+  let rehearsed = 0;
+  let waiting = false;
+  // The programs on their way to the driver (handOver).
+  let handing = Promise.resolve();
   let restoreTimer = 0;
   let releaseTimer = 0;
   let visible = false;
@@ -167,6 +180,8 @@ export function createEngine(canvas, options, post) {
   let settledDirty = true;
   // The planes within which lies what can be seen in the pass that is being drawn.
   let sight = [];
+  // The camera of a picture of the plate: a part of a pixel aside.
+  const aside = { projection: mat4(), viewProj: mat4() };
   // Whether the frame's uniforms have been written since the GPU's side was made.
   let written = false;
   let last = 0;
@@ -191,6 +206,8 @@ export function createEngine(canvas, options, post) {
   const engine = {
     gl,
     caps,
+    // Stands for the context as long as it is not lost: another object after that (what is made once for a context is kept under it).
+    context: null,
     colors: options.colors,
     dark: options.dark,
     still: options.still,
@@ -216,10 +233,14 @@ export function createEngine(canvas, options, post) {
     // if there is no water in the picture, or the driver cannot render to the texture: the water then reflects only the studio).
     reflection: null,
     reflected: false,
-    // By how much time this frame moves the scene on (s).
-    passed: 0,
     // The mist that the scene stands in (mist.js), or null: a scene that has one sets it before it makes its programs.
     mist: null,
+    // Whether what is drawn now goes into the multisampled target.
+    smooth: true,
+    // Whether the scene has a plate (plate.js): a scene that says what of it moves. The fragment shader for what it draws among the samples
+    // once more.
+    plated: false,
+    seen: SEEN,
     program,
     link,
     once: paint => paintings.push(paint),
@@ -250,10 +271,11 @@ export function createEngine(canvas, options, post) {
   // A program of the scene: `vertex` and `fragment` are the scene's GLSL, put after the shared code (shaders.js).
   // With `shadow`, also its variant for the shadow pass (the vertex shader with SHADOW defined, depth only).
   function program({ vertex, fragment, samplers = {}, shadow = false }) {
-    const units = { ...samplers, ...SHADOW_UNITS, uAir: MIST_UNIT };
+    const units = { ...samplers, ...SHADOW_UNITS, ...PLATE_UNITS, uAir: MIST_UNIT };
+    const over = engine.plated ? OVER : 'void among() {}\n';
     const entry = {
       color: createProgram(gl, `${HEADER}${FRAME}${vertex}`,
-        `${HEADER}${engine.mist ? '#define MIST\n' : ''}${FRAME}${LIGHTING}${OUTPUT}${fragment}`, units),
+        `${HEADER}${engine.mist ? '#define MIST\n' : ''}${FRAME}${LIGHTING}${OUTPUT}${over}${fragment}`, units),
       shadow: shadow ? createProgram(gl, `${HEADER}#define SHADOW\n${FRAME}${vertex}`, SHADOW_FRAGMENT, {}) : null,
     };
 
@@ -303,6 +325,7 @@ export function createEngine(canvas, options, post) {
     gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
     gl.bufferData(gl.UNIFORM_BUFFER, frame.byteLength, gl.DYNAMIC_DRAW);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo);
+    engine.context = {};
     written = false;
     pending.push(floorProgram);
 
@@ -314,9 +337,15 @@ export function createEngine(canvas, options, post) {
     };
   }
 
-  // The scene's side of the GPU, and what mirrors it, if it has water.
+  // The scene's side of the GPU, the plate of a scene that says what of it moves, and what mirrors it, if it has water.
   function createScene(made) {
+    engine.plated = Boolean(made.movers);
     made.gpu();
+
+    if (engine.plated) {
+      gpu.plate = createPlate(gl, Boolean(engine.mist));
+      pending.push(...gpu.plate.programs);
+    }
 
     if (engine.reflection) {
       gpu.mirror = createMirror(gl);
@@ -338,13 +367,66 @@ export function createEngine(canvas, options, post) {
     }, 100);
   }
 
-  // Waits until the driver has compiled every program that was started, where it tells (elsewhere finishPrograms waits
-  // for it): meanwhile the worker goes on with the page's other figures.
+  // Whether what was begun on this context still counts.
+  const stands = context => engine.context === context && !disposed && !gl.isContextLost();
+
+  // Resolves when the browser and the GPU are through with all that they have been asked for up to now (or it no longer counts).
+  function through() {
+    const { context } = engine;
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+
+    gl.flush();
+
+    return new Promise(resolve => {
+      const ask = () => {
+        if (stands(context) && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
+          setTimeout(ask, 4);
+          return;
+        }
+
+        gl.deleteSync(sync);
+        resolve();
+      };
+
+      setTimeout(ask);
+    });
+  }
+
+  // Gives the driver the programs that it does not have yet, a few at a time, or one that is long: the next ones when it has taken
+  // these. Some drivers take one only when they have made the one before, and with the same driver the browser draws the page, whose
+  // turn comes when nothing else waits. (One call after the other: each goes on with what is left then.)
+  function handOver() {
+    handing = handing.then(async () => {
+      const { context } = engine;
+      const next = () => (gpu && stands(context) ? [...gpu.post.programs, ...pending].find(one => one.sources) : null);
+      let length = 0;
+
+      for (let one = next(); one; one = next()) {
+        length += one.sources[1].length;
+        startProgram(gl, one);
+
+        if (length > HANDFUL) {
+          await through();
+          length = 0;
+        }
+      }
+
+      await through();
+    });
+
+    return handing;
+  }
+
+  // Waits until the driver has made every program, where it tells (elsewhere finishPrograms waits for it): meanwhile the worker goes on
+  // with the page's other figures.
   async function compiled() {
+    const { context } = engine;
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const busy = ({ program }) => !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR);
 
-    while (parallel && !gl.isContextLost() && (pending.some(busy) || gpu.post.programs.some(busy))) {
+    await handOver();
+
+    while (parallel && stands(context) && (pending.some(busy) || gpu.post.programs.some(busy))) {
       await new Promise(resolve => {
         setTimeout(resolve, 8);
       });
@@ -366,6 +448,10 @@ export function createEngine(canvas, options, post) {
     }
 
     paintings.splice(0).forEach(paint => paint());
+
+    if (gpu.plate && !gpu.plate.measured) {
+      gpu.plate.measure();
+    }
 
     return true;
   }
@@ -398,7 +484,19 @@ export function createEngine(canvas, options, post) {
       engine.mist.make();
     }
 
-    if (gpu.post.resize(renderWidth, renderHeight)) {
+    const plated = Boolean(gpu.plate && gpu.plate.ok);
+
+    // (These make theirs when they first draw. But the driver is asked whether it can draw into them, and so before the first picture
+    // they are made here, where the answer does not have to wait for the drawing.)
+    if (!ready && gpu.mirror) {
+      gpu.mirror.make(renderWidth, renderHeight, plated && !engine.still);
+    }
+
+    if (!ready && plated && !engine.still) {
+      gpu.plate.resize(renderWidth, renderHeight);
+    }
+
+    if (gpu.post.resize(renderWidth, renderHeight, plated)) {
       return true;
     }
 
@@ -415,7 +513,7 @@ export function createEngine(canvas, options, post) {
     if (!visible) {
       releaseTimer = setTimeout(() => {
         if (whole) {
-          [gpu.post, gpu.shadows, gpu.mirror, engine.mist].forEach(one => one && one.release());
+          [gpu.post, gpu.shadows, gpu.mirror, engine.mist, gpu.plate].forEach(one => one && one.release());
         }
       }, KEEP_TARGETS);
     }
@@ -460,11 +558,13 @@ export function createEngine(canvas, options, post) {
     gl.bufferData(gl.UNIFORM_BUFFER, frame, gl.DYNAMIC_DRAW);
   }
 
-  // The scene mirrored in the water, into the reflection's texture (mirror.js), and the frame's camera put back.
-  function drawReflection() {
+  // The scene mirrored in the water, into the reflection's texture (mirror.js), and the frame's camera put back. (`part`: only what is
+  // still, to be kept, or only what moves, on that; see the scenes' draw.)
+  function drawReflection(part) {
     const { mirror } = gpu;
 
-    engine.reflected = mirror.aim(camera, engine.reflection, renderWidth, renderHeight) && mirror.begin(renderWidth, renderHeight);
+    engine.reflected = mirror.aim(camera, engine.reflection, renderWidth, renderHeight)
+      && mirror.begin(renderWidth, renderHeight, part === 'still', part === 'moving' ? scene.movers : null);
 
     if (!engine.reflected) {
       return;
@@ -474,11 +574,14 @@ export function createEngine(canvas, options, post) {
     frame.set(mirror.projection, 16);
     frame.set(mirror.viewProj, 32);
     frame[65] = mirror.eye;
-    // (The mist is worked out for the reader's own view.)
+    // (The mist is worked out for the reader's own view, as the plate is.)
     frame[219] = 0;
+    frame[228] = 0;
     sendFrame();
     sight = mirror.planes;
-    scene.draw('reflection');
+    engine.smooth = false;
+    scene.draw('reflection', part);
+    engine.smooth = true;
     mirror.end();
 
     frame.set(camera.view, 0);
@@ -486,6 +589,7 @@ export function createEngine(canvas, options, post) {
     frame.set(camera.viewProj, 32);
     frame[65] = camera.eye[1];
     frame[219] = misty() ? 1 : 0;
+    frame[228] = part === 'moving' ? 1 : 0;
     sendFrame();
   }
 
@@ -501,6 +605,13 @@ export function createEngine(canvas, options, post) {
       shadows.begin(true);
       scene.settled();
       settledDirty = false;
+
+      // (What the scene keeps of the shade of what never moves, it works out now.)
+      if (scene.shaded) {
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+        shadows.bind(SHADOW_UNITS.uShadowMap, SHADOW_UNITS.uShadowDepth, true);
+        scene.shaded();
+      }
     }
 
     shadows.begin(false, Boolean(scene.settled));
@@ -539,10 +650,123 @@ export function createEngine(canvas, options, post) {
       engine.mist.aim(frame, 216);
     }
 
+    if (gpu.plate) {
+      frame.set(gpu.plate.samples, 220);
+    }
+
     sendFrame();
   }
 
   const misty = () => Boolean(engine.mist && engine.mist.ok);
+
+  // How a scene is drawn, unless it says otherwise.
+  function usually() {
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    gl.disable(gl.BLEND);
+  }
+
+  // The scene, all of it.
+  function drawAll() {
+    gpu.post.begin(backdrop);
+    usually();
+
+    // (A scene with a mist draws itself what lies behind it, once it has drawn what hides that: mist.behind.)
+    if (!misty() && !scene.drawsFloor) {
+      drawFloor();
+    }
+
+    sight = sides(SCREEN, camera.viewProj);
+    scene.draw('color');
+    gpu.post.resolve();
+  }
+
+  // The scene over its plate (plate.js): the water on the picture of what stands still; and where something else moves, that before the
+  // picture, with all its samples. `cast`: whether the shadow map is another than in the last frame.
+  function drawOver(cast) {
+    const { plate, post, shadows } = gpu;
+
+    if (cast || plate.fresh) {
+      shadows.bind(...SETTLED_UNITS, true);
+      plate.cast(scene.movers, studio.light.direction, engine.reflection ? engine.reflection.height : engine.floor.height, shadows.viewProj);
+    }
+
+    plate.mark(scene.movers);
+    sight = sides(SCREEN, camera.viewProj);
+    plate.renew();
+    post.picture();
+    plate.restore();
+    usually();
+    engine.smooth = false;
+    scene.draw('color', 'water');
+    engine.smooth = true;
+    post.begin(backdrop, true);
+    plate.read(post.scene);
+    plate.open();
+    usually();
+    scene.draw('color', 'moving');
+    scene.draw('color', 'surface');
+    plate.behind();
+    plate.read(null);
+    post.resolve(plate.areas);
+  }
+
+  // Draws the next picture of the plate, one a frame. In order: the scene without the sun, its four samples, and what of it the water mirrors.
+  function drawPlate() {
+    const { plate, shadows } = gpu;
+    const k = plate.step;
+
+    if (k > SAMPLES_OF_PLATE || !plate.resize(renderWidth, renderHeight)) {
+      return;
+    }
+
+    shadows.bind(SHADOW_UNITS.uShadowMap, SHADOW_UNITS.uShadowDepth, true);
+
+    const [x, y] = [0, 1].map(axis => plate.samples[Math.max(0, k - 1) * 2 + axis]);
+
+    aside.projection.set(camera.projection);
+    aside.projection[8] += (2 * x) / renderWidth;
+    aside.projection[9] += (2 * y) / renderHeight;
+    multiply(aside.viewProj, aside.projection, camera.view);
+    frame.set(aside.projection, 16);
+    frame.set(aside.viewProj, 32);
+    frame[71] = k ? studio.light.intensity : 0;
+    // (Each of the four turns the places where it asks for shadows differently.)
+    frame[179] = 5.588238 * Math.max(0, k - 1);
+    sendFrame();
+    plate.begin(k, backdrop);
+    usually();
+    sight = sides(SCREEN, camera.viewProj);
+    engine.smooth = false;
+    scene.draw('color', 'still');
+    engine.smooth = true;
+    frame.set(camera.projection, 16);
+    frame.set(camera.viewProj, 32);
+    frame[71] = studio.light.intensity;
+    frame[179] = 0;
+    sendFrame();
+
+    if (k === 1) {
+      plate.dim();
+    }
+
+    if (k === SAMPLES_OF_PLATE) {
+      if (engine.reflection) {
+        drawReflection('still');
+      }
+
+      plate.gather(engine.reflection);
+
+      if (misty()) {
+        engine.mist.keep();
+      }
+    }
+
+    shadows.bind(SHADOW_UNITS.uShadowMap, SHADOW_UNITS.uShadowDepth);
+    plate.step += 1;
+  }
 
   // Draws what the scene gives as the light sees it, through another of its cameras than the shadow map's.
   function withLight(viewProj, draw) {
@@ -593,12 +817,12 @@ export function createEngine(canvas, options, post) {
     const t0 = debug ? performance.now() : 0;
     const gap = last ? now - last : 0;
     // The time since the last frame; or one frame's, if the scene had come to rest (the last frame asked for no other) or was not
-    // shown.
-    const dt = last && continuous ? Math.min(gap, LONGEST) / 1000 : 1 / 60;
+    // shown. (None between those before the page has a picture: nobody is to miss how something begins.)
+    const step = last && continuous ? Math.min(gap, LONGEST) / 1000 : 1 / 60;
+    const dt = ready || !rehearsed ? step : 0;
 
     readQueries();
     last = now;
-    engine.passed = dt;
     // (What asks for another frame from here on gets it.)
     dirty = false;
 
@@ -625,9 +849,21 @@ export function createEngine(canvas, options, post) {
 
     const query = beginQuery();
 
+    // What stands still is on the plate, once the view has come to rest: then only the rest is drawn.
+    const plate = gpu.plate && gpu.plate.ok && gpu.shadows.ok && !engine.still ? gpu.plate : null;
+
+    if (plate ? settledDirty || !scene.stands() || !plate.shows(camera, renderWidth, renderHeight) : gpu.plate) {
+      gpu.plate.restart(camera, renderWidth, renderHeight);
+    }
+
+    const laid = Boolean(plate && plate.ready);
+
+    frame[228] = laid ? 1 : 0;
     writeFrame(now / 1000);
 
-    if (shadowsDirty && gpu.shadows.ok && scene.draw) {
+    const cast = shadowsDirty && gpu.shadows.ok && scene.draw;
+
+    if (cast) {
       drawShadows();
     }
 
@@ -637,27 +873,19 @@ export function createEngine(canvas, options, post) {
 
     if (misty()) {
       engine.mist.prepare(studio.light.direction, withLight);
-      engine.mist.draw();
+      engine.mist[laid ? 'creep' : 'draw']();
     }
 
     if (engine.reflection && scene.draw) {
-      drawReflection();
+      drawReflection(laid ? 'moving' : 'all');
     }
 
-    gpu.post.begin(backdrop);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.enable(gl.CULL_FACE);
-    gl.cullFace(gl.BACK);
-    gl.disable(gl.BLEND);
-
-    // (A scene with a mist draws itself what lies behind it, once it has drawn what hides that: mist.behind.)
-    if (!misty() && !scene.drawsFloor) {
-      drawFloor();
+    if (laid) {
+      drawOver(cast);
+    } else {
+      drawAll();
     }
 
-    sight = sides(SCREEN, camera.viewProj);
-    scene.draw('color');
     gl.disable(gl.BLEND);
     gl.depthMask(true);
 
@@ -672,6 +900,17 @@ export function createEngine(canvas, options, post) {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       scene.overlay(canvas.width, canvas.height);
       gl.disable(gl.BLEND);
+    }
+
+    if (plate && !laid && !ready) {
+      // (While the page does not show the scene yet, no picture is late: the plate is drawn at once.)
+      for (let k = 0; k <= SAMPLES_OF_PLATE; k++) {
+        drawPlate();
+      }
+
+      dirty = true;
+    } else if (plate && !laid && !moving && plate.rests()) {
+      drawPlate();
     }
 
     if (query) {
@@ -692,9 +931,35 @@ export function createEngine(canvas, options, post) {
     }
 
     if (!ready) {
+      rehearsed += 1;
+      // (With a plate the second frame is the first of all those that follow: what these need is there once it has been drawn.)
+      follow(laid || !plate || rehearsed > 1);
+    }
+  }
+
+  // Before the page has a picture: goes on only when the GPU is through with this frame, which can be seconds after it was asked for it
+  // (some drivers finish a program only when it is first used). After the last of these frames the page is told that there is a picture;
+  // until then it keeps its own, and the sign that the scene is on its way.
+  async function follow(enough) {
+    const build = builds;
+
+    waiting = true;
+    await through();
+
+    if (build !== builds || disposed || lost) {
+      return;
+    }
+
+    waiting = false;
+    last = 0;
+
+    if (enough) {
+      apart(false);
       ready = true;
       post({ type: 'ready', id });
     }
+
+    options.schedule();
   }
 
   // Counts draw calls, for the debug report only (with fixed arities, so that counting allocates nothing).
@@ -752,10 +1017,26 @@ export function createEngine(canvas, options, post) {
     calm = engine.still;
   }
 
+  // As long as the page waits for the first picture, all that is drawn with a program is handed over by itself, as the programs were
+  // (gpu.js): some drivers finish one only when it is first used.
+  function apart(yes) {
+    if (yes) {
+      const { useProgram } = WebGL2RenderingContext.prototype;
+
+      gl.useProgram = one => {
+        gl.flush();
+        useProgram.call(gl, one);
+      };
+    } else {
+      delete gl.useProgram;
+    }
+  }
+
   // The scene is there, and what it is drawn with: it begins (or goes on, after the context was lost), in the theme, the
   // size and the setting for motion of now, and from where it was: the time without a picture does not count.
   function begin() {
     applySize();
+    apart(true);
 
     if (!finishPrograms() || !makeTargets()) {
       return;
@@ -778,6 +1059,9 @@ export function createEngine(canvas, options, post) {
     releaseTargets();
     engine.redraw();
   }
+
+  // Whether a build may go on after it has waited: it is still the last one, and there is something to build on.
+  const current = turn => turn === builds && !disposed && !gl.isContextLost();
 
   // Makes everything on the GPU, and has the scene begin: at the start, and again whenever a lost context is back. The
   // scene itself is made once, on its first context.
@@ -806,6 +1090,14 @@ export function createEngine(canvas, options, post) {
 
         const made = module.default(engine, init, loaded);
 
+        // (Its textures and meshes come when the driver has taken what it was given ahead: they would wait for that, and the browser
+        // with them.)
+        await handOver();
+
+        if (!current(turn)) {
+          return;
+        }
+
         createScene(made);
         scene = made;
       }
@@ -813,7 +1105,7 @@ export function createEngine(canvas, options, post) {
       early.splice(0).forEach(message => scene.message(message));
       await compiled();
 
-      if (turn === builds && !disposed && !gl.isContextLost()) {
+      if (current(turn)) {
         begin();
       }
     } catch (error) {
@@ -834,6 +1126,8 @@ export function createEngine(canvas, options, post) {
     lost = true;
     whole = false;
     ready = false;
+    rehearsed = 0;
+    waiting = false;
     pending.length = 0;
     paintings.length = 0;
     post({ type: 'lost', id });
@@ -872,6 +1166,7 @@ export function createEngine(canvas, options, post) {
     if (!gl.isContextLost()) {
       createQueries();
       gpu = createGpu();
+      handOver();
     }
   } catch (error) {
     if (!gl.isContextLost()) {
@@ -880,6 +1175,13 @@ export function createEngine(canvas, options, post) {
   }
 
   return {
+    // The scene's module is there, but not yet all that it loads: the driver begins with the programs that the module can name.
+    ahead(module) {
+      if (module.ahead && gpu && !gl.isContextLost()) {
+        module.ahead(engine);
+        handOver();
+      }
+    },
     // Starts the scene once its module, what it loads and the glyph atlas are there. (Without a context at that moment, it
     // starts when the context is back.)
     async start(module, glyphs, init, loaded) {
@@ -889,8 +1191,9 @@ export function createEngine(canvas, options, post) {
         await build();
       }
     },
+    // (The first picture is drawn as soon as the reader is near: then it is there when they arrive.)
     wants() {
-      return whole && visible && dirty && width > 0;
+      return whole && (visible || !ready) && dirty && !waiting && width > 0;
     },
     // Whether a frame wanted now is due under the cadence cap.
     due(now) {
@@ -906,6 +1209,12 @@ export function createEngine(canvas, options, post) {
         if (!gl.isContextLost()) {
           refused('error', error);
         }
+      }
+    },
+    // Something that the scene needs only later is there (its `later`).
+    later(name, made) {
+      if (scene) {
+        scene.later(name, made);
       }
     },
     // What the scene has reached, as plain data, for whoever goes on with it when this renderer cannot.

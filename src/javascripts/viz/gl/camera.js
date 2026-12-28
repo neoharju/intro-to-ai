@@ -422,6 +422,12 @@ export function createCamera({
         moving = moving || Math.abs(center[i] - aimed[i]) > 1e-4;
       }
 
+      // (What is left of the way is too short to be seen: from here on the view does not change by itself.)
+      if (!moving) {
+        Object.assign(current, goal);
+        center.set(aimed);
+      }
+
       quiet += dt;
 
       // The sway fades in after a quiet moment, and runs only while it is shown.

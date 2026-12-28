@@ -8,20 +8,21 @@ import { ball } from './clay';
 import { roundedBox } from './geometry';
 import { lathe, leaf, merge, torus, tube } from './shapes';
 
-// The rowing boat: double-ended (a peapod, so that it can be rowed either way), 3.4 m long and 1.1 m in the beam,
+// The rowing boat: double-ended (a peapod, so that it goes either way), 3.4 m long and 1.1 m in the beam,
 // its waterline at y = 0 and its long axis along x. The hull is a parametric surface: its half-beam narrows to a stem
 // at each end, its sheer rises towards them and its keel rocks up; the outside, the inside a plank's thickness in, and
 // the gunwale between them, with a rail along it, a timber at each stem that the planks run up to, a breasthook that ties the
-// two sides together there, a keel, floorboards from end to end, and two rowing stations, one towards each end (a thwart and a
-// pair of oarlocks), so that the rower always faces the bank he leaves. Materials: 0 paint, 1 wood (inside), 2 floorboards,
+// two sides together there, a keel, floorboards from end to end, and one rowing station (a thwart and a pair of oarlocks), in its
+// left half, so that the right one is free for whoever comes along. Materials: 0 paint, 1 wood (inside), 2 floorboards,
 // 3 dark wood along the boat (rails, breasthooks, keel), 4 metal (oarlocks), 5 dark wood upright (stems), 6 wood across it
-// (thwarts).
+// (the thwart).
 export const HULL = { length: 1.7, beam: 0.55, sheer: 0.22, rise: 0.11, keel: -0.24, rocker: 0.25, thickness: 0.025, floor: -0.143 };
 
-// Along the boat (metres from its middle, towards the end the rower faces): his thwart, its oarlocks (ahead of him),
-// where one steps in at the near end, where the cabbage is set down (behind his back) and where an animal stands (at
-// the far end); how high the thwarts are above the floorboards; and how far above the gunwale an oar turns in its oarlock.
-export const ROWING = { seat: 0.5, oarlocks: 0.8, near: 1.25, cabbage: 0.12, cargo: 1.0, high: 0.2, lift: 0.09 };
+// Along the boat (metres from its middle): the rower's thwart, on which he faces the left end, its oarlocks (ahead of him), where
+// the cabbage is stowed (in the bow before his feet, and how high above the floorboards: the sides hold it) and where an animal
+// stands (behind his back); how high the thwart is above the floorboards, and half its width; and how far above the gunwale an oar
+// turns in its oarlock.
+export const ROWING = { seat: -0.38, oarlocks: -0.68, cabbage: [-1.36, 0.085], cargo: 0.8, high: 0.2, wide: 0.11, lift: 0.09 };
 
 function hullBeam(u) {
   return HULL.beam * (Math.max(0, 1 - Math.abs(u) ** 2.4) ** 0.62);
@@ -56,12 +57,11 @@ export function innerBeam(x) {
   return Math.max(0, hullBeam(x / HULL.length) - HULL.thickness);
 }
 
-// Where an oar turns, in the boat's metres: in the oarlock, on the gunwale, on the side `side` (1 or -1, across the boat) of
-// the rowing station at the end `end` (1 or -1, along it).
-export function oarlock(side, end) {
+// Where an oar turns, in the boat's metres: in the oarlock, on the gunwale, on the side `side` (1 or -1, across the boat).
+export function oarlock(side) {
   const u = ROWING.oarlocks / HULL.length;
 
-  return [end * ROWING.oarlocks, HULL.sheer + HULL.rise * u * u + ROWING.lift, side * (hullBeam(u) - HULL.thickness / 2)];
+  return [ROWING.oarlocks, HULL.sheer + HULL.rise * u * u + ROWING.lift, side * (hullBeam(u) - HULL.thickness / 2)];
 }
 
 // The half-width of the inside of the hull at height y, at u along it (0 where the hull is not that deep).
@@ -256,12 +256,8 @@ export const BOAT = {
 
       return tube(points, points.map(() => 0.016), 8);
     };
-    // (As long as the hull is wide where the thwart is, at its lower edge and its outer side.)
-    const thwart = x => {
-      const half = insideAt((Math.abs(x) + 0.11) / length, HULL.floor + ROWING.high - 0.032);
-
-      return [roundedBox(0.11, 0.016, half, 0.008, 2), { at: [x, HULL.floor + ROWING.high - 0.016, 0] }, [0, 6]];
-    };
+    // (The thwart is as long as the hull is wide there, at its lower edge and its outer side.)
+    const half = insideAt((Math.abs(ROWING.seat) + ROWING.wide) / length, HULL.floor + ROWING.high - 0.032);
     const parts = [
       [hullSurface(0, true), {}, [0, 0]],
       [hullSurface(HULL.thickness, false), {}, [0, 1]],
@@ -269,8 +265,7 @@ export const BOAT = {
       [rail(1), {}, [0, 3]],
       [rail(-1), {}, [0, 3]],
       [floorboards(), {}, [0, 2]],
-      thwart(ROWING.seat),
-      thwart(-ROWING.seat),
+      [roundedBox(ROWING.wide, 0.016, half, 0.008, 2), { at: [ROWING.seat, HULL.floor + ROWING.high - 0.016, 0] }, [0, 6]],
     ];
 
     // The stems: timbers that the planks run up to, from the keel to a little above the rails.
@@ -292,15 +287,15 @@ export const BOAT = {
 
     parts.push([tube(keelLine, keelLine.map(() => 0.02), 6), {}, [0, 3]]);
 
-    // The oarlocks: a pin and the ring that holds the oar on each gunwale, at both rowing stations.
-    [-1, 1].forEach(end => [-1, 1].forEach(s => {
-      const [x, y, z] = oarlock(s, end);
+    // The oarlocks: a pin and the ring that holds the oar on each gunwale.
+    [-1, 1].forEach(s => {
+      const [x, y, z] = oarlock(s);
 
       parts.push(
         [tube([[x, y - ROWING.lift, z], [x, y - 0.036, z]], [0.012, 0.01], 6), {}, [0, 4]],
         [torus(0.036, 0.006, 20, 6), { at: [x, y, z], turn: [Math.PI / 2, 0, 0] }, [0, 4]],
       );
-    }));
+    });
 
     return merge(parts);
   },
@@ -332,14 +327,13 @@ export const BOAT = {
 
 // An oar of 2.16 m, its pivot (where it sits in the oarlock) at the origin and its shaft along +z, out from the boat: the
 // grip inboard (as far in as leaves room for his two hands side by side), a leather sleeve at the oarlock, the blade at
-// the end (flat across x, so that it pulls along the boat). `end`, `grip`, `blade`, `middle`: the end of the grip, where
-// the middle of the hand is on it (the thumb on its end), the middle of the blade, and that of the whole oar, from the
-// pivot. Materials: 0 wood, 1 leather and grip.
+// the end (flat across x, so that it pulls along the boat). `end`, `grip`, `blade`: the end of the grip, where
+// the middle of the hand is on it (the thumb on its end) and the middle of the blade, from the pivot. Materials: 0 wood,
+// 1 leather and grip.
 export const OAR = {
   end: -0.456,
   grip: -0.406,
   blade: 1.45,
-  middle: 0.622,
   mesh() {
     return merge([
       [tube([[0, 0, OAR.end + 0.019], [0, 0, -0.33]], [0.019, 0.019], 20), {}, [0, 1]],

@@ -127,8 +127,8 @@ uniform vec4 uPlace;
 uniform vec4 uTurn;
 `;
 
-// A point of the model in the scene; and how far the wind moves it: a slow sway of the whole plant, and of its limbs
-// one after the other, that grows with the height and towards the ends of the limbs.
+// A point of the model in the scene; and how far the plant and its limbs, each in its own way, hang out of the shape they grew in:
+// more with the height and towards the ends of the limbs.
 const PLACE = `${PLANT}
 vec3 turned(vec3 p) {
   return vec3(p.x * uTurn.x + p.z * uTurn.y, p.y, p.z * uTurn.x - p.x * uTurn.y);
@@ -138,15 +138,9 @@ vec3 placed(vec3 p) {
   return uPlace.xyz + turned(p + vec3(uTurn.z * p.y * p.y, 0.0, 0.0)) * uPlace.w;
 }
 
-float wind() {
-  return uCamera.w * (1.0 - uMisc.y);
-}
-
-vec3 swayed(vec3 p) {
-  float t = wind();
-
-  return (p.y * p.y + 2.0 * dot(p.xz, p.xz)) * uPlace.w * 0.006 * vec3(sin(t * 0.9 + uPlace.x) + 0.5 * sin(t * 2.3 + 5.0 * p.z),
-    0.4 * sin(t * 1.7 + 6.0 * p.x), 0.7 * sin(t * 1.1 + uPlace.z + 4.0 * p.x));
+vec3 hung(vec3 p) {
+  return (p.y * p.y + 2.0 * dot(p.xz, p.xz)) * uPlace.w * 0.006
+    * vec3(sin(uPlace.x) + 0.5 * sin(5.0 * p.z), 0.4 * sin(6.0 * p.x), 0.7 * sin(uPlace.z + 4.0 * p.x));
 }
 `;
 
@@ -168,8 +162,8 @@ void writeMisty(vec3 color, float alpha, vec3 world) {
 `;
 
 // A spray: where it grows and its length; the way it grows and its roll about that; the way out of the crown and how
-// much of the sky it sees; its twig in the atlas, its tone, how young its leaves are, its moment in the wind. It
-// turns a little to whoever looks (in the shadow map, to the sun), so that hardly one shows its edge, and flutters.
+// much of the sky it sees; its twig in the atlas, its tone, how young its leaves are, a number of its own. It
+// turns a little to whoever looks (in the shadow map, to the sun), so that hardly one shows its edge.
 const LEAF_VERTEX = `
 layout(location = 0) in vec3 aPosition;
 layout(location = 3) in vec4 aPlace;
@@ -225,7 +219,7 @@ void main() {
 #ifdef SHADOW
   gl_Position = uLightViewProj * vec4(vRest, 1.0);
 #else
-  vWorld = vRest + swayed(aPlace.xyz) + face * size * 0.05 * sin(wind() * (2.2 + aKind.w) + aKind.w * 40.0) * (y + aPosition.x * 0.5);
+  vWorld = vRest + hung(aPlace.xyz) + face * size * 0.05 * sin(aKind.w * 40.0) * (y + aPosition.x * 0.5);
   gl_Position = uViewProj * vec4(vWorld, 1.0);
 #endif
 }
@@ -279,7 +273,7 @@ float sunAt(vec3 p, float seen) {
     return smoothstep(0.2, 0.6, seen);
   }
 
-  float a = ign(gl_FragCoord.xy) * 6.2831853;
+  float a = ign(gl_FragCoord.xy + uMisc.w) * 6.2831853;
   vec2 r = vec2(cos(a), sin(a)) * uShadow.x * 1.4;
   vec2 q = vec2(-r.y, r.x) * 0.6;
 
@@ -345,7 +339,7 @@ void main() {
 #ifdef SHADOW
   gl_Position = uLightViewProj * vec4(vWorld, 1.0);
 #else
-  vWorld += swayed(aPosition);
+  vWorld += hung(aPosition);
   gl_Position = uViewProj * vec4(vWorld, 1.0);
 #endif
 }
@@ -755,15 +749,14 @@ const CARD = {
   indices: new Uint16Array([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4]), extra: null,
 };
 
-// The plants that a grove is made of, two trees and two bushes, grown a little at a time (pace.js): each stands in several
-// places, turned and stretched.
-export function* growPlants() {
+// The plants that a grove is made of, two trees or two bushes, grown a little at a time (pace.js): each stands in several places,
+// turned and stretched.
+export function* growPlants(bushy) {
+  const shape = bushy ? BUSH : TREE;
   const models = [];
 
-  for (const shape of [TREE, BUSH]) {
-    for (let i = 0; i < 2; i++) {
-      models.push({ shape, ...(yield* grow(shape, shape.kinds * 2 + 3 + i)) });
-    }
+  for (let i = 0; i < 2; i++) {
+    models.push({ bushy, ...(yield* grow(shape, shape.kinds * 2 + 3 + i)) });
   }
 
   return models;
@@ -789,13 +782,13 @@ function ballOf({ sprays, wood }) {
 // mist] (how far the mist into which the ground fades has them: 0 to 1).
 export function createGrove(engine, { trees, bushes }, models) {
   const { gl } = engine;
-  const plant = (shape, i, place, turn, wide, lean, mist = 0) => ({
-    model: models.filter(one => one.shape === shape)[i % 2], place, turn: [Math.cos(turn) * wide, Math.sin(turn) * wide, lean, mist],
-    bushy: shape === BUSH, stays: 1,
+  const plant = (bushy, i, place, turn, wide, lean, mist = 0) => ({
+    model: models.filter(one => one.bushy === bushy)[i % 2], place, turn: [Math.cos(turn) * wide, Math.sin(turn) * wide, lean, mist],
+    bushy, stays: 1,
   });
   const plants = [
-    ...trees.map(([x, y, z, height, lean, turn, mist], i) => plant(TREE, i, [x, y, z, height], turn, 0.93 + 0.1 * ((i * 0.37) % 1), lean, mist)),
-    ...bushes.map(([x, y, z, size, mist], i) => plant(BUSH, i, [x, y, z, size * 1.3], i * 2.4, 0.85 + 0.35 * ((i * 0.41) % 1), 0, mist)),
+    ...trees.map(([x, y, z, height, lean, turn, mist], i) => plant(false, i, [x, y, z, height], turn, 0.93 + 0.1 * ((i * 0.37) % 1), lean, mist)),
+    ...bushes.map(([x, y, z, size, mist], i) => plant(true, i, [x, y, z, size * 1.3], i * 2.4, 0.85 + 0.35 * ((i * 0.41) % 1), 0, mist)),
   ];
   const colors = {};
   const rim = new Float32Array(3);
@@ -805,7 +798,7 @@ export function createGrove(engine, { trees, bushes }, models) {
     model.ball = model.ball || ballOf(model);
   });
 
-  // Whether any of a plant can be seen in the pass that is being drawn (its lean and the wind take it a little further).
+  // Whether any of a plant can be seen in the pass that is being drawn (its lean, and how it hangs, take it a little further).
   const inSight = ({ model: { ball }, place: [x, y, z, height], turn }) => engine.sees(x, y + ball.middle * height, z,
     height * (ball.most * Math.max(1, Math.hypot(turn[0], turn[1])) + turn[2] + 0.03));
 
@@ -878,11 +871,12 @@ export function createGrove(engine, { trees, bushes }, models) {
       return light * (1 - (bushy ? 0.75 * Math.exp(-d / 0.55) : 0.5 * Math.exp(-d / 0.16) + 0.42 * Math.exp(-d / 0.012)));
     }, 1),
     // A plant between the reader and what they look at would hide it: it goes (its shadow stays), and comes back when it is no
-    // longer in the way, within half a second (`dt`: seconds since the last time; 0: at once).
+    // longer in the way, within half a second (`dt`: seconds since the last time; 0: at once). Returns whether any is coming or going.
     clear(dt) {
       const { eye, center, projection } = engine.camera;
       const ahead = [0, 1, 2].map(i => center[i] - eye[i]);
       const far = Math.hypot(...ahead);
+      let changing = false;
 
       plants.forEach(one => {
         const { place, bushy } = one;
@@ -894,8 +888,13 @@ export function createGrove(engine, { trees, bushes }, models) {
         const hides = depth < 0.74 * far && aside < (bushy ? 0 : (0.7 * Math.max(0, depth)) / projection[0]);
         const goal = hides ? 0 : 1;
 
-        one.stays = dt ? Math.min(1, Math.max(0, one.stays + (Math.sign(goal - one.stays) * dt) / 0.5)) : goal;
+        const stays = dt ? Math.min(1, Math.max(0, one.stays + (Math.sign(goal - one.stays) * dt) / 0.5)) : goal;
+
+        changing = changing || stays !== one.stays;
+        one.stays = stays;
       });
+
+      return changing;
     },
     // Whether the shadows are still those that were drawn last: the thinnest twigs cast theirs only as long as the reader is near.
     settled: () => plants.every(one => one.cast === woodOf(one, 'shadow')),
@@ -951,7 +950,7 @@ export function createGrove(engine, { trees, bushes }, models) {
       // The leaves, before the wood that they hide.
       gl.activeTexture(gl.TEXTURE0 + UNIT);
       gl.bindTexture(gl.TEXTURE_2D, gpu.atlas);
-      gl.uniform1f(leaf.uHard || null, reflection ? 1 : 0);
+      gl.uniform1f(leaf.uHard || null, engine.smooth ? 0 : 1);
       gl.disable(gl.CULL_FACE);
 
       if (pass === 'color') {

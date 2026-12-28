@@ -186,15 +186,29 @@ float hash13(vec3 p) {
   return fract((p.x + p.y) * p.z);
 }
 
+// (hash13 of the eight corners of a cell, all at once: what two of them have in common is asked for once. A driver copies the noise to
+// each of the many places where a skin looks it up, and works through every copy as it compiles.)
 float noise3(vec3 p) {
   vec3 i = floor(p);
   vec3 f = fract(p);
   vec3 u = f * f * (3.0 - 2.0 * f);
+  vec3 a = fract(i * 0.1031);
+  vec3 b = fract((i + 1.0) * 0.1031);
+  // Its corners below (at a.y) and above (at b.y), each time left and right in front, then left and right behind.
+  vec4 x = vec4(a.x, b.x, a.x, b.x);
+  vec4 z = vec4(a.z, a.z, b.z, b.z);
+  vec4 across = x * (z + 31.32);
+  vec4 back = z * (x + 31.32);
+  vec4 low = across + a.y * (a.y + 31.32) + back;
+  vec4 high = across + b.y * (b.y + 31.32) + back;
 
-  return mix(mix(mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x),
-      mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x), u.y),
-    mix(mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x),
-      mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x), u.y), u.z);
+  low = fract((x + low + (a.y + low)) * (z + low));
+  high = fract((x + high + (b.y + high)) * (z + high));
+
+  vec4 sides = mix(vec4(low.xz, high.xz), vec4(low.yw, high.yw), u.x);
+  vec2 ends = mix(sides.xy, sides.zw, u.y);
+
+  return mix(ends.x, ends.y, u.z);
 }
 
 // Noise, with so many of its cells to a pixel: where they are too small to be drawn, its mean. (Then it is not worked out: this is what
@@ -218,25 +232,43 @@ float fading(vec3 p, float cells, float least, float most) {
 }
 
 // A material's detail at a point of the figure: the height of its relief (for the bump) and a factor of its
-// colour. kind: 1 wood, 2 leather, 3 stone. How wood lies (d.w): planks along x, one above the other (0) or side by side on
-// the flat (1); or one piece, with its grain along x (2), y (3) or z (4).
+// colour. kind: 0 none, 1 wood, 2 leather, 3 stone. How wood lies (d.w): planks along x, one above the other (0) or side by side on
+// the flat (1); or one piece, with its grain along x (2), y (3) or z (4). (All of them are made of a noise in two or three sizes, which
+// is looked up in one place: see noise3.)
 vec2 detail(vec4 d, vec3 q) {
   int kind = int(d.x + 0.5);
   float s = d.y;
 
-  if (kind == 1) {
-    int lie = int(d.w + 0.5);
-    // Along the grain, across it, and through the wood.
-    vec3 g = lie == 1 ? q.xzy : lie == 3 ? q.yxz : lie == 4 ? q.zyx : q;
-    bool planks = lie < 2;
-    float cells = max(fwidth(g.y), planks ? 0.0 : fwidth(g.z)) * s;
-    float grain = resolved(vec3(g.x * 4.0, g.y * s * 9.0, g.z * (planks ? 4.0 : s * 9.0)), cells * 9.0) * 0.6
-      + resolved(vec3(g.x * 2.0, g.y * s * 30.0, g.z * (planks ? 2.0 : s * 30.0)), cells * 30.0) * 0.4;
+  if (kind < 1) {
+    return vec2(0.0, 1.0);
+  }
 
-    if (!planks) {
-      return vec2(grain * 0.5, 0.86 + 0.22 * grain);
+  int lie = int(d.w + 0.5);
+  bool planks = lie < 2;
+  // Along the grain, across it, and through the wood.
+  vec3 g = lie == 1 ? q.xzy : lie == 3 ? q.yxz : lie == 4 ? q.zyx : q;
+  vec3 cells = vec3(0.0);
+  vec3 share = kind == 1 ? vec3(0.6, 0.4, 0.0) : kind == 2 ? vec3(0.7, 0.3, 0.0) : vec3(0.5, 0.3, 0.2);
+  float grain = 0.0;
+
+  if (kind == 1) {
+    cells = max(fwidth(g.y), planks ? 0.0 : fwidth(g.z)) * s * vec3(9.0, 30.0, 0.0);
+  }
+
+  for (int i = 0; i < (kind == 3 ? 3 : 2); i++) {
+    vec3 at = q * s * (i == 0 ? 1.0 : kind == 2 ? 3.1 : i == 1 ? 3.7 : 11.0);
+
+    if (kind == 1) {
+      float along = i == 0 ? 4.0 : 2.0;
+      float across = s * (i == 0 ? 9.0 : 30.0);
+
+      at = vec3(g.x * along, g.y * across, g.z * (planks ? along : across));
     }
 
+    grain += resolved(at, cells[i]) * share[i];
+  }
+
+  if (kind == 1 && planks) {
     float plank = fract(g.y * s);
     float seam = 1.0 - smoothstep(0.0, 0.07, min(plank, 1.0 - plank));
     float board = hash13(vec3(floor(g.y * s), 1.0, 1.0));
@@ -244,19 +276,7 @@ vec2 detail(vec4 d, vec3 q) {
     return vec2(grain * 0.5 - seam, (0.84 + 0.22 * board + 0.16 * grain) * (1.0 - 0.45 * seam));
   }
 
-  if (kind == 2) {
-    float creases = noise3(q * s) * 0.7 + noise3(q * s * 3.1) * 0.3;
-
-    return vec2(creases, 0.8 + 0.35 * creases);
-  }
-
-  if (kind == 3) {
-    float speckle = noise3(q * s) * 0.5 + noise3(q * s * 3.7) * 0.3 + noise3(q * s * 11.0) * 0.2;
-
-    return vec2(speckle, 0.72 + 0.5 * speckle);
-  }
-
-  return vec2(0.0, 1.0);
+  return kind == 1 ? vec2(grain * 0.5, 0.86 + 0.22 * grain) : vec2(grain, kind == 2 ? 0.8 + 0.35 * grain : 0.72 + 0.5 * grain);
 }
 
 // How open a point lies to what is round about: a skin may lower it in its folds, which no light from behind the figure reaches.
@@ -287,13 +307,15 @@ void main() {
   float ao = 1.0;
 
   if (dA.x > 0.5 || dB.x > 0.5) {
-    if (abs(dA.x - dB.x) < 0.5 || paint < 0.002 || paint > 0.998) {
-      vec4 d = paint < 0.002 ? dA : paint > 0.998 ? dB : mix(dA, dB, paint);
+    // (Between two kinds of detail both are worked out.)
+    bool both = abs(dA.x - dB.x) >= 0.5 && paint >= 0.002 && paint <= 0.998;
+    vec4 d = both || paint < 0.002 ? dA : paint > 0.998 ? dB : mix(dA, dB, paint);
 
-      detailed = detail(d, vLocal);
-      relief = d.z;
-    } else {
-      detailed = mix(dA.x > 0.5 ? detail(dA, vLocal) : vec2(0.0, 1.0), dB.x > 0.5 ? detail(dB, vLocal) : vec2(0.0, 1.0), paint);
+    detailed = detail(d, vLocal);
+    relief = d.z;
+
+    if (both) {
+      detailed = mix(detailed, detail(dB, vLocal), paint);
       relief = mix(dA.z, dB.z, paint);
     }
   }
@@ -339,11 +361,13 @@ void main() {
   color += finish(n, v, shadow);
 #endif
   writeColor(color, 1.0);
+  among();
 }
 `;
 
-// The figures of a scene share one program (and its shadow variant), compiled once: made again only when the
-// context has been lost and restored, which leaves the old program invalid. A figure whose skin differs from point to
+// The figures of a scene share one program (and its shadow variant), compiled once for each of the engine's contexts (after one that
+// was lost there is another, and the old programs are of no use; the driver is not asked whether they are, for it answers only when it
+// is through with all that it was given before, and that is every program of the scene). A figure whose skin differs from point to
 // point has one of its own: `skin` is GLSL that defines dress(normal, colour and roughness, surface, detail, relief,
 // ambient occlusion), which finds the skin's four numbers in vSkin, and in vLocal and vFacing where it is and which way it
 // faces at rest; and finish(normal, view, shadow), light added at the end (what a wet eye mirrors). With `coat`, the fourth
@@ -352,14 +376,15 @@ void main() {
 // rest pose itself, before the bones carry it, as the two numbers of uShape say (a hand that closes).
 const programs = new WeakMap();
 
-function programOf(engine, skin, coat, shape, samplers) {
-  const made = programs.get(engine) || new Map();
+// (A scene can have them made before it has the figures: these options are all that they need.)
+export function programOf(engine, { skin = '', coat = false, shape = '', samplers = {} }) {
+  const made = programs.get(engine.context) || new Map();
   const key = `${coat ? 'coat' : ''}${shape}${skin}`;
   let entry = made.get(key);
 
-  programs.set(engine, made);
+  programs.set(engine.context, made);
 
-  if (!entry || !engine.gl.isProgram(entry.color.program)) {
+  if (!entry) {
     const defines = `${skin ? '#define SKIN\n' : ''}${coat ? '#define COAT\n' : ''}${shape ? '#define SHAPED\n' : ''}`;
 
     entry = engine.program({ vertex: defines + VERTEX.replace('@SHAPE@', () => shape), fragment: defines + FRAGMENT.replace('@SURFACE@', () => skin), samplers, shadow: true });
@@ -530,9 +555,8 @@ export function createFigure(engine, geometry, {
     posed = false;
   }
 
-  // Whether any of it can be seen in the pass that is being drawn: any of its balls, carried by their bones as the shader carries
-  // its points.
-  function inSight() {
+  // Calls visit(x, y, z, radius) for its balls, carried by their bones as the shader carries its points, until one returns true.
+  function reach(visit) {
     const [cp, sp, cr, sr, c, s] = [tilt[0], tilt[1], place[3]].flatMap(a => [Math.cos(a), Math.sin(a)]);
     const largest = Math.max(scale[0], scale[1], scale[2]);
 
@@ -544,7 +568,7 @@ export function createFigure(engine, geometry, {
       const [y1, z1] = [y * cp - z * sp, y * sp + z * cp];
       const [x2, y2] = [x * cr - y1 * sr, x * sr + y1 * cr];
 
-      return engine.sees(place[0] + c * x2 + s * z1, place[1] + y2, place[2] - s * x2 + c * z1, (r + (hair ? HAIR : BEYOND)) * largest);
+      return visit(place[0] + c * x2 + s * z1, place[1] + y2, place[2] - s * x2 + c * z1, (r + (hair ? HAIR : BEYOND)) * largest);
     });
   }
 
@@ -641,10 +665,24 @@ export function createFigure(engine, geometry, {
       hidden = !visible;
     },
     rim,
+    // The balls in the scene that it lies in, if it is drawn: visit(x, y, z, radius).
+    balls(visit) {
+      if (!hidden) {
+        if (posed) {
+          pose();
+        }
+
+        reach((x, y, z, r) => {
+          visit(x, y, z, r);
+
+          return false;
+        });
+      }
+    },
     gpu() {
       gpu = {
         mesh: createMesh(gl, geometry),
-        program: programOf(engine, skin, coat, shape, samplers),
+        program: programOf(engine, { skin, coat, shape, samplers }),
       };
 
       if (hair) {
@@ -667,7 +705,8 @@ export function createFigure(engine, geometry, {
         hair.grow(pass, rig);
       }
 
-      if (!mask && !inSight()) {
+      // (Only if any of it can be seen in the pass that is being drawn.)
+      if (!mask && !reach(engine.sees)) {
         return;
       }
 

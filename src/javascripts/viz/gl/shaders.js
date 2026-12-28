@@ -22,8 +22,8 @@ precision highp sampler2D;
 precision highp sampler2DShadow;
 `;
 
-// std140: four matrices and 39 vectors, 880 bytes (engine.js writes it in this order).
-export const FRAME_FLOATS = 4 * 16 + 39 * 4;
+// std140: four matrices and 42 vectors, 928 bytes (engine.js writes it in this order).
+export const FRAME_FLOATS = 4 * 16 + 42 * 4;
 
 export const FRAME = `
 layout(std140) uniform Frame {
@@ -45,10 +45,12 @@ layout(std140) uniform Frame {
   vec4 uFootprint;    // the contact shadow on the floor: centre (x, z) and half-size (x, z) of what stands on it
   vec4 uFootprint2;   // x: its strength, y: its reach, z: how far shadows can fall beyond it, w: unused
   vec4 uMisc;         // x: exposure, y: 1 under reduced motion, z: normal offset of the shadow lookup
-                      // (world units), w: unused
+                      // (world units), w: how the samples are turned against those of the other pictures of a plate
   vec4 uSH[9];        // the studio's diffuse light as nine spherical harmonics (environment.js), ready to sum
   vec4 uMist;         // the mist (mist.js): x: how far from the eye it begins, y: 1 / its depth, z: its cells along that,
                       // w: 1 in the passes that see it
+  vec4 uSamples[2];   // where the samples of a pixel lie, two by two, from its middle, in pixels (plate.js)
+  vec4 uOver;         // x: 1 where the scene is drawn over its plate, yzw: unused
 };
 `;
 
@@ -152,7 +154,7 @@ float shadowAt(vec3 position, vec3 normal) {
   vec3 coord = clip.xyz / clip.w * 0.5 + 0.5;
   bool within = uShadow.z > 0.5 && all(greaterThan(coord.xy, vec2(0.0))) && all(lessThan(coord, vec3(1.0)));
   float depth = coord.z - uShadow.y;
-  float angle = ign(gl_FragCoord.xy) * 6.2831853;
+  float angle = ign(gl_FragCoord.xy + uMisc.w) * 6.2831853;
   mat2 spin = mat2(cos(angle), sin(angle), -sin(angle), cos(angle));
   // How many blockers there are, and the sum of their depths.
   vec2 found = vec2(0.0);
@@ -208,11 +210,7 @@ vec3 shade(Material m, vec3 position, vec3 n, vec3 v, float shadow) {
 
   color += brdf(m, n, v, uLightDir.xyz, uLightColor.rgb * uLightDir.w) * shadow;
 
-  for (int i = 0; i < 4; i++) {
-    if (float(i) >= uFloor.w) {
-      break;
-    }
-
+  for (int i = 0; i < int(uFloor.w); i++) {
     vec3 toLight = uPoint[2 * i].xyz - position;
     float d2 = dot(toLight, toLight);
     float range = uPoint[2 * i].w;

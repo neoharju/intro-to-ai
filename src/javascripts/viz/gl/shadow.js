@@ -127,14 +127,13 @@ export function createShadows(gl, size) {
     gl.polygonOffset(1.6, 2.5);
   }
 
-  // Binds the map for the scene's shaders: the comparison sampler and the plain one.
-  function bind(compareUnit, rawUnit) {
-    gl.activeTexture(gl.TEXTURE0 + compareUnit);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.bindSampler(compareUnit, compare);
-    gl.activeTexture(gl.TEXTURE0 + rawUnit);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.bindSampler(rawUnit, raw);
+  // Binds the map (`still`: that of what never moves) for the scene's shaders: the comparison sampler and the plain one.
+  function bind(compareUnit, rawUnit, still = false) {
+    [[compareUnit, compare], [rawUnit, raw]].forEach(([unit, sampler]) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, still ? settled.texture : texture);
+      gl.bindSampler(unit, sampler);
+    });
   }
 
   function dispose() {
