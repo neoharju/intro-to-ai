@@ -15,7 +15,7 @@ bootstrap                      5.3.9     MIT
                                          used in stylesheets/main.css (its styles only)
 lodash-es                      4.18.1    MIT
                                          used in javascripts/main.js
-highlight.js                   11.12.0   BSD-3-Clause
+highlight.js                   11.13.0   BSD-3-Clause
                                          used in javascripts/highlight.js, stylesheets/main.css
 katex                          0.19.1    MIT
                                          used in javascripts/katex.js, stylesheets/math.css,
@@ -105,7 +105,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 
 ================================================================================
-highlight.js 11.12.0  (BSD-3-Clause)
+highlight.js 11.13.0  (BSD-3-Clause)
 ================================================================================
 
 BSD 3-Clause License
